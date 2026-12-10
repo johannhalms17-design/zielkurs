@@ -281,7 +281,8 @@ function dayPoints(d, ignorePause = false) {
   items.push({ key: 'perfect', icon: '🌟', label: 'Perfekter Tag', pts: 0, xp: PERFECT_XP, hit: perfect, bonus: true });
   const total = items.reduce((a, i) => a + (i.hit ? i.pts : 0), 0);
   const max = items.filter(i => !i.bonus).reduce((a, i) => a + i.pts, 0);
-  return { items, total, max, perfect };
+  const req = items.filter(i => !i.bonus), hit = req.filter(i => i.hit).length, all = req.length;
+  return { items, total, max, perfect, hit, all };
 }
 function allDates() {
   const s = new Set(Object.keys(S.days)); S.weights.forEach(w => s.add(w.date));
@@ -419,20 +420,20 @@ function longest(test) {
   return best;
 }
 function weekInfo(ws) {
-  let planned = 0, done = 0, pts = 0; const st0 = startDate();
+  let planned = 0, done = 0, pts = 0, perf = 0; const st0 = startDate();
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i), st = trainStatus(d);
     if (st0 && d < st0) continue; // vor dem Start zählt nichts
     if (st === 'done') done++;
     if ((st !== 'rest' && st !== 'pause') || R(d).moved === 'skip') planned++; // ausgefallene Einheit bleibt offen
-    if (d <= today()) pts += dayPoints(d).total;
+    if (d <= today()) { const p = dayPoints(d); pts += p.total; if (p.perfect) perf++; }
   }
-  return { planned, done, pts };
+  return { planned, done, pts, perf };
 }
-// „Durchgezogen“: Tag mit mindestens 75 % der möglichen Tagespunkte. Pause-Tage überspringen, reißen nicht.
+// „Durchgezogen“: Tag mit mindestens 75 % der Tagesziele (bei 6 Zielen: 5). Pause-Tage überspringen, reißen nicht.
 const DURCH = 0.75;
 // Krank-Markierung ändert nichts: ein schon durchgezogener Tag zählt weiter, sonst wird er nur übersprungen
-const durchTest = d => { const p = dayPoints(d, true); return p.max > 0 && p.total >= p.max * DURCH; };
+const durchTest = d => { const p = dayPoints(d, true); return p.all > 0 && p.hit >= Math.ceil(p.all * DURCH); };
 durchTest.pauseCounts = true;
 function longestWeeks() {
   const first = allDates()[0]; if (!first) return 0;
@@ -523,7 +524,7 @@ function commit(fn, immediate = true, d = SEL) {
     aw[i.key] = true; marked = true;
     if (i.key === 'perfect') { const px = xpInfo().per[d]; toast(`🌟 Perfekter Tag${sfx} · <b>+${nf(px?.xp || 0)} XP</b>${px && px.mult > 1 ? ` (🔥 ×${mtxt(px.mult)} Serie)` : ''}`, 'lvl'); }
     else if (i.key === 'tread') toast(`⛰️ Laufband · +${BONUS_XP} XP, sobald der Tag perfekt ist`, 'pts');
-    else toast(`${i.icon} ${esc(i.label)}${sfx} · +${i.pts} Punkte`, 'pts');
+    else toast(`✓ ${i.icon} ${esc(i.label)}${sfx} · <b>${after.hit}/${after.all}</b>`, 'pts');
     if (i.key === 'perfect') confetti();
   }
   if (marked) save();
@@ -634,9 +635,9 @@ function dayStrip(d) {
   const cell = x => {
     if (x < minDay()) return `<span class="ws-d gone"><small>${WD[dow(x)]}</small><em>${+x.slice(8)}.</em></span>`;
     const fut = x > t, dp = fut ? null : dayPoints(x), r = R(x);
-    const p = dp && dp.max ? Math.min(1, dp.total / dp.max) : 0;
+    const p = dp && dp.all ? Math.min(1, dp.hit / dp.all) : 0;
     const before = st ? x < st : true, empty = !fut && !hasInput(r) && !r.pause;
-    const mark = fut ? '' : r.pause ? '🤒' : dp.perfect ? '🌟' : durchTest(x) ? '✓' : empty ? '' : dp.total;
+    const mark = fut ? '' : r.pause ? '🤒' : dp.perfect ? '🌟' : durchTest(x) ? '✓' : empty ? '' : dp.hit;
     const col = r.pause ? '#8a94ad' : durchTest(x) ? '#6ef0a0' : '#ffcf4a';
     // Sport-Balken unter jedem Tag: grün = Training erledigt (Ruhetag grün, sobald erreicht), rot = verpasst
     const s = trainStatus(x), sc = st && x < st ? '' : s === 'done' || (s === 'rest' && x <= t) ? 'on' : s === 'pause' ? 'pause' : s === 'missed' ? 'miss' : x === t ? 'now' : '';
@@ -651,7 +652,7 @@ function dayStrip(d) {
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
     <button class="ws-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück">${m > 1 ? `<span class="ws-mult">×${mtxt(m)}</span>` : ''}<b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
-    <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = Punkte · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
+    <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = Ziele · Balken = Sport · ✓ ≥ ${DURCH * 100} % der Ziele</span></div></div>`;
 }
 const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:${clamp(p, 0, 1)};--c:${col};--s:${size}px"><span>${inner}</span></span>`;
 function weightTile(d) {
@@ -692,16 +693,16 @@ function dayCard(d, dp, x, t, g) {
   };
   const s = stepsOf(d), tread = !!x.gym?.treadmill;
   const goals = dp.items.filter(i => !i.bonus), hit = goals.filter(i => i.hit).length, all = goals.length;
-  const pct = dp.max ? Math.min(1, dp.total / dp.max) : 0;
-  const ws = weekStart(d), w = weekInfo(ws), lw = weekInfo(addDays(ws, -7)), diff = w.pts - lw.pts, lv = level(xp());
+  const pct = dp.all ? Math.min(1, dp.hit / dp.all) : 0;
+  const ws = weekStart(d), w = weekInfo(ws), lv = level(xp());
   const head = dp.pause ? `<div class="hl"><b>🤒 Pause-Tag</b><span>zählt nicht gegen Serien</span></div>` : `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big t${ringTier()}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Punkte-Details" title="${RING_TIERS[ringTier()]}-Ring"><div><b>${dp.total}</b><small>${RING_TIERS[ringTier()]}</small></div></button>
+      <button class="ring big t${ringTier()}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${RING_TIERS[ringTier()]}-Ring"><div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${RING_TIERS[ringTier()]}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `${hit} von ${all} Zielen`}</div>
         <div class="dc-bar">${goals.map(i => `<i class="${i.hit ? 'on' : ''}"></i>`).join('')}</div>
         <div class="sc-sub">${dp.perfect ? 'Alles erreicht – stark!' : `Noch ${all - hit} bis zum 🌟 perfekten Tag`}</div>
-        <div class="sc-w">Woche <b>${nf(w.pts)}</b><span class="muted">/700</span>${lw.pts ? ` <span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'}${nf(Math.abs(diff))}</span>` : ''} · Level ${lv.n}</div>
+        <div class="sc-w">Woche 🌟 <b>${w.perf}</b><span class="muted">/7 perfekt</span> · Level ${lv.n}</div>
       </div>
     </div>`;
   return `<div class="card daycard">${head}
@@ -795,11 +796,11 @@ function closeCard() {
     <div class="grow"><b>Beende deinen Tag</b><small>${n ? `Schritte, Wasser & Co. final eintragen · ${n} offen` : 'Alles drin – jetzt abschließen'}</small></div><span class="cc-go">›</span></button>`;
 }
 function endDaySheet(d, shHead) {
-  const rows = openRows(d), pts = rows.reduce((a, r) => a + r.pts, 0), dp = dayPoints(d), isT = d === today();
+  const rows = openRows(d), dp = dayPoints(d), isT = d === today();
   return shHead(isT ? '🌙 Beende deinen Tag' : `🌅 ${esc(fmtD(d))} abschließen`)
-    + `<div class="ed-sum"><div class="ring" style="--p:${dp.max ? Math.min(1, dp.total / dp.max) : 0}"><div><b>${dp.total}</b><small>/ ${dp.max}</small></div></div>
-      <div>${rows.length ? `<b>${rows.length} ${rows.length === 1 ? 'Aufgabe' : 'Aufgaben'} offen</b><small>noch <b style="color:var(--gold)">${pts} Punkte</b> bis zum perfekten Tag</small>` : '<b class="good">Alles eingetragen ✓</b><small>Bereit zum Abschließen</small>'}</div></div>`
-    + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div><span class="ypts">${r.pts ? '+' + r.pts : ''}</span></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
+    + `<div class="ed-sum"><div class="ring" style="--p:${dp.all ? Math.min(1, dp.hit / dp.all) : 0}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
+      <div>${rows.length ? `<b>${rows.length} ${rows.length === 1 ? 'Aufgabe' : 'Aufgaben'} offen</b><small>dann ist der Tag <b style="color:var(--gold)">🌟 perfekt</b></small>` : '<b class="good">Alles eingetragen ✓</b><small>Bereit zum Abschließen</small>'}</div></div>`
+    + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
     + `<button class="btn wide" data-act="yclose" style="margin-top:12px">✓ ${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
 }
 
@@ -873,13 +874,13 @@ function heroHTML() {
 }
 function pointsCard(d, dp) {
   if (dp.pause) return '';
-  const pct = dp.max ? Math.min(1, dp.total / dp.max) : 0;
-  const ws = weekStart(d), w = weekInfo(ws), lw = weekInfo(addDays(ws, -7)), diff = w.pts - lw.pts;
+  const pct = dp.all ? Math.min(1, dp.hit / dp.all) : 0;
+  const ws = weekStart(d), w = weekInfo(ws), lw = weekInfo(addDays(ws, -7)), diff = w.perf - lw.perf;
   return `<div class="card pts">
-    <div class="ring" style="--p:${pct}"><div><b>${dp.total}</b><small>/ ${dp.max}</small></div></div>
-    <div class="grow"><div class="lbl">Tagespunkte</div>
-      <div class="chips">${dp.items.map(i => `<span class="chip ${i.hit ? 'hit' : ''} ${i.bonus ? 'bonus' : ''}" title="${esc(i.label)}">${i.icon} ${i.hit ? '+' : ''}${i.pts}</span>`).join('')}</div>
-      <div class="wk">Woche: <b>${nf(w.pts)}</b>/700 ${lw.pts ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'} ${nf(Math.abs(diff))} zur Vorwoche</span>` : ''}</div>
+    <div class="ring" style="--p:${pct}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
+    <div class="grow"><div class="lbl">Tagesziele</div>
+      <div class="chips">${dp.items.map(i => `<span class="chip ${i.hit ? 'hit' : ''} ${i.bonus ? 'bonus' : ''}" title="${esc(i.label)}">${i.icon} ${i.bonus ? (i.hit ? '+' + i.xp + ' XP' : 'Bonus') : i.hit ? '✓' : ''}</span>`).join('')}</div>
+      <div class="wk">Woche: 🌟 <b>${w.perf}</b>/7 perfekte Tage ${lw.perf || w.perf ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff > 0 ? '▲ ' + diff : diff < 0 ? '▼ ' + -diff : '='} zur Vorwoche</span>` : ''}</div>
     </div></div>`;
 }
 function weighForm() {
@@ -889,7 +890,7 @@ function weighForm() {
 function weighTasks(d) {
   const kg = S.weights.find(w => w.date === d)?.kg ?? null;
   const photo = (S.photoDays?.[d] || 0) > 0;
-  return `<div class="wtask"><div class="yhead"><span class="yic">⚖️</span><div class="grow"><b>Wiegen</b><div class="last" style="margin:0">${kg != null ? `✓ ${nf(kg, 1)} kg eingetragen` : 'Morgens, nüchtern, nach dem WC'}</div></div><span class="ypts">${kg != null ? '✓' : '+' + (dayPoints(d).items.find(i => i.key === 'weigh')?.pts || '')}</span></div>
+  return `<div class="wtask"><div class="yhead"><span class="yic">⚖️</span><div class="grow"><b>Wiegen</b><div class="last" style="margin:0">${kg != null ? `✓ ${nf(kg, 1)} kg eingetragen` : 'Morgens, nüchtern, nach dem WC'}</div></div><span class="ypts">${kg != null ? '✓' : '⚖️'}</span></div>
       ${kg == null ? `<div class="inrow ybtns">${`<input type="number" inputmode="decimal" step="0.1" placeholder="Gewicht in kg" id="wkg"><button class="btn sm" data-act="addweight">Eintragen</button>`}</div>` : ''}</div>
     <div class="wtask"><div class="yhead"><span class="yic">📸</span><div class="grow"><b>Fortschrittsfoto</b><div class="last" style="margin:0">${photo ? '✓ Foto gespeichert' : 'Gleiche Pose, gleiches Licht wie letzte Woche'}</div></div><span class="ypts">${photo ? '✓' : '📷'}</span></div>
       ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">📷 Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`;
@@ -1302,7 +1303,7 @@ function renderSheet() {
     body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Ab hier läuft deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach wiegst du dich nur noch am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
-    body = shHead(`🎯 Punkte ${dlabel}: ${dp.total}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓ ' : '') + '+' + i.pts}</b></div>`).join('')
+    body = shHead(`🎯 Ziele ${dlabel}: ${dp.hit}/${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓' : 'offen')}</b></div>`).join('')
       + (() => { const xi = xpInfo(), px = xi.per[SEL]; return `<div class="xpbox">${px ? `🌟 Perfekter Tag: <b>+${nf(px.xp)} XP</b>${px.mult > 1 ? ` (🔥 Serie ×${mtxt(px.mult)})` : ''}` : `XP gibt es nur für einen <b>perfekten Tag</b>: ${PERFECT_XP} XP${R(SEL).gym ? ` + ${BONUS_XP} Laufband` : ''}, mal Serien-Multiplikator (ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3).`}</div>`; })();
   } else if (s.kind === 'streaks') {
     body = shHead('🔥 Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
@@ -1621,7 +1622,7 @@ const ACT = {
     const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), n = openRows(d).length, isT = d === today();
     if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Aufgabe' : `sind noch ${n} Aufgaben`} offen. Trotzdem abschließen?`)) return;
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
-    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} abgeschlossen · ${dp.total} Punkte${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
+    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} abgeschlossen · ${dp.hit}/${dp.all} Ziele${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
     if (durchTest(d)) confetti(); render();
   },
   ytoggle: () => { UI.yExpand = !UI.yExpand; render(); },

@@ -374,6 +374,8 @@ const dayXP = d => xpInfo().per[d]?.xp || 0;
 const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
+// Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
+const APP_BUILD = 44;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1175,7 +1177,7 @@ function vMehr() {
   h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">💾 Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
     <div class="btnrow"><button class="btn blue" data-act="export">⬇️ Backup speichern</button><label class="btn ghost" style="text-align:center">⬆️ Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alle Daten löschen</button></div>
-    <p class="muted" style="text-align:center;font-size:12px">Life-Cockpit · ${APP_VERSION} · offline-fähig</p>`;
+    <p class="muted" style="text-align:center;font-size:12px">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}</p>`;
   return h;
 }
 
@@ -1924,7 +1926,15 @@ function confetti() {
    ========================================================= */
 // Datum wechselt über Mitternacht, wenn die App offen bleibt
 document.addEventListener('visibilitychange', () => { if (!document.hidden && SEL < today() && SEL === addDays(today(), -1)) { SEL = today(); render(); } });
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // Neue Version übernimmt → Seite einmal neu laden, damit sie sofort zu sehen ist
+  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // Beim Zurückkehren in die App nach Updates schauen
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });
+  }).catch(() => { });
+}
 
 /* ---------- Wasser-Leiste: Tippen/Ziehen ---------- */
 {

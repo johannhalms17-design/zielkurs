@@ -478,7 +478,7 @@ function render() {
 function headerHTML() {
   const lv = level(xp()), isT = SEL === today();
   return `<div class="hdr">
-    <div class="lvl" data-act="tab" data-tab="heute" title="${nf(lv.x)} XP">
+    <div class="lvl" data-act="sheet" data-k="levels" title="${nf(lv.x)} XP – alle Level ansehen">
       <div class="lvl-n">${lv.n}</div>
       <div class="lvl-txt"><b>${esc(lv.title)} · ${nf(lv.x)} XP</b><div class="xpbar"><i style="width:${lv.pct * 100}%"></i></div></div>
     </div>
@@ -1244,6 +1244,20 @@ function renderSheet() {
     body = shHead(`↔ ${pf.icon} ${esc(pf.label)} verschieben`) + `<p class="muted" style="margin-top:0">Nur innerhalb dieser Woche (${esc(fmtD(wsS, { day: '2-digit', month: '2-digit' }))} – ${esc(fmtD(addDays(wsS, 6), { day: '2-digit', month: '2-digit' }))}). Der gewählte Tag tauscht mit ${esc(fmtD(SEL))}.</p>
       <div class="movelist">${days.map(dd => { const q = planInfo(planOf(dd)); return `<button class="mv ${dd === t0 ? 'today' : ''}" data-act="moveto" data-d="${dd}"><small>${esc(fmtD(dd))}</small><span>${q.icon}</span><em>${esc(q.label)}</em></button>`; }).join('')}</div>
       ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">✕ Fällt diese Woche aus (Woche wird nicht komplett)</button>` : ''}`;
+  } else if (s.kind === 'levels') {
+    // Alle Level mit Titel, nötigen XP und grob, wie viele gute Tage (~80 Punkte) das sind
+    const lv = level(xp()), rows = [];
+    for (let n = 1; n <= 30; n++) {
+      const need = 50 * n * (n - 1), t = TITLES.find(z => z[0] === n), done = lv.n > n, cur = lv.n === n;
+      const missing = Math.max(0, need - lv.x), days = Math.ceil(missing / 80);
+      rows.push(`<div class="lvrow ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${t ? 'ttl' : ''}">
+        <span class="lv-n">${n}</span>
+        <div class="grow"><b>${esc(TITLES.filter(z => z[0] <= n).pop()[1])}</b>${t && n > 1 ? ' <small class="lv-new">neuer Titel</small>' : ''}
+          ${cur ? `<div class="xpbar" style="height:6px;margin-top:4px"><i style="width:${lv.pct * 100}%"></i></div>` : ''}</div>
+        <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} gute Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
+    }
+    body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
+      + `<p class="muted" style="margin-top:0;font-size:13px">Deine Tagespunkte sind deine XP (perfekter Tag = 100). Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'badges') {

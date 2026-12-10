@@ -393,7 +393,6 @@ function xpInfo() {
       per[d] = { xp: Math.round(base * m), base, mult: m }; total += per[d].xp;
     } else if (d < t) run = 0; // heute läuft noch
   }
-  total += S.xpBoost || 0; // einmaliger Level-Sprung auf Wunsch
   return { total, per, run, best, mult: multOf(run + 1) };
 }
 const dayXP = d => xpInfo().per[d]?.xp || 0;
@@ -414,7 +413,7 @@ const THEMES = [
   { id: 'legende', name: 'Legende', lvl: 20, acc: '#ff5a4d', acc2: '#ffcf4a' },
 ];
 function applyTheme() {
-  const th = THEMES.find(z => z.id === S.theme && level(xp()).n >= z.lvl) || THEMES[0], st = document.documentElement.style;
+  const th = (UI.themePv && THEMES.find(z => z.id === UI.themePv)) || THEMES.find(z => z.id === S.theme && level(xp()).n >= z.lvl) || THEMES[0], st = document.documentElement.style;
   st.setProperty('--acc', th.acc); st.setProperty('--acc2', th.acc2);
 }
 function level(x) {
@@ -1185,7 +1184,8 @@ function vMehr() {
       ${(S.myQuests || []).map(q => `<div class="lrow"><span>${q.icon} ${esc(q.text)}</span><button class="mini" data-act="delquest" data-id="${q.id}">✕</button></div>`).join('')}
       <div class="inrow" style="margin-top:6px"><input id="newQuest" placeholder="z. B. Keller aufräumen"><button class="btn sm" data-act="addquest">＋</button></div></div>`;
     h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
-      return `<button class="theme ${cur === th.id ? 'on' : ''} ${open ? '' : 'locked'}" ${open ? `data-act="settheme" data-id="${th.id}"` : 'disabled'} style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id ? '✓ aktiv' : 'auswählen') : `🔒 ab Level ${th.lvl}`}</small></button>`; }).join('')}</div>
+      const pv = UI.themePv === th.id;
+      return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">Mit jedem neuen Level kommen weitere Designs dazu.</p></div>`; }
   h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">🔔 Abend-Erinnerung</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Erinnerung „Beende deinen Tag“</span>
@@ -1648,7 +1648,9 @@ const ACT = {
   gotoday: () => { SEL = today(); render(); scrollTo(0, 0); },
   endday: b => openSheet({ kind: 'endday', date: b.dataset.d }),
   remindtoggle: () => enableReminder(!S.remind?.on),
-  settheme: b => { S.theme = b.dataset.id; save(); render(); },
+  settheme: b => { UI.themePv = null; S.theme = b.dataset.id; save(); render(); },
+  // Gesperrtes Design nur ansehen: gilt bis zum Neustart, nichts wird gespeichert
+  pvtheme: b => { const id = b.dataset.id; UI.themePv = UI.themePv === id ? null : id; render(); if (UI.themePv) toast('👁 Vorschau – freigeschaltet wird es mit dem Level', 'lvl'); },
   questtoggle: b => { const qs = W(SEL).quests || [], q = qs[+b.dataset.i]; if (!q) return;
     if (!q.done && qs.filter(z => z.done).length >= QUEST_MAX) return toast('Zwei Quests am Tag reichen – der Rest wartet auf morgen.');
     const lvB = level(xp()).n; q.done = !q.done; save();
@@ -2018,8 +2020,8 @@ function openFromHash() {
 window.addEventListener('hashchange', openFromHash);
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'abschluss') { location.hash = 'abschluss'; openFromHash(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) planReminder(); });
-// Einmaliger Sprung auf Level 30 (auf Wunsch): fehlende XP als Startbonus
-if (!S.boost30) { S.xpBoost = (S.xpBoost || 0) + Math.max(0, 50 * 30 * 29 - xp()); S.boost30 = true; save(); }
+// Level-30-Test zurückgenommen: falls der Bonus schon angekommen ist, wieder entfernen
+if ('xpBoost' in S || 'boost30' in S) { delete S.xpBoost; delete S.boost30; save(); }
 BOOTED = true;
 render();
 // Neuer Totenkopf seit dem letzten Öffnen? Einmal deutlich melden

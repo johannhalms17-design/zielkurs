@@ -141,7 +141,9 @@ let S = load();
 // Hintergrundbilder der Ziele: eigener Speicher-Schlüssel, bleibt nur auf diesem Gerät
 const EVIMG_KEY = 'zielkurs-evimg';
 let EVIMG = {}; try { EVIMG = JSON.parse(localStorage.getItem(EVIMG_KEY) || '{}'); } catch (e) { EVIMG = {}; }
-const evImg = e => (e && EVIMG[e.id]) || null;
+// Eingebaute Standardbilder (eigenes Bild am Gerät hat Vorrang)
+const DEFAULT_EVIMG = { mallorca: 'img/mallorca.webp' };
+const evImg = e => (e && (EVIMG[e.id] || DEFAULT_EVIMG[e.id])) || null;
 async function setEvImg(id, file) {
   if (!file || !id) return;
   try {
@@ -1167,7 +1169,7 @@ function vMehr() {
   h += `<div class="card grp ${UI.open.has('g3') ? 'open' : ''}"><h3 data-act="grp" data-g="g3" role="button" tabindex="0">📌 Deine Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
     <div class="fld full evhead"><select data-set="events.${i}.icon" aria-label="Symbol">${[...new Set([e.icon, ...EV_ICONS])].map(ic => `<option ${ic === e.icon ? 'selected' : ''}>${ic}</option>`).join('')}</select>
       <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
-    <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">🖼️ ${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${evImg(e) ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
+    <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">🖼️ ${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${EVIMG[e.id] ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
     <label class="fld"><span>Datum</span><input type="date" data-set="events.${i}.date" value="${e.date}"></label>
     ${e.isGoal ? `<label class="fld"><span>Zielgewicht (leer = laut Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}

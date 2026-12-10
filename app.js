@@ -393,6 +393,7 @@ function xpInfo() {
       per[d] = { xp: Math.round(base * m), base, mult: m }; total += per[d].xp;
     } else if (d < t) run = 0; // heute läuft noch
   }
+  total += S.xpBoost || 0; // einmaliger Level-Sprung auf Wunsch
   return { total, per, run, best, mult: multOf(run + 1) };
 }
 const dayXP = d => xpInfo().per[d]?.xp || 0;
@@ -2017,6 +2018,8 @@ function openFromHash() {
 window.addEventListener('hashchange', openFromHash);
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'abschluss') { location.hash = 'abschluss'; openFromHash(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) planReminder(); });
+// Einmaliger Sprung auf Level 30 (auf Wunsch): fehlende XP als Startbonus
+if (!S.boost30) { S.xpBoost = (S.xpBoost || 0) + Math.max(0, 50 * 30 * 29 - xp()); S.boost30 = true; save(); }
 BOOTED = true;
 render();
 // Neuer Totenkopf seit dem letzten Öffnen? Einmal deutlich melden

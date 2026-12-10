@@ -1224,11 +1224,14 @@ function renderSheet() {
         + `<div class="last">Gewichte ändern im Reiter Sport. Erst wenn alles abgehakt ist, zählt das Training.</div>`
         : `<div class="empty">Keine Übungen hinterlegt.</div>`;
     } else if (p.type === 'rad') {
-      const r = dx.ride || {};
-      inner = r.done ? `<div class="note">✅ Radeinheit erledigt${r.min ? ` · ${r.min} Min.` : ''}</div><button class="btn sm ghost" data-act="rideundo">Rückgängig</button>`
-        : `<div class="seg" style="margin-bottom:8px">${[['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']].map(([m, l]) => `<button class="${r.mode === m ? 'on' : ''}" data-act="ridemode" data-m="${m}">${l}</button>`).join('')}</div>
-          <div class="big-in"><input type="number" inputmode="numeric" data-chg="ridef" data-k="min" placeholder="0" value="${r.min ?? ''}"><span>Minuten</span></div>
-          <button class="btn wide" data-act="ridedone">✓ Erledigt</button><div class="last">Watt, km usw. im Reiter Sport.</div>`;
+      // Alle drei Werte wie im Sport-Reiter: Dauer, Strecke und je nach Art Ø Watt (Zwift) bzw. Ø km/h (draußen)
+      const r = dx.ride || {}, mode = r.mode || 'zwift', out = mode === 'outdoor';
+      const f = (lbl, key, step = '1', ph = '') => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="ridef" data-k="${key}" placeholder="${ph}" value="${r[key] ?? ''}"></label>`;
+      const sum = [r.min ? `${nf(r.min)} Min.` : '', r.km ? `${nf(r.km, 1)} km` : '', out ? (r.speed ? `Ø ${nf(r.speed, 1)} km/h` : '') : (r.watt ? `Ø ${nf(r.watt)} W` : '')].filter(Boolean).join(' · ');
+      inner = r.done ? `<div class="note">✅ Radeinheit erledigt${sum ? ` · ${sum}` : ''}</div><button class="btn sm ghost" data-act="rideundo">Rückgängig</button>`
+        : `<div class="seg" style="margin-bottom:10px">${[['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']].map(([m, l]) => `<button class="${mode === m ? 'on' : ''}" data-act="ridemode" data-m="${m}">${l}</button>`).join('')}</div>
+          <div class="grid3">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>
+          <button class="btn wide" data-act="ridedone" style="margin-top:10px">✓ Erledigt</button>`;
     } else inner = `<div class="empty">Heute ist nichts geplant.</div>`;
     body = shHead(`${st === 'rest' ? '😴' : p.icon} ${esc(p.label)} · ${dlabel}`) + inner + (st !== 'rest' && p.type !== 'rad' ? `<button class="btn wide" data-act="sheetclose" style="margin-top:10px">Fertig</button>` : '');
   } else if (s.kind === 'qtread') {
@@ -1570,8 +1573,11 @@ const ACT = {
   tread: () => commit(() => { const g = W(SEL).gym; g.treadmill = !g.treadmill; }),
   ridemode: b => commit(() => { const x = W(SEL); x.ride = { ...(x.ride || {}), mode: b.dataset.m }; }),
   ridedone: () => {
-    const r = R(SEL).ride; if (!r?.min) return toast('Bitte mindestens die Dauer eintragen');
-    commit(() => { r.done = true; });
+    // Gerade getippte Werte mitnehmen, auch wenn das Feld noch nicht verlassen wurde
+    const x = W(SEL); x.ride = { mode: 'zwift', ...(x.ride || {}) };
+    $$('[data-chg="ridef"]').forEach(i => { const v = num(i.value); if (v != null) x.ride[i.dataset.k] = v; });
+    if (!x.ride.min) { save(); return toast('Bitte mindestens die Dauer eintragen'); }
+    commit(() => { x.ride.done = true; });
   },
   rideundo: () => commit(() => { R(SEL).ride.done = false; }),
   addmeal: () => openSheet({ kind: 'meal', tab: S.mealTpls.length ? 'tpl' : 'food', q: '', food: null, grams: 100, tpl: null, portion: 1, newType: 'food' }),

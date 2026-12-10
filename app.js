@@ -379,7 +379,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 54;
+const APP_BUILD = 55;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -746,7 +746,7 @@ function dayCard(d, dp, x, t, g) {
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#ffcf4a', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
         + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#ffcf4a', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
     p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#6ef0a0', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
-    !(dow(d) === 6 || dow(d) === 0 || curse || x.extra?.done) ? '' : item('training:#sec-extra', 'extra', x.extra?.done ? 1 : 0, '#ff8a3d', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
+    item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#ff8a3d', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
   const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4;
   return `<div class="card daycard">${head}<div class="gl-row" style="--cols:${cols}">${its}</div></div>`;
@@ -1070,11 +1070,28 @@ function vTraining(d) {
   return h;
 }
 // Optionale Zusatzeinheit am Samstag/Sonntag: zählt für die Woche (gegen den 💀) und bringt XP
+// Zusatzeinheit: erst Gym oder Rad, dann welches Training bzw. Draußen/Zwift
+const EX_TYPES = [['gym', '🏋️ Gym'], ['rad', '🚴 Rad']];
+const exSubs = type => type === 'rad' ? [['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']] : Object.entries(S.templates).map(([k, t]) => [k, t.name]);
+function extraLabel(e) {
+  if (!e) return '';
+  const ty = EX_TYPES.find(z => z[0] === e.type)?.[1] || '🏃 Einheit', sub = e.sub ? exSubs(e.type).find(z => z[0] === e.sub)?.[1] : '';
+  return sub ? `${ty} · ${esc(sub)}` : ty;
+}
+function extraPicker(d) {
+  const e = R(d).extra;
+  if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px">Stark! <b>${extraLabel(e)}</b> zählt für diese Woche und bringt <b class="good">+${EXTRA_XP} XP</b>.</p>
+    <button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>`;
+  const pk = UI.exPick || {}, subs = pk.type ? exSubs(pk.type) : [];
+  return `<p class="muted" style="margin:0 0 10px;font-size:13px">Noch eine Einheit drauf? Bringt +${EXTRA_XP} XP – nimmt einen 💀 weg oder ist einfach Bonus.</p>
+    <div class="seg" style="margin-bottom:10px">${EX_TYPES.map(([v, l]) => `<button class="${pk.type === v ? 'on' : ''}" data-act="expick" data-t="${v}">${l}</button>`).join('')}</div>
+    ${pk.type ? `<div class="seg ex-subs" style="margin-bottom:12px;flex-wrap:wrap">${subs.map(([v, l]) => `<button class="${pk.sub === v ? 'on' : ''}" data-act="expick" data-t="${pk.type}" data-s="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
+    <button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>✓ Zusatzeinheit erledigt</button>`;
+}
 function extraCard(d) {
-  const e = R(d).extra, types = [['gym', '🏋️ Gym'], ['rad', '🚴 Rad'], ['other', '🏃 Sonstiges']];
+  const e = R(d).extra;
   return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>➕ Zusatzeinheit</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `optional · +${EXTRA_XP} XP`}</span></div>
-    <p class="muted" style="margin:0 0 12px;font-size:13px">${e?.done ? `Stark! ${types.find(z => z[0] === e.type)?.[1] || 'Die Einheit'} zählt für diese Woche.` : `Noch eine Einheit drauf? Bringt +${EXTRA_XP} XP – gleicht einen 💀 aus oder ist einfach Bonus.`}</p>
-    ${e?.done ? `<button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>` : `<div class="btnrow">${types.map(([v, l]) => `<button class="btn ghost" data-act="extra" data-v="${v}">${l}</button>`).join('')}</div>`}</div>`;
+    ${extraPicker(d)}</div>`;
 }
 function rideCard(x) {
   const r = x.ride || { mode: null };
@@ -1369,6 +1386,8 @@ function renderSheet() {
           <button class="btn wide" data-act="ridedone" style="margin-top:10px">✓ Erledigt</button>`;
     } else inner = `<div class="empty">Heute ist nichts geplant.</div>`;
     body = shHead(`${st === 'rest' ? '😴' : p.icon} ${esc(p.label)} · ${dlabel}`) + inner + (st !== 'rest' && p.type !== 'rad' ? `<button class="btn wide" data-act="sheetclose" style="margin-top:10px">Fertig</button>` : '');
+  } else if (s.kind === 'qextra') {
+    body = shHead(`➕ Zusatzeinheit · ${dlabel}`) + extraPicker(SEL);
   } else if (s.kind === 'qtread') {
     const gx = R(SEL).gym, tm = S.treadmill;
     body = shHead(`⛰️ Laufband · ${dlabel}`) + (gx
@@ -1635,7 +1654,10 @@ const ACT = {
     i.addEventListener('change', () => setTimeout(() => i.remove(), 0));
     document.body.appendChild(i); i.click();
   },
-  extra: b => { const v = b.dataset.v; commit(() => { W(SEL).extra = v ? { type: v, done: true } : null; }); if (v) toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl'); },
+  expick: b => { UI.exPick = { type: b.dataset.t, sub: b.dataset.s || (UI.exPick?.type === b.dataset.t ? UI.exPick.sub : null) }; render(); },
+  extra: b => { const v = b.dataset.v, sub = b.dataset.s || null; UI.exPick = null;
+    commit(() => { W(SEL).extra = v ? { type: v, sub, done: true } : null; });
+    if (v) { toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl'); if (UI.sheet?.kind === 'qextra') closeSheet(); } },
   grp: b => { const k = b.dataset.g; UI.open.has(k) ? UI.open.delete(k) : UI.open.add(k); render(); },
   wkstep: b => { SEL = clampDay(addDays(SEL, +b.dataset.n)); render(); },
   savesteps: () => { const v = num($('#stepsIn').value); commit(() => { W(SEL).steps = Math.max(0, Math.round(v || 0)); }); closeSheet(); },

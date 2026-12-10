@@ -607,3 +607,13 @@ td.r,th.r{text-align:right}
 .ws-streak.m2 .ws-mult{background:#b48cff}
 .ws-streak.m3{background:rgba(255,61,90,.2);border-color:rgba(255,61,90,.8);box-shadow:0 0 16px rgba(255,61,90,.55)}
 .ws-streak.m3 .ws-mult{background:#ff3d5a;color:#fff}
+.q-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;margin-bottom:7px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:inherit;font:inherit}
+.q-row .q-ic{font-size:22px}
+.q-row .q-txt{flex:1;font-size:14px;line-height:1.3}
+.q-row .q-chk{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);font-size:13px;flex:none}
+.q-row.on{border-color:rgba(110,240,160,.6);background:rgba(110,240,160,.1)}
+.q-row.on .q-txt{text-decoration:line-through;opacity:.75}
+.q-row.on .q-chk{background:var(--acc);border-color:var(--acc);color:#0b0f1a;font-weight:900}
+.q-row.locked{opacity:.4}
+.q-row.locked .q-chk{border:0}
+.q-hint{font-size:12px;margin:4px 0 0}

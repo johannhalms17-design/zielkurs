@@ -316,25 +316,28 @@ const QUESTS = [
 ].map(([icon, text], i) => ({ id: 'q' + i, icon, text }));
 const questPool = () => [...QUESTS, ...(S.myQuests || [])];
 const hashStr = str => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-// Tagesquest festlegen (pro Tag stabil); beim Neu-Würfeln eine andere aus dem Pool
-function ensureQuest(d, reroll) {
-  const pool = questPool(); if (!pool.length) return null;
-  const x = W(d);
-  if (x.quest && !reroll) return x.quest;
-  const recent = new Set(Array.from({ length: 7 }, (_, i) => R(addDays(d, -i - 1)).quest?.id).filter(Boolean));
-  let cand = pool.filter(q => !recent.has(q.id) && q.id !== x.quest?.id); if (!cand.length) cand = pool;
-  const q = cand[hashStr(d + (reroll ? 'r' : '')) % cand.length];
-  x.quest = { id: q.id, icon: q.icon, text: q.text, done: false, rerolled: !!reroll || !!x.quest?.rerolled };
-  save(); return x.quest;
+// Tagesquests: jeden Tag 3 zur Auswahl (pro Tag stabil), davon zählen höchstens 2 – kein Neu-Würfeln
+const QUEST_MAX = 2;
+const questsOf = d => { const x = R(d); return x.quests || (x.quest ? [x.quest] : []); };
+const questsDone = d => Math.min(QUEST_MAX, questsOf(d).filter(q => q.done).length);
+function ensureQuests(d) {
+  const x = W(d); if (x.quests) return x.quests;
+  const pool = questPool(); if (!pool.length) return [];
+  const recent = new Set(Array.from({ length: 5 }, (_, i) => questsOf(addDays(d, -i - 1)).map(q => q.id)).flat());
+  let cand = pool.filter(q => !recent.has(q.id)); if (cand.length < 3) cand = pool;
+  const pick = [], c = [...cand]; let h = hashStr(d);
+  if (x.quest) { pick.push(x.quest); const i = c.findIndex(q => q.id === x.quest.id); if (i >= 0) c.splice(i, 1); }
+  while (pick.length < 3 && c.length) { h = (h * 1103515245 + 12345) >>> 0; const q = c.splice(h % c.length, 1)[0]; pick.push({ id: q.id, icon: q.icon, text: q.text, done: false }); }
+  x.quests = pick; delete x.quest; save(); return x.quests;
 }
 function questCard(d) {
-  if (d !== today() && !R(d).quest) return '';
   if (startDate() && d < startDate()) return '';
-  const q = d === today() ? ensureQuest(d) : R(d).quest; if (!q) return '';
-  return `<div class="card quest ${q.done ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎲 Tagesquest</span><span class="q-xp">${q.done ? '✓ ' : ''}+${QUEST_XP} XP</span></div>
-    <div class="q-body"><span class="q-ic">${q.icon}</span><b>${esc(q.text)}</b></div>
-    <div class="btnrow">${q.done ? `<button class="btn sm ghost" data-act="questundo">Rückgängig</button>`
-      : `<button class="btn" data-act="questdone">✓ Erledigt</button>${q.rerolled ? '' : `<button class="btn sm ghost" data-act="questroll">🔄 Neu würfeln</button>`}`}</div></div>`;
+  const qs = d === today() ? ensureQuests(d) : questsOf(d); if (!qs.length) return '';
+  const n = qs.filter(q => q.done).length, full = n >= QUEST_MAX;
+  return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎲 Tagesquests · ${n}/${QUEST_MAX}</span><span class="q-xp">je +${QUEST_XP} XP</span></div>
+    ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : full ? 'locked' : ''}" data-act="questtoggle" data-i="${i}" ${!q.done && full ? 'disabled' : ''}>
+      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(q.text)}</span><span class="q-chk">${q.done ? '✓' : full ? '🔒' : ''}</span></button>`).join('')}
+    <p class="muted q-hint">${full ? 'Beide Quests für heute geschafft 💪' : `Such dir bis zu ${QUEST_MAX} aus und tippe sie an, wenn du sie erledigt hast.`}</p></div>`;
 }
 const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
 const mtxt = m => m === 1.5 ? '1,5' : String(m);
@@ -342,7 +345,7 @@ function xpInfo() {
   const days = allDates(), t = today(), per = {};
   let total = 0, run = 0, best = 0;
   if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
-    if (R(d).quest?.done) total += QUEST_XP;
+    total += questsDone(d) * QUEST_XP;
     if (R(d).pause) continue;
     const p = dayPoints(d);
     if (p.perfect) {
@@ -1131,7 +1134,7 @@ function vMehr() {
     <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt im Training – die Werte werden fürs nächste Mal übernommen.</p></details></div>`;
   { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
-    h += `<div class="card"><h3>🎲 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Jeden Tag eine zufällige Aufgabe abseits vom Sport, +${QUEST_XP} XP. ${QUESTS.length} sind eingebaut – füg deine eigenen hinzu:</p>
+    h += `<div class="card"><h3>🎲 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Jeden Tag 3 zufällige Aufgaben abseits vom Sport – bis zu ${QUEST_MAX} zählen, je +${QUEST_XP} XP. ${QUESTS.length} sind eingebaut – füg deine eigenen hinzu:</p>
       ${(S.myQuests || []).map(q => `<div class="lrow"><span>${q.icon} ${esc(q.text)}</span><button class="mini" data-act="delquest" data-id="${q.id}">✕</button></div>`).join('')}
       <div class="inrow" style="margin-top:6px"><input id="newQuest" placeholder="z. B. Keller aufräumen"><button class="btn sm" data-act="addquest">＋</button></div></div>`;
     h += `<div class="card"><h3>🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
@@ -1588,10 +1591,12 @@ const ACT = {
   endday: b => openSheet({ kind: 'endday', date: b.dataset.d }),
   remindtoggle: () => enableReminder(!S.remind?.on),
   settheme: b => { S.theme = b.dataset.id; save(); render(); },
-  questdone: () => { const lvB = level(xp()).n; W(SEL).quest.done = true; save(); toast(`🎲 Tagesquest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
-    const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } render(); },
-  questundo: () => { W(SEL).quest.done = false; save(); render(); },
-  questroll: () => { ensureQuest(SEL, true); render(); },
+  questtoggle: b => { const qs = W(SEL).quests || [], q = qs[+b.dataset.i]; if (!q) return;
+    if (!q.done && qs.filter(z => z.done).length >= QUEST_MAX) return toast(`Maximal ${QUEST_MAX} Quests pro Tag`);
+    const lvB = level(xp()).n; q.done = !q.done; save();
+    if (q.done) { toast(`🎲 Quest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
+      const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } }
+    render(); },
   addquest: () => { const i = $('#newQuest'), v = i?.value.trim(); if (!v) return toast('Bitte eine Aufgabe eingeben');
     S.myQuests = [...(S.myQuests || []), { id: 'm' + uid(), icon: '⭐', text: v }]; save(); render(); toast('🎲 Quest hinzugefügt', 'pts'); },
   delquest: b => { S.myQuests = (S.myQuests || []).filter(q => q.id !== b.dataset.id); save(); render(); },

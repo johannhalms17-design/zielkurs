@@ -377,7 +377,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 52;
+const APP_BUILD = 53;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -610,9 +610,10 @@ function vHeute(d) {
 function countdownBar() {
   const t = today(), nx = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => (e.end || e.date) >= t);
   if (!nx) return '';
-  const n = Math.max(0, diffDays(t, nx.date)), st = startDate() || t, all = diffDays(st, nx.date);
-  const p = all > 0 ? clamp(diffDays(st, t) / all, 0, 1) : 1;
-  const tg = nx.isGoal ? eventTarget(nx) : null, last = sortedW().at(-1), rest = tg != null && last ? last.kg - tg : null;
+  const n = Math.max(0, diffDays(t, nx.date));
+  const tg = nx.isGoal ? eventTarget(nx) : null, ws = sortedW(), first = ws[0], last = ws.at(-1), rest = tg != null && last ? last.kg - tg : null;
+  // Fortschritt nach Gewicht: wie viel vom Weg Startgewicht → Zielgewicht schon abgenommen ist
+  const p = tg != null && first && first.kg > tg ? clamp((first.kg - last.kg) / (first.kg - tg), 0, 1) : 0;
   const kg = rest == null ? '' : `<div class="cd-kg"><small>Gewicht</small>${rest > 0 ? `<b>${nf(rest, 1)}<em> kg</em></b><span>noch bis ${nf(tg, 1)} kg</span>` : '<b class="good">✓</b><span>Ziel erreicht</span>'}</div>`;
   const img = evImg(nx);
   return `<button class="cdown ${img ? 'has-img' : ''}" data-act="goto" data-to="fortschritt:#sec-goals" style="--p:${p}">
@@ -620,7 +621,7 @@ function countdownBar() {
     <div class="cd-top"><span class="cd-ic">${nx.icon}</span><div class="grow"><small>Dein nächstes Ziel</small><b>${esc(nx.name)}</b><span>${fmtD(nx.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
     <div class="cd-mid"><div class="cd-n">${n > 0 ? `<b>${nf(n)}</b><span>${n === 1 ? 'Tag' : 'Tage'}<small>${wkTxt(n)}</small></span>` : '<b>🎉</b><span>Heute<small>ist es so weit!</small></span>'}</div>${kg}</div>
     <div class="cd-bar"><i></i></div>
-    <div class="cd-foot"><span>Start</span><span><b>${nf(p * 100)} %</b> des Weges geschafft</span><span>🏁</span></div>
+    <div class="cd-foot"><span>Start</span><span><b>${nf(p * 100)} %</b> vom Gewichtsziel</span><span>🏁</span></div>
   </button>`;
 }
 // Woche X · Tag Y seit Start (zählt jeden Kalendertag, auch Krank-Tage) + Durchzieh-Serie

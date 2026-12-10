@@ -480,7 +480,6 @@ function vHeute(d) {
   let h = '';
   if (x.pause) h += `<div class="banner">🤒 Pause-Tag – zählt nicht gegen deine Serien. Gute Besserung!</div>`;
   if (d === today()) h += closeCard();
-  h += journeyRow();
   h += dayStrip(d);
   h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += dayCard(d, dp, x, t, g);
@@ -523,14 +522,20 @@ function dayStrip(d) {
     const before = st ? x < st : true, empty = !fut && !hasInput(r) && !r.pause;
     const mark = fut ? '' : r.pause ? '🤒' : dp.perfect ? '🌟' : durchTest(x) ? '✓' : empty ? '' : dp.total;
     const col = r.pause ? '#8a94ad' : durchTest(x) ? '#6ef0a0' : '#ffcf4a';
+    // Sport-Balken unter jedem Tag: grün = Training erledigt (Ruhetag grün, sobald erreicht), rot = verpasst
+    const s = trainStatus(x), sc = s === 'done' || (s === 'rest' && x <= t) ? 'on' : s === 'pause' ? 'pause' : s === 'missed' ? 'miss' : x === t ? 'now' : '';
     return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'today' : ''} ${fut ? 'fut' : ''} ${before && !fut && empty ? 'pre' : ''}" ${fut ? 'disabled' : `data-act="pickday" data-d="${x}"`}>
-      <small>${WD[dow(x)]}</small>${ring(p, col, mark, 34)}<em>${+x.slice(8)}.</em></button>`;
+      <small>${WD[dow(x)]}</small>${ring(p, col, mark, 34)}<em>${+x.slice(8)}.</em><i class="ws-sp ${sc}" title="${esc(planInfo(planOf(x)).label)}"></i></button>`;
   };
+  // Kopf: Woche X deines Wegs + Durchgezogen-Serie; Zeile darunter: Einheiten der Woche
+  const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);
+  const cur = streak(durchTest), best = longest(durchTest);
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
-    <b>${ws === weekStart(t) ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</b>
-    <button class="mini" data-act="wkstep" data-n="7" ${ws === weekStart(t) ? 'disabled' : ''}>›</button></div>
+    <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
+    <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
+    <button class="ws-streak ${cur >= 7 ? 'hot' : ''}" data-act="goto" data-to="fortschritt:#sec-streaks"><b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
-    <div class="ws-f">Tag antippen = ansehen & nachtragen · ✓ = durchgezogen (≥ ${DURCH * 100} % der Punkte)</div></div>`;
+    <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = Punkte · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
 }
 const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:${clamp(p, 0, 1)};--c:${col};--s:${size}px"><span>${inner}</span></span>`;
 function weightTile(d) {

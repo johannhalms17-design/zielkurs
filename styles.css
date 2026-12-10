@@ -286,7 +286,7 @@ button.card:active,.tile:active,.gl-i:active{transform:scale(.98)}
 .ws-d.gone{opacity:.18;pointer-events:none}
 .ws-d.gone em{margin-top:38px}
 .wkdots.sport i.gone{opacity:.25}
-.closecard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;
+.card.closecard{display:flex;flex-direction:row;align-items:center;gap:12px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;
   background:radial-gradient(circle at 0% 0%,rgba(140,120,255,.28),transparent 60%),var(--card);border:1px solid rgba(140,120,255,.45)}
 .closecard.warn{background:radial-gradient(circle at 0% 0%,rgba(255,176,112,.25),transparent 60%),var(--card);border-color:rgba(255,176,112,.45)}
 .cc-ic{font-size:28px}
@@ -316,6 +316,19 @@ button.card:active,.tile:active,.gl-i:active{transform:scale(.98)}
 .fld.evhead select{width:64px;font-size:20px;padding:6px 4px;flex:none}
 .fld.evhead input{flex:1;min-width:0;width:auto}
 .fld.evhead .mini{flex:none;font-size:18px}
+.ws-title{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.ws-title b{font-size:17px}
+.ws-title small{font-size:11.5px;color:var(--muted)}
+.ws-streak{display:flex;flex-direction:column;align-items:center;background:rgba(255,138,61,.12);border:1px solid rgba(255,138,61,.35);color:inherit;font:inherit;border-radius:12px;padding:4px 10px;margin-left:6px;line-height:1.1;cursor:pointer}
+.ws-streak b{font-size:15px}
+.ws-streak small{font-size:10px;color:var(--muted)}
+.ws-streak.hot{box-shadow:0 0 12px rgba(255,138,61,.45)}
+.ws-d .ws-sp{display:block;width:70%;height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:4px}
+.ws-sp.on{background:var(--acc);box-shadow:0 0 6px rgba(110,240,160,.55)}
+.ws-sp.miss{background:rgba(255,107,107,.7)}
+.ws-sp.pause{background:repeating-linear-gradient(90deg,#8a94ad 0 3px,transparent 3px 5px)}
+.ws-sp.now{background:rgba(90,184,255,.3);box-shadow:inset 0 0 0 1px var(--acc2)}
+.wstrip .ws-f{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .rng{display:flex;gap:2px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:2px}
 .rng button{border:0;background:none;color:var(--muted);font-size:12px;font-weight:700;padding:4px 8px;border-radius:8px}
 .rng button.on{background:var(--acc2);color:#0b1020}

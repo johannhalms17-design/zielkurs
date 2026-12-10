@@ -356,11 +356,10 @@ function questCard(d) {
       <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(q.text)}</span><span class="q-chk">${q.done ? '✓' : full ? '🔒' : ''}</span></button>`).join('')}
     <p class="muted q-hint">${full ? 'Beide Quests für heute geschafft 💪' : `Such dir bis zu ${QUEST_MAX} aus – einfach antippen, sobald erledigt.`}</p></div>`;
 }
-// Zusatzeinheit am Wochenende (Sa/So): optional, zählt für die Woche und bringt XP
+// Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
 const EXTRA_XP = 100;
 // 💀 Totenkopf: jeder Trainingstag ohne Einheit – bezahlt wird am Wochenende-Ende (Nacht auf Montag) mit XP (nie unter 0)
 const SKULL_XP = 100;
-const extraDay = d => dow(d) === 6 || dow(d) === 0;
 const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
 const mtxt = m => m === 1.5 ? '1,5' : String(m);
 function xpInfo() {
@@ -433,7 +432,7 @@ function weekInfo(ws) {
     const d = addDays(ws, i), st = trainStatus(d);
     if (st0 && d < st0) continue; // vor dem Start zählt nichts
     if (st === 'done') done++;
-    if (R(d).extra?.done) done++; // Zusatzeinheit am Wochenende
+    if (R(d).extra?.done) done++; // Zusatzeinheit
     if ((st !== 'rest' && st !== 'pause') || R(d).moved === 'skip') planned++; // ausgefallene Einheit bleibt offen
     if (d <= today()) { const p = dayPoints(d); pts += p.total; if (p.perfect) perf++; }
   }
@@ -712,14 +711,14 @@ function dayCard(d, dp, x, t, g) {
   const xi = xpInfo(), px = xi.per[d];
   // Fluch: offene 💀 dieser Woche (verpasste Einheiten minus Zusatzeinheiten), Stufe 1 oder 2
   const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i));
-  const curse = clamp(wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length, 0, 2);
-  const tierLbl = curse ? (curse === 1 ? 'Verflucht' : 'Verdammt') : RING_TIERS[ringTier()];
+  const curse = clamp(wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length, 0, 3);
+  const tierLbl = curse ? ['', 'Verflucht', 'Verdammt', 'Verloren'][curse] : RING_TIERS[ringTier()];
   const head = dp.pause ? `<div class="hl"><b>🤒 Pause-Tag</b><span>deine Serien pausieren</span></div>` : `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
       <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – eine Zusatzeinheit hebt den Fluch auf` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? `<span class="curse-sk">${'💀'.repeat(curse)}</span>` : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `Noch ${all - hit} bis zum perfekten Tag`}</div>
-        ${curse ? `<div class="curse-note">💀 ${curse === 1 ? 'Eine Einheit' : 'Zwei Einheiten'} verpasst – eine Zusatzeinheit hebt den Fluch auf</div>` : ''}
+        ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – eine Zusatzeinheit hebt den Fluch auf</div>` : ''}
         <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Dafür gibt’s <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : 'Tipp auf einen Kreis, um nachzutragen'}</div>
       </div>
     </div>`;
@@ -733,7 +732,7 @@ function dayCard(d, dp, x, t, g) {
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#ffcf4a', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
         + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#ffcf4a', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
     p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#6ef0a0', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
-    !extraDay(d) ? '' : item('training:#sec-extra', 'extra', x.extra?.done ? 1 : 0, '#ff8a3d', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
+    !(dow(d) === 6 || dow(d) === 0 || curse || x.extra?.done) ? '' : item('training:#sec-extra', 'extra', x.extra?.done ? 1 : 0, '#ff8a3d', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
   const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4;
   return `<div class="card daycard">${head}<div class="gl-row" style="--cols:${cols}">${its}</div></div>`;
@@ -1052,7 +1051,7 @@ function vTraining(d) {
   } else if (p.type === 'rest') {
     h += `<div class="card">${emptyState('😴', 'Heute ist Ruhetag', 'Muskeln wachsen in der Pause. Willst du doch trainieren? Tausch die Einheit oben über „Verschieben“.')}</div>`;
   }
-  if (extraDay(d)) h += extraCard(d);
+  h += extraCard(d);
   return h;
 }
 // Optionale Zusatzeinheit am Samstag/Sonntag: zählt für die Woche (gegen den 💀) und bringt XP
@@ -1380,7 +1379,7 @@ function renderSheet() {
         <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
     body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP (bezahlt zum Wochenende), jede Zusatzeinheit am Wochenende bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
+      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP (bezahlt zum Wochenende), jede Zusatzeinheit (an jedem Tag möglich) bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'cmp') {

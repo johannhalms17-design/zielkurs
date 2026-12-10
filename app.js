@@ -708,10 +708,10 @@ function dayCard(d, dp, x, t, g) {
   const tierLbl = curse ? (curse === 1 ? 'Verflucht' : 'Verdammt') : RING_TIERS[ringTier()];
   const head = dp.pause ? `<div class="hl"><b>🤒 Pause-Tag</b><span>deine Serien pausieren</span></div>` : `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – Zusatzeinheit am Wochenende hebt den Fluch auf` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? `<span class="curse-sk">${'💀'.repeat(curse)}</span>` : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
+      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – eine Zusatzeinheit hebt den Fluch auf` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? `<span class="curse-sk">${'💀'.repeat(curse)}</span>` : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `Noch ${all - hit} bis zum perfekten Tag`}</div>
-        ${curse ? `<div class="curse-note">💀 ${curse === 1 ? 'Eine Einheit' : 'Zwei Einheiten'} verpasst – eine Zusatzeinheit am Wochenende hebt den Fluch auf</div>` : ''}
+        ${curse ? `<div class="curse-note">💀 ${curse === 1 ? 'Eine Einheit' : 'Zwei Einheiten'} verpasst – eine Zusatzeinheit hebt den Fluch auf</div>` : ''}
         <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Dafür gibt’s <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : 'Tipp auf einen Kreis, um nachzutragen'}</div>
       </div>
     </div>`;

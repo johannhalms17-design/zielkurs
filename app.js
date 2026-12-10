@@ -138,6 +138,21 @@ function load() {
   } catch (e) { return defaults(); }
 }
 let S = load();
+// Hintergrundbilder der Ziele: eigener Speicher-Schlüssel, bleibt nur auf diesem Gerät
+const EVIMG_KEY = 'zielkurs-evimg';
+let EVIMG = {}; try { EVIMG = JSON.parse(localStorage.getItem(EVIMG_KEY) || '{}'); } catch (e) { EVIMG = {}; }
+const evImg = e => (e && EVIMG[e.id]) || null;
+async function setEvImg(id, file) {
+  if (!file || !id) return;
+  try {
+    const bmp = await createImageBitmap(file), w = Math.min(1100, bmp.width), h = Math.round(bmp.height * w / bmp.width);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    EVIMG[id] = c.toDataURL('image/jpeg', 0.72);
+    localStorage.setItem(EVIMG_KEY, JSON.stringify(EVIMG));
+    toast('🖼️ Bild gespeichert', 'pts');
+  } catch (err) { delete EVIMG[id]; toast('Das Bild ließ sich nicht speichern – probier ein anderes.'); }
+  render();
+}
 delete S.mt; // Rest der früheren Synchronisation
 // Speichern; nach dem Start wird dabei auch die Abend-Erinnerung neu geplant
 function save() {
@@ -605,8 +620,9 @@ function countdownBar() {
   const p = all > 0 ? clamp(diffDays(st, t) / all, 0, 1) : 1;
   const tg = nx.isGoal ? eventTarget(nx) : null, last = sortedW().at(-1), rest = tg != null && last ? last.kg - tg : null;
   const kg = rest == null ? '' : `<div class="cd-kg"><small>Gewicht</small>${rest > 0 ? `<b>${nf(rest, 1)}<em> kg</em></b><span>noch bis ${nf(tg, 1)} kg</span>` : '<b class="good">✓</b><span>Ziel erreicht</span>'}</div>`;
-  return `<button class="cdown" data-act="goto" data-to="fortschritt:#sec-goals" style="--p:${p}">
-    <span class="cd-wm" aria-hidden="true">${nx.icon}</span>
+  const img = evImg(nx);
+  return `<button class="cdown ${img ? 'has-img' : ''}" data-act="goto" data-to="fortschritt:#sec-goals" style="--p:${p}">
+    ${img ? `<span class="cd-bg" style="background-image:url('${img}')" aria-hidden="true"></span>` : `<span class="cd-wm" aria-hidden="true">${nx.icon}</span>`}
     <div class="cd-top"><span class="cd-ic">${nx.icon}</span><div class="grow"><small>Dein nächstes Ziel</small><b>${esc(nx.name)}</b><span>${fmtD(nx.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
     <div class="cd-mid"><div class="cd-n">${n > 0 ? `<b>${nf(n)}</b><span>${n === 1 ? 'Tag' : 'Tage'}<small>${wkTxt(n)}</small></span>` : '<b>🎉</b><span>Heute<small>ist es so weit!</small></span>'}</div>${kg}</div>
     <div class="cd-bar"><i></i></div>
@@ -827,7 +843,8 @@ function goalsCard() {
   const bars = (e, kk, thin) => `<div class="g-bars ${thin ? 'thin' : ''}">
       <div class="g-bl"><small>⏳ Zeit</small><div class="g-bar"><i style="width:${prog(e) * 100}%"></i></div></div>
       ${kk?.p != null ? `<div class="g-bl"><small>⚖️ Gewicht</small><div class="g-bar kg"><i style="width:${kk.p * 100}%"></i></div></div>` : ''}</div>`;
-  return `<div class="card goals">
+  const gimg = evImg(nx);
+  return `<div class="card goals ${gimg ? 'has-img' : ''}">${gimg ? `<span class="g-bg" style="background-image:url('${gimg}')" aria-hidden="true"></span>` : ''}
     <div class="g-next">
       <div class="g-ic">${nx.icon}</div>
       <div class="grow"><small>Nächstes Ziel · ${fmtD(nx.date, { day: '2-digit', month: 'long', year: 'numeric' })}</small><h3>${esc(nx.name)}</h3></div>
@@ -1150,6 +1167,7 @@ function vMehr() {
   h += `<div class="card grp ${UI.open.has('g3') ? 'open' : ''}"><h3 data-act="grp" data-g="g3" role="button" tabindex="0">📌 Deine Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
     <div class="fld full evhead"><select data-set="events.${i}.icon" aria-label="Symbol">${[...new Set([e.icon, ...EV_ICONS])].map(ic => `<option ${ic === e.icon ? 'selected' : ''}>${ic}</option>`).join('')}</select>
       <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
+    <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">🖼️ ${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${evImg(e) ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
     <label class="fld"><span>Datum</span><input type="date" data-set="events.${i}.date" value="${e.date}"></label>
     ${e.isGoal ? `<label class="fld"><span>Zielgewicht (leer = laut Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
@@ -1609,6 +1627,7 @@ const ACT = {
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1300);
   },
   pickday: b => { SEL = b.dataset.d; render(); },
+  evimgdel: b => { delete EVIMG[b.dataset.id]; localStorage.setItem(EVIMG_KEY, JSON.stringify(EVIMG)); render(); },
   // Fortschrittsfoto: Kamera direkt öffnen (verstecktes Datei-Feld, Speichern läuft über den normalen Foto-Weg)
   camera: () => {
     document.querySelectorAll('input[data-cam]').forEach(z => z.remove());
@@ -1825,7 +1844,7 @@ const ACT = {
   reset: () => {
     if (!confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.')) return;
     if (!confirm('Letzte Chance: Hast du ein Backup? Endgültig löschen?')) return;
-    localStorage.removeItem(KEY); S = defaults(); SEL = today(); TAB = 'heute'; render();
+    localStorage.removeItem(KEY); localStorage.removeItem(EVIMG_KEY); EVIMG = {}; S = defaults(); SEL = today(); TAB = 'heute'; render();
   },
 };
 
@@ -1850,6 +1869,7 @@ const CHG = {
   ridef: t => commit(() => { const x = W(SEL); x.ride = x.ride || { mode: 'zwift' }; x.ride[t.dataset.k] = num(t.value); }, false),
   exsel: t => { UI.exSel = t.value; render(); },
   photo: t => addPhoto(t.files[0]),
+  evimg: t => setEvImg(t.dataset.id, t.files[0]),
   yphoto: t => addPhoto(t.files[0], cdate()),
   import: async t => {
     const f = t.files[0]; if (!f) return;

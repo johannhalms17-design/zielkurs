@@ -947,3 +947,21 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 @keyframes cshake{0%,88%,100%{transform:none}90%{transform:translate(-2px,1px) rotate(-2deg)}92%{transform:translate(2px,-1px) rotate(2deg)}94%{transform:translate(-1px,0) rotate(-1deg)}96%{transform:translate(1px,1px)}}
 @media (prefers-reduced-motion:reduce){.ring.big.cursed.c3,.ring.big.cursed.c3::before{animation:none}}
 .ring.big.cursed.c3 .curse-sk{right:auto;left:calc(50% - 31px);top:-20px;letter-spacing:-3px}
+
+/* ===== Hintergrundbilder der Ziele (halbtransparent) ===== */
+.cdown .cd-bg,.goals .g-bg{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;pointer-events:none;opacity:.42;filter:saturate(1.05)}
+.cdown .cd-bg::after,.goals .g-bg::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(10,12,16,.35) 0%,rgba(10,12,16,.15) 40%,rgba(10,12,16,.85) 100%),linear-gradient(90deg,rgba(10,12,16,.55),transparent 65%)}
+.cdown.has-img>*:not(.cd-bg),.goals.has-img>*:not(.g-bg){position:relative;z-index:1}
+.cdown.has-img .cd-ic{background:rgba(10,12,16,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.cdown.has-img .cd-kg{background:rgba(10,12,16,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.cdown.has-img .cd-top b,.cdown.has-img .cd-n>span{text-shadow:0 2px 10px rgba(0,0,0,.7)}
+.cdown.has-img .cd-top span,.cdown.has-img .cd-foot,.cdown.has-img .cd-n small{color:#c3cad6}
+.goals.has-img{position:relative;overflow:hidden}
+.goals.has-img .g-bg{opacity:.32}
+.evimg{display:flex;align-items:center;gap:8px}
+.evthumb{width:56px;height:38px;border-radius:8px;background-size:cover;background-position:center;border:1px solid var(--line2);flex:none}
+.evimg .btn{flex:1;text-align:center}
+.cdown .cd-bg{opacity:.62}
+.goals .g-bg,.goals.has-img .g-bg{opacity:.45}
+.cdown .cd-bg::after,.goals .g-bg::after{background:linear-gradient(180deg,rgba(10,12,16,.25) 0%,rgba(10,12,16,.05) 35%,rgba(10,12,16,.8) 100%),linear-gradient(90deg,rgba(10,12,16,.5),transparent 60%)}

@@ -377,7 +377,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 48;
+const APP_BUILD = 49;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -559,7 +559,7 @@ function render() {
 
 // Offene Totenköpfe der laufenden Woche (verpasst minus Zusatzeinheiten) – ab Montag wieder 0
 const openSkulls = (d = today()) => { const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)); return Math.max(0, wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length); };
-// Serie perfekter Tage + Rekord: oben in der Kopfzeile, immer im Blick
+// Serie perfekter Tage + Rekord und offene Totenköpfe: rechts in der Tageskarte
 function streakBtn() {
   const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur);
   const k = openSkulls();
@@ -576,7 +576,6 @@ function headerHTML() {
         <div class="lvl-sub"><span><b>${nf(lv.x)}</b> / ${nf(lv.next)} XP</span></div>
       </div>
     </div>
-    ${streakBtn()}
     <div class="datenav">
       <button data-act="day" data-n="-1" aria-label="Vortag" ${SEL <= minDay() ? 'disabled' : ''}>‹</button>
       <label class="dlabel">${isT ? 'Heute' : esc(fmtD(SEL))}<input type="date" data-chg="seldate" value="${SEL}" min="${minDay()}" max="${today()}"></label>
@@ -722,6 +721,7 @@ function dayCard(d, dp, x, t, g) {
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
       <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? `<span class="curse-sk">${'💀'.repeat(curse)}</span>` : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
+        <div class="dc-chips">${streakBtn()}</div>
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `Noch ${all - hit} bis zum perfekten Tag`}</div>
         ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
         <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Dafür gibt’s <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : 'Tipp auf einen Kreis, um nachzutragen'}</div>

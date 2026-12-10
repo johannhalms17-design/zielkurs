@@ -977,3 +977,9 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .hdr-skull{display:flex;flex-direction:column;align-items:center;flex:none;background:rgba(220,30,30,.14);border:1px solid rgba(220,40,40,.55);color:inherit;font:inherit;border-radius:12px;padding:4px 8px;line-height:1.1;cursor:pointer}.hdr-skull b{font-size:15px}.hdr-skull small{font-size:10px;color:#f19a9a}.hdr{gap:8px}
 @media (max-width:430px){.hdr{gap:6px}.hdr-skull,.hdr-streak{padding:3px 6px;border-radius:10px}.hdr-skull b,.hdr-streak b{font-size:13.5px}.hdr-skull small,.hdr-streak small{font-size:9.5px}.hdr .datenav button{width:26px}.hdr .lvl{gap:8px}}
 @media (max-width:400px){.lvl-top b{font-size:13px}.hdr .dlabel{padding:0 4px;font-size:13.5px}.hdr .lvl-badge{transform:scale(.9)}}
+/* Serie/Rekord + Totenköpfe rechts in der Tageskarte */
+.dc-head>div:not(.dc-chips){flex:1;min-width:0}
+.dc-chips{display:flex;flex-direction:column;gap:6px;flex:none;align-self:center}
+.dc-chips .hdr-skull,.dc-chips .hdr-streak{margin:0;min-width:62px}
+.dc-chips{flex-direction:row;align-self:auto;margin-bottom:8px}
+.dc-chips .hdr-skull,.dc-chips .hdr-streak{flex-direction:row;gap:5px;align-items:baseline;padding:4px 9px;min-width:0}

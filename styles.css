@@ -871,3 +871,4 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .card.grp.open>h3::after{transform:rotate(90deg)}
 .card.grp:not(.open)>:not(h3){display:none}
 .card.grp{padding-top:14px;padding-bottom:14px}
+.toast.bad{border-color:rgba(248,113,113,.55);color:#fecaca}

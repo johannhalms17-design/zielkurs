@@ -357,8 +357,8 @@ function questCard(d) {
     <p class="muted q-hint">${full ? 'Beide Quests für heute geschafft 💪' : `Such dir bis zu ${QUEST_MAX} aus – einfach antippen, sobald erledigt.`}</p></div>`;
 }
 // Zusatzeinheit am Wochenende (Sa/So): optional, zählt für die Woche und bringt XP
-const EXTRA_XP = 50;
-// 💀 Totenkopf kostet XP – abgezogen am Montag nach der Woche (XP fallen nie unter 0)
+const EXTRA_XP = 100;
+// 💀 Totenkopf: jeder Trainingstag, der ohne Einheit endet, kostet sofort XP (XP fallen nie unter 0)
 const SKULL_XP = 100;
 const extraDay = d => dow(d) === 6 || dow(d) === 0;
 const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
@@ -368,7 +368,7 @@ function xpInfo() {
   let total = 0, run = 0, best = 0;
   if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
     total += questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0);
-    if (dow(d) === 1 && d > days[0] && skullOf(addDays(d, -7))) total = Math.max(0, total - SKULL_XP);
+    if (skullDay(d)) total = Math.max(0, total - SKULL_XP);
     if (R(d).pause) continue;
     const p = dayPoints(d);
     if (p.perfect) {
@@ -439,16 +439,24 @@ function weekInfo(ws) {
   }
   return { planned, done, pts, perf };
 }
-// 💀 Totenkopf: abgelaufene Woche, in der nicht alle geplanten Einheiten geschafft wurden (max. einer pro Woche)
-const weekOver = ws => addDays(ws, 6) < today();
-function skullOf(ws) {
-  const st = startDate(); if (!st || addDays(ws, 6) < st || !weekOver(ws)) return false;
-  const w = weekInfo(ws); return w.planned > 0 && w.done < w.planned;
+// 💀 Totenkopf: geplanter Trainingstag endet ohne Einheit (Mitternacht vorbei oder Tag abgeschlossen).
+// Auch eine ausgefallene („fällt aus“) Einheit zählt. Pause-Tage nie.
+function skullDay(d) {
+  const x = R(d), st = startDate();
+  if (x.pause || !st || d < st || d > today()) return false;
+  const s = trainStatus(d), fin = d < today() || !!x.closed;
+  return fin && (s === 'missed' || s === 'open' || x.moved === 'skip');
 }
 function skulls() {
   const st = startDate(); if (!st) return 0;
-  let n = 0; for (let ws = weekStart(st); weekOver(ws); ws = addDays(ws, 7)) if (skullOf(ws)) n++;
+  let n = 0; for (let d = st; d <= today(); d = addDays(d, 1)) if (skullDay(d)) n++;
   return n;
+}
+// Neuer Totenkopf? Einmal deutlich melden (beim Öffnen und nach jeder Eingabe)
+function checkSkulls() {
+  const k = skulls();
+  if (k > (S.skullSeen || 0)) toast(`💀 Training verpasst · <b>−${SKULL_XP} XP</b><br><small>Mit einer Zusatzeinheit am Wochenende holst du sie zurück</small>`, 'bad');
+  if (k !== S.skullSeen) { S.skullSeen = k; save(); }
 }
 // „Durchgezogen“: Tag mit mindestens 75 % der Tagesziele (bei 6 Zielen: 5). Pause-Tage überspringen, reißen nicht.
 const DURCH = 0.75;
@@ -493,6 +501,7 @@ function commit(fn, immediate = true, d = SEL) {
     if (i.key === 'perfect') confetti();
   }
   if (marked) save();
+  checkSkulls();
   const lv = level(xp());
   if (lv.n > lvB && lv.n > (S.maxLevel || 1)) {
     S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti();
@@ -641,15 +650,15 @@ function dayStrip(d) {
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
     <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
-    ${(k => k ? `<span class="ws-skull" title="Wochen mit verpasster Einheit"><b>💀 ${k}</b><small>gesamt</small></span>` : '')(skulls())}
+    ${(k => k ? `<span class="ws-skull" title="Verpasste Trainingseinheiten"><b>💀 ${k}</b><small>gesamt</small></span>` : '')(skulls())}
     <button class="ws-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück">${m > 1 ? `<span class="ws-mult">×${mtxt(m)}</span>` : ''}<b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
     <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>${(() => {
-      if (!w.planned) return '';
-      if (w.done >= w.planned) return '<span class="good">✓ Woche geschafft</span>';
-      if (weekOver(ws)) return `<span class="bad">💀 Totenkopf · −${SKULL_XP} XP</span>`;
-      const missed = days.some(z => (!st || z >= st) && trainStatus(z) === 'missed');
-      return missed ? `<span class="warn">💀 −${SKULL_XP} XP droht – hol’s am Wochenende nach</span>` : `noch ${w.planned - w.done} offen`;
+      const k = days.filter(skullDay).length, ex = days.filter(z => R(z).extra?.done).length;
+      if (k) return `<span class="bad">💀 ${k} · −${nf(k * SKULL_XP)} XP</span>${ex ? ` <span class="good">➕ ${ex} · +${nf(ex * EXTRA_XP)} XP</span>` : days[6] >= t ? ' – Bonus am Wochenende holt’s zurück' : ''}`;
+      if (ex) return `<span class="good">➕ ${ex} Bonus · +${nf(ex * EXTRA_XP)} XP</span>`;
+      if (w.planned && w.done >= w.planned) return '<span class="good">✓ Woche geschafft</span>';
+      return w.planned ? `noch ${w.planned - w.done} offen` : '';
     })()}</span></div></div>`;
 }
 const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:${clamp(p, 0, 1)};--c:${col};--s:${size}px"><span>${inner}</span></span>`;
@@ -1037,7 +1046,7 @@ function vTraining(d) {
 function extraCard(d) {
   const e = R(d).extra, types = [['gym', '🏋️ Gym'], ['rad', '🚴 Rad'], ['other', '🏃 Sonstiges']];
   return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>➕ Zusatzeinheit</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `optional · +${EXTRA_XP} XP`}</span></div>
-    <p class="muted" style="margin:0 0 12px;font-size:13px">${e?.done ? `Stark! ${types.find(z => z[0] === e.type)?.[1] || 'Die Einheit'} zählt für diese Woche.` : 'Noch eine Einheit drauf? Sie zählt für deine Woche – so holst du eine verpasste Einheit nach und entgehst dem 💀 (−${SKULL_XP} XP).'}</p>
+    <p class="muted" style="margin:0 0 12px;font-size:13px">${e?.done ? `Stark! ${types.find(z => z[0] === e.type)?.[1] || 'Die Einheit'} zählt für diese Woche.` : `Noch eine Einheit drauf? Bringt +${EXTRA_XP} XP – gleicht einen 💀 aus oder ist einfach Bonus.`}</p>
     ${e?.done ? `<button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>` : `<div class="btnrow">${types.map(([v, l]) => `<button class="btn ghost" data-act="extra" data-v="${v}">${l}</button>`).join('')}</div>`}</div>`;
 }
 function rideCard(x) {
@@ -1358,7 +1367,7 @@ function renderSheet() {
         <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
     body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede Woche mit verpasster Einheit kostet 💀 −${SKULL_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
+      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP, jede Zusatzeinheit am Wochenende bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'cmp') {
@@ -1977,6 +1986,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) plan
 BOOTED = true;
 render();
 // Neuer Totenkopf seit dem letzten Öffnen? Einmal deutlich melden
-{ const k = skulls(); if (k > (S.skullSeen || 0)) { toast(`💀 Totenkopf: Letzte Woche fehlte eine Einheit · <b>−${SKULL_XP} XP</b>`, 'bad'); } if (k !== S.skullSeen) { S.skullSeen = k; save(); } }
+checkSkulls();
 planReminder();
 openFromHash();

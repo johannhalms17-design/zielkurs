@@ -630,7 +630,7 @@ function dayStrip(d) {
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
     <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
-    <button class="ws-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück"><b>🔥 ${cur}<span class="ws-mult">×${mtxt(m)}</span></b><small>${nx ? `×${cur < 3 ? '1,5' : cur < 7 ? '2' : '3'} in ${nx}` : 'Maximum!'} · Rekord ${best}</small></button></div>
+    <button class="ws-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück">${m > 1 ? `<span class="ws-mult">×${mtxt(m)}</span>` : ''}<b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
     <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = % des Tages · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
 }

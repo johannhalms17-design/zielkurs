@@ -377,7 +377,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 50;
+const APP_BUILD = 51;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -559,8 +559,11 @@ function render() {
 
 // Offene Totenköpfe der laufenden Woche (verpasst minus Zusatzeinheiten) – ab Montag wieder 0
 const openSkulls = (d = today()) => { const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)); return Math.max(0, wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length); };
-// Offene Totenköpfe der Woche: in der Tageskarte
-const skullBtn = () => { const k = openSkulls(); return k ? `<button class="hdr-skull" data-act="sheet" data-k="score" title="Offene Totenköpfe dieser Woche – werden Sonntag auf Montag abgerechnet"><b>💀 ${k}</b><small>diese Woche</small></button>` : ''; };
+// XP eines Tages: verdient (perfekter Tag + Quests + Zusatzeinheit) und maximal möglich
+// Max = perfekter Tag (mit Serien-Multiplikator) + alle Quests + Zusatzeinheit nur Sa/So; Laufband zählt nicht ins Maximum
+const dayEarned = d => { const xi = xpInfo(); return (xi.per[d]?.xp || 0) + questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0); };
+const dayMax = d => { const xi = xpInfo(), m = xi.per[d]?.mult || (d === today() ? xi.mult : 1);
+  return Math.round(PERFECT_XP * m) + QUEST_MAX * QUEST_XP + ([0, 6].includes(dow(d)) ? EXTRA_XP : 0); };
 // Serie perfekter Tage + Rekord: oben in der Kopfzeile neben den XP
 function streakBtn() {
   const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur);
@@ -595,8 +598,8 @@ function vHeute(d) {
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += `<div class="bento">
-    <section class="b-main">${dayCard(d, dp, x, t, g)}${questCard(d)}</section>
-    <section class="b-side">${dayStrip(d)}</section>
+    <section class="b-main">${dayCard(d, dp, x, t, g)}${dayStrip(d)}</section>
+    <section class="b-side">${questCard(d)}</section>
   </div>`;
   h += `<button class="pauselink" data-act="pause">${x.pause ? 'Wieder fit? Pause aufheben' : '🤒 Krank heute? Tag als Pause markieren'}</button>`;
   return h;
@@ -651,10 +654,11 @@ function dayStrip(d) {
     const fut = x > t, dp = fut ? null : dayPoints(x), r = R(x);
     const p = dp && dp.all ? Math.min(1, dp.hit / dp.all) : 0;
     const before = st ? x < st : true, empty = !fut && !hasInput(r) && !r.pause;
-    const mark = fut ? '' : r.pause ? '🤒' : dp.perfect ? '🌟' : empty ? '' : dp.hit;
+    const mark = !fut && dp.perfect ? '🌟' : '';
     // Balken = Tagesergebnis: grün perfekt, gelb nicht perfekt (ab 50 %), rot unter 50 %; heute läuft noch
-    const sc = fut || (st && x < st) ? '' : r.pause ? 'pause' : dp.perfect ? 'on' : x === t ? 'now' : p >= 0.5 ? 'mid' : 'miss';
-    const col = fut ? 'var(--line2)' : r.pause ? '#8b93a3' : dp.perfect ? 'var(--acc)' : x === t ? 'var(--acc2)' : p >= 0.5 ? 'var(--gold)' : 'var(--bad)';
+    // Balken grün = Sporteinheit erledigt (auch Zusatzeinheit), sonst grau; Ring immer blau, grün mit 🌟 nur am perfekten Tag
+    const sc = !fut && (trainStatus(x, true) === 'done' || r.extra?.done) ? 'on' : '';
+    const col = !fut && dp.perfect ? 'var(--acc)' : 'var(--acc2)';
     return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'today' : ''} ${fut ? 'fut' : ''} ${before && !fut && empty ? 'pre' : ''}" ${fut ? 'disabled' : `data-act="pickday" data-d="${x}"`}>
       <small>${WD[dow(x)]}</small>${ring(p, col, mark, 34)}<em>${+x.slice(8)}.</em><i class="ws-sp ${sc}"></i></button>`;
   };
@@ -721,12 +725,12 @@ function dayCard(d, dp, x, t, g) {
   const tierLbl = curse ? ['', 'Verflucht', 'Verdammt', 'Verloren'][curse] : RING_TIERS[ringTier()];
   const head = dp.pause ? `<div class="hl"><b>🤒 Pause-Tag</b><span>deine Serien pausieren</span></div>` : `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? `<span class="curse-sk">${'💀'.repeat(curse)}</span>` : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
+      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
-        ${(k => k ? `<div class="dc-chips">${k}</div>` : '')(skullBtn())}
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `Noch ${all - hit} bis zum perfekten Tag`}</div>
-        ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
         <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Dafür gibt’s <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : 'Tipp auf einen Kreis, um nachzutragen'}</div>
+        <div class="sc-max">Heute <b>${nf(dayEarned(d))}</b> / max. ${nf(dayMax(d))} XP</div>
+        ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
       </div>
     </div>`;
   const its = [item('sheet:qwater', 'water', x.water / g.water, '#5ab8ff', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),

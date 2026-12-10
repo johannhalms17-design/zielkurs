@@ -983,3 +983,13 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .dc-chips .hdr-skull,.dc-chips .hdr-streak{margin:0;min-width:62px}
 .dc-chips{flex-direction:row;align-self:auto;margin-bottom:8px}
 .dc-chips .hdr-skull,.dc-chips .hdr-streak{flex-direction:row;gap:5px;align-items:baseline;padding:4px 9px;min-width:0}
+/* Totenköpfe zentriert über dem Ring, leicht überlappend, symmetrisch verteilt */
+.ring.big .sk-w{position:absolute;inset:-4px;transform:rotate(var(--a));pointer-events:none;z-index:3}
+.ring.big .sk-w i{position:absolute;left:50%;top:0;font-style:normal;font-size:24px;line-height:1;transform:translate(-50%,-58%) rotate(calc(-1 * var(--a)))}
+.ring.big.cursed .sk-w{animation:none}
+/* Heute / max. XP und kleiner Fluch-Hinweis */
+.sc-max{font-size:12.5px;color:var(--muted);margin-top:3px}
+.sc-max b{color:var(--text,#e8edf5)}
+.dc-head .curse-note{font-size:11.5px;padding:4px 8px;margin:6px 0 0;line-height:1.35}
+/* Wochenstreifen: nur grün oder grau */
+.ws-sp.on{background:var(--acc)}

@@ -290,7 +290,8 @@ function allDates() {
 // Echte Eingabe an einem Tag (nicht nur angesehen)
 const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.gym?.treadmill || x.gym?.ex.some(e => e.done));
 // Erster Tag = Tag des Startgewichts. Davor ist nichts sichtbar.
-const minDay = () => { const s = sortedW()[0]?.date; return s && s < today() ? s : today(); };
+// Ohne Startgewicht gibt es noch keinen Tag 1 – dann wird nichts ausgeblendet
+const minDay = () => { const s = sortedW()[0]?.date; return !s ? '2000-01-01' : s < today() ? s : today(); };
 const clampDay = d => d > today() ? today() : d < minDay() ? minDay() : d;
 function startDate() {
   if (S.weights.length) return sortedW()[0].date;
@@ -327,10 +328,10 @@ function longest(test) {
   return best;
 }
 function weekInfo(ws) {
-  let planned = 0, done = 0, pts = 0;
+  let planned = 0, done = 0, pts = 0; const st0 = startDate();
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i), st = trainStatus(d);
-    if (S.weights.length && d < minDay()) continue; // vor dem Start zählt nichts
+    if (st0 && d < st0) continue; // vor dem Start zählt nichts
     if (st === 'done') done++;
     if ((st !== 'rest' && st !== 'pause') || R(d).moved === 'skip') planned++; // ausgefallene Einheit bleibt offen
     if (d <= today()) pts += dayPoints(d).total;
@@ -538,7 +539,7 @@ function dayStrip(d) {
     const mark = fut ? '' : r.pause ? '🤒' : dp.perfect ? '🌟' : durchTest(x) ? '✓' : empty ? '' : dp.total;
     const col = r.pause ? '#8a94ad' : durchTest(x) ? '#6ef0a0' : '#ffcf4a';
     // Sport-Balken unter jedem Tag: grün = Training erledigt (Ruhetag grün, sobald erreicht), rot = verpasst
-    const s = trainStatus(x), sc = s === 'done' || (s === 'rest' && x <= t) ? 'on' : s === 'pause' ? 'pause' : s === 'missed' ? 'miss' : x === t ? 'now' : '';
+    const s = trainStatus(x), sc = st && x < st ? '' : s === 'done' || (s === 'rest' && x <= t) ? 'on' : s === 'pause' ? 'pause' : s === 'missed' ? 'miss' : x === t ? 'now' : '';
     return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'today' : ''} ${fut ? 'fut' : ''} ${before && !fut && empty ? 'pre' : ''}" ${fut ? 'disabled' : `data-act="pickday" data-d="${x}"`}>
       <small>${WD[dow(x)]}</small>${ring(p, col, mark, 34)}<em>${+x.slice(8)}.</em><i class="ws-sp ${sc}" title="${esc(planInfo(planOf(x)).label)}"></i></button>`;
   };

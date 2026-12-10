@@ -67,6 +67,7 @@ const MY_TPLS = [
   { id: 'jt3', name: 'Snacks: Quark-Creme & Mozzarella', kcal: 472, p: 73, f: 13, c: 16,
     items: 'Quark-Creme 400 g · Mozzarella light 125 g' },
 ];
+const EV_ICONS = ['🎯', '🚴', '🏖️', '💍', '🥨', '🏝️', '✈️', '🎉', '🏃', '⛰️', '🏊', '👕', '📸', '🎂', '❤️'];
 const GOAL_EVENTS = [
   { id: 'mallorca', name: 'Mallorca-Runde', date: '2027-05-18', icon: '🚴', isGoal: true, target: null },
   { id: 'jga', name: 'JGA am Meer', date: '2027-07-31', icon: '🏖️', isGoal: true, target: null },
@@ -103,7 +104,7 @@ function defaults() {
     ],
     days: {}, weights: [], ftp: [{ date: '2026-10-01', w: 205 }],
     foods: [...MY_FOODS, ...SEED_FOODS].map(f => ({ ...f })), mealTpls: MY_TPLS.map(t => ({ ...t })),
-    standardDay: MY_TPLS.map(t => t.id), seedV2: true, gymV2: true, gymV3: true, badges: {}, remind: { on: false, time: '22:00' }, photoCount: 0,
+    standardDay: MY_TPLS.map(t => t.id), seedV2: true, gymV2: true, gymV3: true, badges: {}, evV2: true, remind: { on: false, time: '22:00' }, photoCount: 0,
   };
 }
 function load() {
@@ -114,7 +115,9 @@ function load() {
     // Migration: Fortbildung und Planstart sind keine Ziele mehr, Oktoberfest kommt dazu
     if (Array.isArray(s.events)) {
       s.events = s.events.filter(e => e.id !== 'fobi' && e.id !== 'start');
-      if (!s.events.some(e => e.id === 'wiesn')) s.events.push({ ...GOAL_EVENTS.find(e => e.id === 'wiesn') });
+      // nur einmalig ergänzen – danach darf man es löschen
+      if (!s.evV2 && !s.events.some(e => e.id === 'wiesn')) s.events.push({ ...GOAL_EVENTS.find(e => e.id === 'wiesn') });
+      s.evV2 = true;
     }
     // Migration: eigene Lebensmittel, Gerichte und Standard-Tag ergänzen (nichts Vorhandenes überschreiben)
     if (!s.seedV2) {
@@ -1013,11 +1016,13 @@ function vMehr() {
     <label class="fld"><span>Wiegetag</span><select data-set="weighDay" data-num>${[1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}" ${S.weighDay === i ? 'selected' : ''}>${WD_LONG[i]}</option>`).join('')}</select></label>
   </div><p class="muted" style="font-size:12px;margin:4px 0 0">Die Kurve startet beim ersten Gewichtseintrag. Rechenannahme, keine Garantie.</p></div>`;
   h += `<div class="card"><h3>📌 Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
-    <label class="fld full"><span>${e.icon} Name</span><input data-set="events.${i}.name" value="${esc(e.name)}"></label>
+    <div class="fld full evhead"><select data-set="events.${i}.icon" aria-label="Symbol">${[...new Set([e.icon, ...EV_ICONS])].map(ic => `<option ${ic === e.icon ? 'selected' : ''}>${ic}</option>`).join('')}</select>
+      <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
     <label class="fld"><span>Datum</span><input type="date" data-set="events.${i}.date" value="${e.date}"></label>
     ${e.isGoal ? `<label class="fld"><span>Zielgewicht (leer = Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
-  </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}</div>`;
+  </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}
+    <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">＋ Neues Ziel hinzufügen</button></div>`;
   h += `<div class="card"><h3>📅 Wochenplan</h3><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
     <details><summary>🏋️ Trainingstage verwalten</summary>${Object.entries(S.templates).map(([k, t]) => `<div class="lrow"><span><b>${esc(t.name)}</b><br><small class="muted">${t.ex.map(e => `${esc(e.name)}${e.wk ? ` (Wo. ${e.wk})` : ''} ${e.sets}×${e.reps} ${nf(e.kg, 1)} kg`).join(' · ') || 'keine Übungen'}</small></span><button class="mini" data-act="delgymtpl" data-k="${k}">✕</button></div>`).join('')}
     <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
@@ -1616,6 +1621,14 @@ const ACT = {
   addgymtpl: () => {
     const name = (prompt('Name des Trainingstags (z. B. Ganzkörper):') || '').trim(); if (!name) return;
     S.templates['t' + uid()] = { name, ex: [] }; save(); render(); toast('Angelegt – im Wochenplan oder im Training auswählen', 'pts');
+  },
+  addevent: () => {
+    commit(() => { S.events.push({ id: uid(), name: 'Neues Ziel', date: addDays(today(), 90), icon: '🎯', isGoal: true, target: null }); });
+    setTimeout(() => { const ins = $$('[data-set$=".name"]'), el = ins[ins.length - 1]; if (el) { el.scrollIntoView({ block: 'center' }); el.select(); } }, 50);
+  },
+  delevent: b => {
+    const e = S.events[+b.dataset.i]; if (!e || !confirm(`Ziel „${e.name}“ löschen?`)) return;
+    commit(() => { S.events.splice(+b.dataset.i, 1); });
   },
   delgymtpl: b => {
     const k = b.dataset.k; if (Object.keys(S.templates).length <= 1) return toast('Mindestens ein Trainingstag muss bleiben');

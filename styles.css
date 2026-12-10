@@ -312,6 +312,10 @@ button.card:active,.tile:active,.gl-i:active{transform:scale(.98)}
 .wb-val b{font-size:20px;font-weight:800}
 .wb-val small{font-size:12px;color:rgba(255,255,255,.75)}
 .wb-foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px}
+.fld.evhead{display:flex;flex-direction:row;gap:8px;align-items:center}
+.fld.evhead select{width:64px;font-size:20px;padding:6px 4px;flex:none}
+.fld.evhead input{flex:1;min-width:0;width:auto}
+.fld.evhead .mini{flex:none;font-size:18px}
 .rng{display:flex;gap:2px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:2px}
 .rng button{border:0;background:none;color:var(--muted);font-size:12px;font-weight:700;padding:4px 8px;border-radius:8px}
 .rng button.on{background:var(--acc2);color:#0b1020}

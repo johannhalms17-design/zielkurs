@@ -1356,11 +1356,12 @@ function renderSheet() {
       <div class="movelist">${days.map(dd => { const q = planInfo(planOf(dd)); return `<button class="mv ${dd === t0 ? 'today' : ''}" data-act="moveto" data-d="${dd}"><small>${esc(fmtD(dd))}</small><span>${q.icon}</span><em>${esc(q.label)}</em></button>`; }).join('')}</div>
       ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">✕ Fällt diese Woche aus (Woche wird nicht komplett)</button>` : ''}`;
   } else if (s.kind === 'levels') {
-    // Alle Level mit Titel, nötigen XP und grob, wie viele perfekte Tage (~200 XP) das sind
+    // Alle Level mit Titel, nötigen XP und wie viele perfekte Tage (mit 2 Quests, Serie läuft weiter) das ungefähr sind
+    const run0 = xpInfo().run, daysFor = miss => { let n = 0, r = run0, sum = 0; while (sum < miss && n < 5000) { r++; n++; sum += PERFECT_XP * multOf(r) + QUEST_MAX * QUEST_XP; } return n; };
     const lv = level(xp()), rows = [];
     for (let n = 1; n <= 30; n++) {
       const need = 50 * n * (n - 1), t = TITLES.find(z => z[0] === n), done = lv.n > n, cur = lv.n === n;
-      const missing = Math.max(0, need - lv.x), days = Math.ceil(missing / 200);
+      const missing = Math.max(0, need - lv.x), days = daysFor(missing);
       rows.push(`<div class="lvrow ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${t ? 'ttl' : ''}">
         <span class="lv-n">${n}</span>
         <div class="grow"><b>${esc(TITLES.filter(z => z[0] <= n).pop()[1])}</b>${t && n > 1 ? ' <small class="lv-new">neuer Titel</small>' : ''}

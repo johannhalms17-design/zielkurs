@@ -973,3 +973,4 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .ring.big.cursed.c2{box-shadow:0 0 26px rgba(220,20,20,.55)}
 .ring.big.cursed.c3{box-shadow:0 0 34px rgba(255,50,0,.7)}
 .theme.locked.on{opacity:1}.theme.locked.on i{filter:none}
+.hdr-streak{margin-left:0;flex:none}.hdr .lvl{min-width:0}

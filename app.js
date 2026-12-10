@@ -377,7 +377,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 46;
+const APP_BUILD = 47;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -557,17 +557,23 @@ function render() {
   renderSheet();
 }
 
+// Serie perfekter Tage + Rekord: oben in der Kopfzeile, immer im Blick
+function streakBtn() {
+  const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur);
+  return `<button class="ws-streak hdr-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück">${m > 1 ? `<span class="ws-mult">×${mtxt(m)}</span>` : ''}<b>🔥 ${cur}</b><small>Rekord ${best}</small></button>`;
+}
 function headerHTML() {
   const lv = level(xp()), isT = SEL === today();
   return `<div class="hdr">
     <div class="lvl" data-act="sheet" data-k="levels" title="${nf(lv.x)} XP – alle Level ansehen">
       <div class="lvl-badge t${ringTier(lv.n)}" style="--p:${lv.pct}"><span>${lv.n}</span></div>
       <div class="lvl-txt">
-        <div class="lvl-top"><b>${esc(lv.title)}</b>${(m => m > 1 ? `<span class="multi m${m === 3 ? 3 : m === 2 ? 2 : 15}">🔥 ×${mtxt(m)}</span>` : '')(multOf(xpInfo().run))}</div>
+        <div class="lvl-top"><b>${esc(lv.title)}</b></div>
         <div class="xpbar"><i style="width:${Math.max(3, lv.pct * 100)}%"></i></div>
         <div class="lvl-sub"><span><b>${nf(lv.x)}</b> / ${nf(lv.next)} XP</span></div>
       </div>
     </div>
+    ${streakBtn()}
     <div class="datenav">
       <button data-act="day" data-n="-1" aria-label="Vortag" ${SEL <= minDay() ? 'disabled' : ''}>‹</button>
       <label class="dlabel">${isT ? 'Heute' : esc(fmtD(SEL))}<input type="date" data-chg="seldate" value="${SEL}" min="${minDay()}" max="${today()}"></label>
@@ -655,7 +661,7 @@ function dayStrip(d) {
     <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
     ${(k => k ? `<span class="ws-skull" title="Verpasste Trainingseinheiten"><b>💀 ${k}</b><small>gesamt</small></span>` : '')(skulls())}
-    <button class="ws-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück">${m > 1 ? `<span class="ws-mult">×${mtxt(m)}</span>` : ''}<b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
+</div>
     <div class="ws-row">${days.map(cell).join('')}</div>
     <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>${(() => {
       const k = days.filter(skullDay).length, ex = days.filter(z => R(z).extra?.done).length;

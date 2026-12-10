@@ -96,7 +96,7 @@ function defaults() {
     lossPerWeek: 0.75,
     ftpGoal: 235,
     treadmill: { speed: 3.5, incline: 15, minutes: 20, stride: 0.65 },
-    weighDay: 1,
+    weighDay: 0, // Sonntag
     weekPlan: { 1: 'gym:bein', 2: 'gym:ruecken', 3: 'rad', 4: 'rad', 5: 'gym:brust', 6: 'rest', 0: 'rad' },
     templates: myGym(),
     events: [
@@ -138,6 +138,8 @@ function load() {
   } catch (e) { return defaults(); }
 }
 let S = load();
+// Wiegetag war nach dem Zurücksetzen versehentlich Montag – einmalig auf Sonntag stellen (danach frei wählbar unter Mehr)
+if (!S.wdFix) { S.weighDay = 0; S.wdFix = true; localStorage.setItem(KEY, JSON.stringify(S)); }
 // Hintergrundbilder der Ziele: eigener Speicher-Schlüssel, bleibt nur auf diesem Gerät
 const EVIMG_KEY = 'zielkurs-evimg';
 let EVIMG = {}; try { EVIMG = JSON.parse(localStorage.getItem(EVIMG_KEY) || '{}'); } catch (e) { EVIMG = {}; }
@@ -377,7 +379,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 53;
+const APP_BUILD = 54;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];

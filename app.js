@@ -702,7 +702,7 @@ function dayCard(d, dp, x, t, g) {
     p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#ff8a3d', p.icon, st === 'done' ? '✓' : st === 'pause' ? 'Pause' : 'offen', p.label),
     !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#ffcf4a', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
-        + item('sheet:weigh', 'photo', ph ? 1 : 0, '#ffcf4a', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
+        + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#ffcf4a', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
     p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#6ef0a0', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
     !extraDay(d) ? '' : item('training:#sec-extra', 'extra', x.extra?.done ? 1 : 0, '#ff8a3d', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
@@ -1573,6 +1573,7 @@ const ACT = {
   goto: b => {
     const [where, what] = b.dataset.to.split(':');
     if (where === 'sheet') return openSheet({ kind: what });
+    if (where === 'cam') return ACT.camera();
     TAB = where; render();
     const el = what === '#view' ? null : $(what);
     if (!el) { scrollTo(0, 0); return; }
@@ -1580,6 +1581,14 @@ const ACT = {
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1300);
   },
   pickday: b => { SEL = b.dataset.d; render(); },
+  // Fortschrittsfoto: Kamera direkt öffnen (verstecktes Datei-Feld, Speichern läuft über den normalen Foto-Weg)
+  camera: () => {
+    document.querySelectorAll('input[data-cam]').forEach(z => z.remove());
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = 'image/*'; i.setAttribute('capture', 'user'); i.hidden = true; i.dataset.chg = 'photo'; i.dataset.cam = '1';
+    i.addEventListener('change', () => setTimeout(() => i.remove(), 0));
+    document.body.appendChild(i); i.click();
+  },
   extra: b => { const v = b.dataset.v; commit(() => { W(SEL).extra = v ? { type: v, done: true } : null; }); if (v) toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl'); },
   grp: b => { const k = b.dataset.g; UI.open.has(k) ? UI.open.delete(k) : UI.open.add(k); render(); },
   wkstep: b => { SEL = clampDay(addDays(SEL, +b.dataset.n)); render(); },

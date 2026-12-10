@@ -553,3 +553,47 @@ td.r,th.r{text-align:right}
 .toast.out{opacity:0;transform:translateY(-10px)}
 @keyframes tin{from{transform:scale(.6);opacity:0}}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:70;width:100%;height:100%}
+
+/* ---------- Heroischer Punkte-Ring (Stufe je Level) ---------- */
+.ring .pc{font-size:15px;margin-left:1px;opacity:.8}
+.ring.t0{background:conic-gradient(#d08a4e calc(var(--p)*360deg),var(--card2) 0);box-shadow:0 0 14px rgba(208,138,78,.25)}
+.ring.t1{background:conic-gradient(#e3e9f5 calc(var(--p)*360deg),var(--card2) 0);box-shadow:0 0 18px rgba(227,233,245,.3)}
+.ring.t2{background:conic-gradient(from 0deg,#ffe27a,#ffb420 calc(var(--p)*360deg),var(--card2) 0);box-shadow:0 0 24px rgba(255,207,74,.45)}
+.ring.t3{background:conic-gradient(from 0deg,#9ff3ff,#c9b6ff,#9ff3ff calc(var(--p)*360deg),var(--card2) 0);box-shadow:0 0 28px rgba(159,243,255,.5),0 0 4px #fff inset}
+.ring.t4,.ring.t5{position:relative;isolation:isolate}
+.ring.t4{background:conic-gradient(from 0deg,#5ef1ff,#7b6bff,#ff6bd8,#5ef1ff calc(var(--p)*360deg),var(--card2) 0);box-shadow:0 0 32px rgba(123,107,255,.6)}
+.ring.t5{background:conic-gradient(from 0deg,#ffcf4a,#ff5a4d,#ff2d7a,#ffcf4a calc(var(--p)*360deg),var(--card2) 0);box-shadow:0 0 40px rgba(255,90,77,.65)}
+.ring.t4::before,.ring.t5::before{content:"";position:absolute;inset:-7px;border-radius:50%;z-index:-1;filter:blur(6px);opacity:.75;animation:aura 4s linear infinite}
+.ring.t4::before{background:conic-gradient(#5ef1ff,#7b6bff,#ff6bd8,#5ef1ff)}
+.ring.t5::before{background:conic-gradient(#ffcf4a,#ff5a4d,#ff2d7a,#ffcf4a);inset:-10px}
+@keyframes aura{to{transform:rotate(360deg)}}
+.ring.big small{text-transform:uppercase;letter-spacing:.08em;font-size:10px}
+.ring.t2.big small{color:#ffcf4a}.ring.t3.big small{color:#9ff3ff}.ring.t4.big small{color:#c9b6ff}.ring.t5.big small{color:#ff8a6b}
+@media (prefers-reduced-motion:reduce){.ring.t4::before,.ring.t5::before{animation:none}}
+
+.multi{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;background:rgba(255,138,61,.2);color:#ffb070;margin-left:4px}
+.xpbox{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(255,207,74,.08);border:1px solid rgba(255,207,74,.3);font-size:13px}
+.tierrow{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0 0 12px}
+.tierrow span{display:flex;flex-direction:column;align-items:center;font-size:10.5px;font-weight:700;opacity:.35;text-align:center}
+.tierrow span.on{opacity:1}
+.tierrow small{font-size:9px;font-weight:400;color:var(--muted)}
+.tierrow .ring{width:34px;height:34px;margin-bottom:4px}
+.tierrow .ring>div{width:24px;height:24px}
+.tierrow .ring::before{inset:-4px}
+.themes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.theme{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:14px;border:1px solid var(--line);background:var(--card2)}
+.theme i{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 0 12px color-mix(in srgb,var(--a) 50%,transparent)}
+.theme b{font-size:13px}.theme small{font-size:10.5px;color:var(--muted)}
+.theme.on{border-color:var(--a);box-shadow:0 0 0 1px var(--a)}
+.theme.locked{opacity:.45}.theme.locked i{filter:grayscale(1)}
+
+/* ---------- Tagesquest ---------- */
+.quest{background:radial-gradient(circle at 100% 0%,rgba(180,140,255,.22),transparent 60%),linear-gradient(180deg,var(--card),#121827);border-color:rgba(180,140,255,.4)}
+.quest.done{border-color:rgba(110,240,160,.5);background:radial-gradient(circle at 100% 0%,rgba(110,240,160,.18),transparent 60%),linear-gradient(180deg,var(--card),#121827)}
+.q-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.q-tag{font-size:12px;font-weight:700;color:var(--purple);text-transform:uppercase;letter-spacing:.06em}
+.q-xp{font-size:12px;font-weight:800;color:var(--gold);background:rgba(255,207,74,.12);padding:2px 8px;border-radius:8px}
+.q-body{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.q-ic{font-size:30px}
+.q-body b{font-size:15.5px;line-height:1.3}
+.quest.done .q-body b{text-decoration:line-through;opacity:.7}

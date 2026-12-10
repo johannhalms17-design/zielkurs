@@ -300,9 +300,77 @@ function startDate() {
 }
 // XP = Tagespunkte + Bonus-XP (perfekter Tag, Laufband) – der Bonus zählt nicht in die 100 Tagespunkte
 const BONUS_XP = 50;
-const dayXP = d => { const p = dayPoints(d); return p.total + p.items.reduce((a, i) => a + (i.hit && i.xp ? i.xp : 0), 0); };
-const xp = () => allDates().reduce((a, d) => a + dayXP(d), 0);
+// XP gibt es NUR für perfekte Tage: 100 + 50 (Perfekt-Bonus) + 50 (Laufband), mal Serien-Multiplikator.
+// Serie = perfekte Tage am Stück (Pause-Tage überspringen): ab 3 Tagen ×1,5, ab 7 Tagen ×2.
+/* ---------- Tagesquests: jeden Tag eine zufällige Aufgabe abseits vom Sport ---------- */
+const QUEST_XP = 30;
+const QUESTS = [
+  ['🧹', 'Eine Sache im Haushalt erledigen, die du schon ewig vor dir herschiebst'], ['📚', '20 Minuten lesen'], ['🧺', 'Eine Ladung Wäsche komplett fertig machen (waschen, aufhängen, wegräumen)'],
+  ['🗑️', 'Eine Schublade oder ein Fach ausmisten'], ['📞', 'Jemanden anrufen, mit dem du lange nicht gesprochen hast'], ['🧘', '10 Minuten dehnen oder Mobility'],
+  ['📵', '1 Stunde am Abend ohne Handy'], ['🚶', '15 Minuten spazieren gehen – ohne Kopfhörer'], ['🥗', 'Eine neue gesunde Mahlzeit ausprobieren'],
+  ['✉️', 'Eine Sache erledigen, die seit Tagen im Postfach liegt'], ['🪴', 'Pflanzen gießen und die Wohnung lüften'], ['🛏️', 'Bettwäsche wechseln'],
+  ['🧾', 'Papierkram 15 Minuten abarbeiten'], ['💡', 'Etwas Neues lernen: 15 Minuten Doku, Kurs oder Podcast'], ['🙏', '3 Dinge aufschreiben, für die du dankbar bist'],
+  ['🚿', 'Kalt duschen – mindestens 30 Sekunden am Ende'], ['🧽', 'Bad oder Küche 15 Minuten gründlich putzen'], ['🎁', 'Jemandem eine kleine Freude machen'],
+  ['📅', 'Die nächste Woche planen: Termine, Training, Essen'], ['🚗', 'Auto aufräumen oder aussaugen'], ['🧠', '10 Minuten meditieren oder bewusst atmen'],
+  ['💧', 'Vor jeder Mahlzeit ein Glas Wasser'], ['📖', 'Ein Kapitel in einem Sachbuch lesen'], ['🧳', 'Eine Sache für Mallorca, JGA oder Hochzeit vorbereiten'],
+].map(([icon, text], i) => ({ id: 'q' + i, icon, text }));
+const questPool = () => [...QUESTS, ...(S.myQuests || [])];
+const hashStr = str => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// Tagesquest festlegen (pro Tag stabil); beim Neu-Würfeln eine andere aus dem Pool
+function ensureQuest(d, reroll) {
+  const pool = questPool(); if (!pool.length) return null;
+  const x = W(d);
+  if (x.quest && !reroll) return x.quest;
+  const recent = new Set(Array.from({ length: 7 }, (_, i) => R(addDays(d, -i - 1)).quest?.id).filter(Boolean));
+  let cand = pool.filter(q => !recent.has(q.id) && q.id !== x.quest?.id); if (!cand.length) cand = pool;
+  const q = cand[hashStr(d + (reroll ? 'r' : '')) % cand.length];
+  x.quest = { id: q.id, icon: q.icon, text: q.text, done: false, rerolled: !!reroll || !!x.quest?.rerolled };
+  save(); return x.quest;
+}
+function questCard(d) {
+  if (d !== today() && !R(d).quest) return '';
+  if (startDate() && d < startDate()) return '';
+  const q = d === today() ? ensureQuest(d) : R(d).quest; if (!q) return '';
+  return `<div class="card quest ${q.done ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎲 Tagesquest</span><span class="q-xp">${q.done ? '✓ ' : ''}+${QUEST_XP} XP</span></div>
+    <div class="q-body"><span class="q-ic">${q.icon}</span><b>${esc(q.text)}</b></div>
+    <div class="btnrow">${q.done ? `<button class="btn sm ghost" data-act="questundo">Rückgängig</button>`
+      : `<button class="btn" data-act="questdone">✓ Erledigt</button>${q.rerolled ? '' : `<button class="btn sm ghost" data-act="questroll">🔄 Neu würfeln</button>`}`}</div></div>`;
+}
+const multOf = n => n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
+function xpInfo() {
+  const days = allDates(), t = today(), per = {};
+  let total = 0, run = 0;
+  if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
+    if (R(d).quest?.done) total += QUEST_XP;
+    if (R(d).pause) continue;
+    const p = dayPoints(d);
+    if (p.perfect) {
+      run++;
+      const base = p.total + p.items.reduce((a, i) => a + (i.hit && i.xp ? i.xp : 0), 0), m = multOf(run);
+      per[d] = { xp: Math.round(base * m), base, mult: m }; total += per[d].xp;
+    } else if (d < t) run = 0; // heute läuft noch
+  }
+  return { total, per, run, mult: multOf(run + 1) };
+}
+const dayXP = d => xpInfo().per[d]?.xp || 0;
+const xp = () => xpInfo().total;
 const TITLES = [[1, 'Neustart'], [3, 'Am Ball'], [5, 'Durchzieher'], [8, 'Kraftpaket'], [12, 'Kurshalter'], [16, 'Maschine'], [20, 'Mallorca-ready'], [25, 'Athlet'], [30, 'Legende']];
+// Der Punkte-Ring wird mit dem Level heroischer
+const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
+const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
+// Farbdesigns, die mit dem Level freigeschaltet werden
+const THEMES = [
+  { id: 'standard', name: 'Standard', lvl: 1, acc: '#6ef0a0', acc2: '#5ab8ff' },
+  { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#4fd1ff', acc2: '#7b8cff' },
+  { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#ff9f5a', acc2: '#ff5ea8' },
+  { id: 'gold', name: 'Gold', lvl: 10, acc: '#ffcf4a', acc2: '#ffa63d' },
+  { id: 'neon', name: 'Neon', lvl: 15, acc: '#d4ff3a', acc2: '#ff3ad4' },
+  { id: 'legende', name: 'Legende', lvl: 20, acc: '#ff5a4d', acc2: '#ffcf4a' },
+];
+function applyTheme() {
+  const th = THEMES.find(z => z.id === S.theme && level(xp()).n >= z.lvl) || THEMES[0], st = document.documentElement.style;
+  st.setProperty('--acc', th.acc); st.setProperty('--acc2', th.acc2);
+}
 function level(x) {
   let n = 1; while (50 * (n + 1) * n <= x) n++;
   const cur = 50 * n * (n - 1), next = 50 * (n + 1) * n;
@@ -433,13 +501,20 @@ function commit(fn, immediate = true, d = SEL) {
     const aw = (W(d).awarded ||= {});
     if (aw[i.key]) continue;
     aw[i.key] = true; marked = true;
-    toast(i.xp ? `${i.icon} ${esc(i.label)}${sfx} · <b>+${i.xp} Bonus-XP</b>` : `+${i.pts} ${i.icon} ${esc(i.label)}${sfx}`, i.xp ? 'lvl' : 'pts');
+    if (i.key === 'perfect') { const px = xpInfo().per[d]; toast(`🌟 Perfekter Tag${sfx} · <b>+${nf(px?.xp || 0)} XP</b>${px && px.mult > 1 ? ` (🔥 ×${nf(px.mult, 1)} Serie)` : ''}`, 'lvl'); }
+    else if (i.key === 'tread') toast(`⛰️ Laufband · +${BONUS_XP} XP, sobald der Tag perfekt ist`, 'pts');
+    else toast(`${i.icon} ${esc(i.label)}${sfx} · +${i.pts} %`, 'pts');
     if (i.key === 'perfect') confetti();
   }
   if (marked) save();
   checkBadges();
   const lv = level(xp());
-  if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); }
+  if (lv.n > lvB && lv.n > (S.maxLevel || 1)) {
+    S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti();
+    // Freischaltungen melden: neuer Ring, neues Design
+    if (ringTier(lv.n) > ringTier(lvB)) toast(`💍 Neuer Ring freigeschaltet: <b>${RING_TIERS[ringTier(lv.n)]}</b>`, 'lvl');
+    THEMES.filter(th => th.lvl > lvB && th.lvl <= lv.n).forEach(th => toast(`🎨 Neues Design: <b>${th.name}</b> – unter Mehr aktivieren`, 'lvl'));
+  }
   immediate ? render() : scheduleRender();
 }
 const isTyping = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#view') && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'file'); };
@@ -469,6 +544,7 @@ const bar = (v, max, cls = '') => `<div class="bar ${cls}"><i style="width:${cla
 
 function render() {
   DIRTY = false;
+  applyTheme();
   $('#top').innerHTML = headerHTML();
   const pastBar = SEL !== today() && TAB !== 'mehr'
     ? `<div class="pastbar"><span>✏️ Du bearbeitest <b>${SEL === addDays(today(), -1) ? 'gestern' : esc(fmtD(SEL))}</b> – in allen Reitern nachtragen</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
@@ -484,7 +560,7 @@ function headerHTML() {
   return `<div class="hdr">
     <div class="lvl" data-act="sheet" data-k="levels" title="${nf(lv.x)} XP – alle Level ansehen">
       <div class="lvl-n">${lv.n}</div>
-      <div class="lvl-txt"><b>${esc(lv.title)} · ${nf(lv.x)} XP</b><div class="xpbar"><i style="width:${lv.pct * 100}%"></i></div></div>
+      <div class="lvl-txt"><b>${esc(lv.title)} · ${nf(lv.x)} XP${(m => m > 1 ? ` <span class="multi">🔥×${nf(m, 1)}</span>` : '')(multOf(xpInfo().run))}</b><div class="xpbar"><i style="width:${lv.pct * 100}%"></i></div></div>
     </div>
     <div class="datenav">
       <button data-act="day" data-n="-1" aria-label="Vortag" ${SEL <= minDay() ? 'disabled' : ''}>‹</button>
@@ -502,6 +578,7 @@ function vHeute(d) {
   h += dayStrip(d);
   h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += dayCard(d, dp, x, t, g);
+  h += questCard(d);
   h += goalsCard();
   h += `<button class="pauselink" data-act="pause">${x.pause ? '✅ Pause-Tag aufheben' : '🤒 Heute krank? Als Pause-Tag markieren'}</button>`;
   return h;
@@ -554,7 +631,7 @@ function dayStrip(d) {
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
     <button class="ws-streak ${cur >= 7 ? 'hot' : ''}" data-act="goto" data-to="fortschritt:#sec-streaks"><b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
-    <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = Punkte · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
+    <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = % des Tages · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
 }
 const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:${clamp(p, 0, 1)};--c:${col};--s:${size}px"><span>${inner}</span></span>`;
 function weightTile(d) {
@@ -599,7 +676,7 @@ function dayCard(d, dp, x, t, g) {
   const ws = weekStart(d), w = weekInfo(ws), lw = weekInfo(addDays(ws, -7)), diff = w.pts - lw.pts, lv = level(xp());
   const head = dp.pause ? `<div class="hl"><b>🤒 Pause-Tag</b><span>zählt nicht gegen Serien</span></div>` : `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Punkte-Details"><div><b>${dp.total}</b><small>Punkte</small></div></button>
+      <button class="ring big t${ringTier()}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Punkte-Details" title="${RING_TIERS[ringTier()]}-Ring"><div><b>${dp.total}<span class="pc">%</span></b><small>${RING_TIERS[ringTier()]}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `${hit} von ${all} Zielen`}</div>
         <div class="dc-bar">${goals.map(i => `<i class="${i.hit ? 'on' : ''}"></i>`).join('')}</div>
@@ -688,7 +765,7 @@ function closeCard() {
   if (y) {
     const n = y.rows.length;
     return `<button class="card closecard warn" data-act="endday" data-d="${y.y}"><span class="cc-ic">🌅</span>
-      <div class="grow"><b>Gestern noch nicht abgeschlossen</b><small>${n ? `${n} ${n === 1 ? 'Punkt' : 'Punkte'} offen · in 1 Minute erledigt` : 'Alles eingetragen – nur noch bestätigen'}</small></div><span class="cc-go">›</span></button>`;
+      <div class="grow"><b>Gestern noch nicht abgeschlossen</b><small>${n ? `${n} ${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen · in 1 Minute erledigt` : 'Alles eingetragen – nur noch bestätigen'}</small></div><span class="cc-go">›</span></button>`;
   }
   const x = R(t);
   if (x.closed) return `<div class="closedline">✅ Heute abgeschlossen · gute Nacht 🌙</div>`;
@@ -700,9 +777,9 @@ function closeCard() {
 function endDaySheet(d, shHead) {
   const rows = openRows(d), pts = rows.reduce((a, r) => a + r.pts, 0), dp = dayPoints(d), isT = d === today();
   return shHead(isT ? '🌙 Beende deinen Tag' : `🌅 ${esc(fmtD(d))} abschließen`)
-    + `<div class="ed-sum"><div class="ring" style="--p:${dp.max ? Math.min(1, dp.total / dp.max) : 0}"><div><b>${dp.total}</b><small>/ ${dp.max}</small></div></div>
-      <div>${rows.length ? `<b>${rows.length} ${rows.length === 1 ? 'Punkt' : 'Punkte'} offen</b><small>bis zu <b style="color:var(--gold)">${pts} Punkte</b> holst du noch</small>` : '<b class="good">Alles eingetragen ✓</b><small>Bereit zum Abschließen</small>'}</div></div>`
-    + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div><span class="ypts">${r.pts ? '+' + r.pts : ''}</span></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
+    + `<div class="ed-sum"><div class="ring" style="--p:${dp.max ? Math.min(1, dp.total / dp.max) : 0}"><div><b>${dp.total}%</b><small>des Tages</small></div></div>
+      <div>${rows.length ? `<b>${rows.length} ${rows.length === 1 ? 'Aufgabe' : 'Aufgaben'} offen</b><small>noch <b style="color:var(--gold)">${pts} %</b> bis zum perfekten Tag</small>` : '<b class="good">Alles eingetragen ✓</b><small>Bereit zum Abschließen</small>'}</div></div>`
+    + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div><span class="ypts">${r.pts ? '+' + r.pts + ' %' : ''}</span></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
     + `<button class="btn wide" data-act="yclose" style="margin-top:12px">✓ ${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
 }
 
@@ -782,7 +859,7 @@ function pointsCard(d, dp) {
     <div class="ring" style="--p:${pct}"><div><b>${dp.total}</b><small>/ ${dp.max}</small></div></div>
     <div class="grow"><div class="lbl">Tagespunkte</div>
       <div class="chips">${dp.items.map(i => `<span class="chip ${i.hit ? 'hit' : ''} ${i.bonus ? 'bonus' : ''}" title="${esc(i.label)}">${i.icon} ${i.hit ? '+' : ''}${i.pts}</span>`).join('')}</div>
-      <div class="wk">Woche: <b>${nf(w.pts)}</b> Punkte ${lw.pts ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'} ${nf(Math.abs(diff))} zur Vorwoche</span>` : ''}</div>
+      <div class="wk">Woche: <b>${nf(w.pts)}</b> %-Punkte ${lw.pts ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'} ${nf(Math.abs(diff))} zur Vorwoche</span>` : ''}</div>
     </div></div>`;
 }
 function weighForm() {
@@ -1052,6 +1129,13 @@ function vMehr() {
     <details><summary>🏋️ Trainingstage verwalten</summary>${Object.entries(S.templates).map(([k, t]) => `<div class="lrow"><span><b>${esc(t.name)}</b><br><small class="muted">${t.ex.map(e => `${esc(e.name)}${e.wk ? ` (Wo. ${e.wk})` : ''} ${e.sets}×${e.reps} ${nf(e.kg, 1)} kg`).join(' · ') || 'keine Übungen'}</small></span><button class="mini" data-act="delgymtpl" data-k="${k}">✕</button></div>`).join('')}
     <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt im Training – die Werte werden fürs nächste Mal übernommen.</p></details></div>`;
+  { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
+    h += `<div class="card"><h3>🎲 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Jeden Tag eine zufällige Aufgabe abseits vom Sport, +${QUEST_XP} XP. ${QUESTS.length} sind eingebaut – füg deine eigenen hinzu:</p>
+      ${(S.myQuests || []).map(q => `<div class="lrow"><span>${q.icon} ${esc(q.text)}</span><button class="mini" data-act="delquest" data-id="${q.id}">✕</button></div>`).join('')}
+      <div class="inrow" style="margin-top:6px"><input id="newQuest" placeholder="z. B. Keller aufräumen"><button class="btn sm" data-act="addquest">＋</button></div></div>`;
+    h += `<div class="card"><h3>🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
+      return `<button class="theme ${cur === th.id ? 'on' : ''} ${open ? '' : 'locked'}" ${open ? `data-act="settheme" data-id="${th.id}"` : 'disabled'} style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id ? '✓ aktiv' : 'antippen') : `🔒 Level ${th.lvl}`}</small></button>`; }).join('')}</div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Neue Designs schaltest du mit höheren Leveln frei.</p></div>`; }
   h += `<div class="card"><h3>🔔 Abend-Erinnerung</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Push „Beende deinen Tag“</span>
       <input type="time" data-set="remind.time" value="${esc(S.remind?.time || '22:00')}" style="max-width:110px">
@@ -1198,8 +1282,8 @@ function renderSheet() {
     body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Ab hier läuft deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach wiegst du dich nur noch am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
-    body = shHead(`🎯 Punkte ${dlabel}: ${dp.total}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓ +' : '+') + i.pts}</b></div>`).join('')
-      + `<p class="muted" style="font-size:12px">Jedes Ziel zählt pro Tag einmal. Bonus-XP zählen nicht zu den 100 Tagespunkten, nur für dein Level.</p>`;
+    body = shHead(`🎯 ${dlabel}: ${dp.total} %`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓ ' : '') + i.pts + ' %'}</b></div>`).join('')
+      + (() => { const xi = xpInfo(), px = xi.per[SEL]; return `<div class="xpbox">${px ? `🌟 Perfekter Tag: <b>+${nf(px.xp)} XP</b>${px.mult > 1 ? ` (🔥 Serie ×${nf(px.mult, 1)})` : ''}` : `XP gibt es nur für einen <b>perfekten Tag</b>: 100 + ${BONUS_XP} Bonus${R(SEL).gym ? ` + ${BONUS_XP} Laufband` : ''}, mal Serien-Multiplikator (ab 3 Tagen ×1,5, ab 7 Tagen ×2).`}</div>`; })();
   } else if (s.kind === 'streaks') {
     body = shHead('🔥 Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
@@ -1252,19 +1336,19 @@ function renderSheet() {
       <div class="movelist">${days.map(dd => { const q = planInfo(planOf(dd)); return `<button class="mv ${dd === t0 ? 'today' : ''}" data-act="moveto" data-d="${dd}"><small>${esc(fmtD(dd))}</small><span>${q.icon}</span><em>${esc(q.label)}</em></button>`; }).join('')}</div>
       ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">✕ Fällt diese Woche aus (Woche wird nicht komplett)</button>` : ''}`;
   } else if (s.kind === 'levels') {
-    // Alle Level mit Titel, nötigen XP und grob, wie viele gute Tage (~80 Punkte) das sind
+    // Alle Level mit Titel, nötigen XP und grob, wie viele perfekte Tage (~200 XP) das sind
     const lv = level(xp()), rows = [];
     for (let n = 1; n <= 30; n++) {
       const need = 50 * n * (n - 1), t = TITLES.find(z => z[0] === n), done = lv.n > n, cur = lv.n === n;
-      const missing = Math.max(0, need - lv.x), days = Math.ceil(missing / 80);
+      const missing = Math.max(0, need - lv.x), days = Math.ceil(missing / 200);
       rows.push(`<div class="lvrow ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${t ? 'ttl' : ''}">
         <span class="lv-n">${n}</span>
         <div class="grow"><b>${esc(TITLES.filter(z => z[0] <= n).pop()[1])}</b>${t && n > 1 ? ' <small class="lv-new">neuer Titel</small>' : ''}
           ${cur ? `<div class="xpbar" style="height:6px;margin-top:4px"><i style="width:${lv.pct * 100}%"></i></div>` : ''}</div>
-        <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} gute Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
+        <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
     body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">Deine Tagespunkte sind deine XP (perfekter Tag = 100) – dazu je +${BONUS_XP} Bonus-XP für 🌟 perfekten Tag und ⛰️ Laufband. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="lvlist">${rows.join('')}</div>`;
+      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: 100 + ${BONUS_XP} Bonus (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2). Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'badges') {
@@ -1502,11 +1586,19 @@ const ACT = {
   gotoday: () => { SEL = today(); render(); scrollTo(0, 0); },
   endday: b => openSheet({ kind: 'endday', date: b.dataset.d }),
   remindtoggle: () => enableReminder(!S.remind?.on),
+  settheme: b => { S.theme = b.dataset.id; save(); render(); },
+  questdone: () => { const lvB = level(xp()).n; W(SEL).quest.done = true; save(); toast(`🎲 Tagesquest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
+    const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } render(); },
+  questundo: () => { W(SEL).quest.done = false; save(); render(); },
+  questroll: () => { ensureQuest(SEL, true); render(); },
+  addquest: () => { const i = $('#newQuest'), v = i?.value.trim(); if (!v) return toast('Bitte eine Aufgabe eingeben');
+    S.myQuests = [...(S.myQuests || []), { id: 'm' + uid(), icon: '⭐', text: v }]; save(); render(); toast('🎲 Quest hinzugefügt', 'pts'); },
+  delquest: b => { S.myQuests = (S.myQuests || []).filter(q => q.id !== b.dataset.id); save(); render(); },
   yclose: () => {
     const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), n = openRows(d).length, isT = d === today();
-    if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Punkt' : `sind noch ${n} Punkte`} offen. Trotzdem abschließen?`)) return;
+    if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Aufgabe' : `sind noch ${n} Aufgaben`} offen. Trotzdem abschließen?`)) return;
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
-    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} abgeschlossen · ${dp.total} Punkte${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
+    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} abgeschlossen · ${dp.total} %${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
     if (durchTest(d)) confetti(); render();
   },
   ytoggle: () => { UI.yExpand = !UI.yExpand; render(); },
@@ -1837,7 +1929,7 @@ async function fireReminder() {
   const t = today(); if (R(t).closed || R(t).pause || S.remind?.last === t) return;
   S.remind.last = t; save();
   const reg = await navigator.serviceWorker?.getRegistration();
-  const n = openRows(t).length, opts = { body: n ? `${n} Punkte offen – Schritte, Wasser & Co. final eintragen.` : 'Alles drin – nur noch abschließen.', tag: 'endday', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './#abschluss' } };
+  const n = openRows(t).length, opts = { body: n ? `${n} Aufgaben offen – Schritte, Wasser & Co. final eintragen.` : 'Alles drin – nur noch abschließen.', tag: 'endday', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './#abschluss' } };
   if (reg) reg.showNotification('🌙 Beende deinen Tag', opts); else new Notification('🌙 Beende deinen Tag', opts);
 }
 async function enableReminder(on) {

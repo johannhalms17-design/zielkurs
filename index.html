@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zielkurs">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Zielkurs</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="view"></main>
+<nav id="tabs">
+  <button data-act="tab" data-tab="heute"><span>🏠</span>Heute</button>
+  <button data-act="tab" data-tab="essen"><span>🍽️</span>Ernährung</button>
+  <button data-act="tab" data-tab="training"><span>💪</span>Sport</button>
+  <button data-act="tab" data-tab="fortschritt"><span>📈</span>Fortschritt</button>
+  <button data-act="tab" data-tab="mehr"><span>⚙️</span>Mehr</button>
+</nav>
+<div id="sheet"></div>
+<div id="toasts"></div>
+<canvas id="confetti"></canvas>
+<script src="app.js"></script>
+</body>
+</html>

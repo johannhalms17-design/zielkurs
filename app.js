@@ -244,7 +244,7 @@ function weekAB(d) { const n = Math.floor(diffDays(AB_ANCHOR, weekStart(d)) / 7)
 /* ---------- Ernährung & Habits ---------- */
 const totals = x => x.meals.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: a.p + m.p, f: a.f + m.f, c: a.c + m.c }), { kcal: 0, p: 0, f: 0, c: 0 });
 const treadSteps = () => Math.round(S.treadmill.speed * S.treadmill.minutes / 60 * 1000 / S.treadmill.stride);
-const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps() : 0); };
+const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps() : 0) + (walkDone(d) ? WALK_STEPS : 0); };
 const carbGoal = () => Math.max(0, Math.round((S.goals.kcal - S.goals.protein * 4 - (S.goals.fatMin + S.goals.fatMax) / 2 * 9) / 4));
 
 const HABITS = [
@@ -320,58 +320,33 @@ function startDate() {
 const BONUS_XP = 50, PERFECT_XP = 100;
 // XP gibt es NUR für perfekte Tage: 100 + 50 (Perfekt-Bonus) + 50 (Laufband), mal Serien-Multiplikator.
 // Serie = perfekte Tage am Stück (Pause-Tage überspringen): ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3.
-/* ---------- Tagesquests: jeden Tag eine zufällige Aufgabe abseits vom Sport ---------- */
-const QUEST_XP = 30;
-const QUESTS = [
-  ['🧹', 'Eine Sache im Haushalt erledigen, die du schon ewig vor dir herschiebst'], ['📚', '20 Minuten lesen'], ['🧺', 'Eine Ladung Wäsche komplett fertig machen (waschen, aufhängen, wegräumen)'],
-  ['🗑️', 'Eine Schublade oder ein Fach ausmisten'], ['📞', 'Jemanden anrufen, mit dem du lange nicht gesprochen hast'], ['🧘', '10 Minuten dehnen oder Mobility'],
-  ['📵', '1 Stunde am Abend ohne Handy'], ['🚶', '15 Minuten spazieren gehen – ohne Kopfhörer'], ['🥗', 'Eine neue gesunde Mahlzeit ausprobieren'],
-  ['✉️', 'Eine Sache erledigen, die seit Tagen im Postfach liegt'], ['🪴', 'Pflanzen gießen und die Wohnung lüften'], ['🛏️', 'Bettwäsche wechseln'],
-  ['🧾', 'Papierkram 15 Minuten abarbeiten'], ['💡', 'Etwas Neues lernen: 15 Minuten Doku, Kurs oder Podcast'], ['🙏', '3 Dinge aufschreiben, für die du dankbar bist'],
-  ['🚿', 'Kalt duschen – mindestens 30 Sekunden am Ende'], ['🧽', 'Bad oder Küche 15 Minuten gründlich putzen'], ['🎁', 'Jemandem eine kleine Freude machen'],
-  ['📅', 'Die nächste Woche planen: Termine, Training, Essen'], ['🚗', 'Auto aufräumen oder aussaugen'], ['🧠', '10 Minuten meditieren oder bewusst atmen'],
-  ['💧', 'Vor jeder Mahlzeit ein Glas Wasser'], ['📖', 'Ein Kapitel in einem Sachbuch lesen'], ['🧳', 'Eine Sache für Mallorca, JGA oder Hochzeit vorbereiten'],
-].map(([icon, text], i) => ({ id: 'q' + i, icon, text })).filter(q => !['q11', 'q16', 'q19'].includes(q.id)); // Putzen gibt's nur sonntags
-// Putzaufgaben: kommen nur sonntags. Bleibt die Sonntags-Putzaufgabe liegen, taucht sie danach ab und zu als „endlich erledigen“ auf.
-const PUTZ = [
-  ['🧽', 'Bad gründlich putzen'], ['🍳', 'Küche gründlich putzen'], ['🛏️', 'Bettwäsche wechseln'], ['🧹', 'Staubsaugen und wischen'],
-  ['🧊', 'Kühlschrank ausräumen und auswischen'], ['🪟', 'Fenster putzen'], ['🪶', 'Überall Staub wischen'], ['🚗', 'Auto aufräumen und aussaugen'],
-].map(([icon, text], i) => ({ id: 'p' + i, icon, text, putz: true }));
+/* ---------- Tagesquests: jeden Tag dieselben 3 festen Aufgaben, je +20 XP ---------- */
+const QUEST_XP = 20, QUEST_MAX = 3;
+// Spaziergang: 30 Min. auf gerader Strecke, ca. 5 km/h, Schrittlänge 84 cm → Schritte kommen automatisch dazu
+const WALK_STEPS = Math.round(5000 * 30 / 60 / 0.84);
 const isSunday = d => dow(d) === 0;
-// Offene Putzaufgabe vom letzten Sonntag (nicht erledigt, auch nicht als Nachholer)
-function putzOpen(d) {
-  if (isSunday(d)) return null;
-  const sun = addDays(weekStart(d), -1), pq = questsOf(sun).find(q => q.putz);
-  if (!pq || pq.done) return null;
-  for (let x = addDays(sun, 1); x < d; x = addDays(x, 1)) if (questsOf(x).some(q => q.putz && q.done)) return null;
-  return pq;
-}
-const questPool = () => [...QUESTS, ...(S.myQuests || [])];
-const hashStr = str => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-// Tagesquests: jeden Tag 3 zur Auswahl (pro Tag stabil), davon zählen höchstens 2 – kein Neu-Würfeln
-const QUEST_MAX = 2;
+const questPlan = d => [
+  { id: 'read', icon: '📚', text: 'Mindestens 30 Minuten lesen' },
+  { id: 'walk', icon: '🚶', text: `30 Minuten zusätzlich spazieren · +${nf(WALK_STEPS)} Schritte` },
+  isSunday(d) ? { id: 'putz', icon: '🧽', text: 'Putzaufgabe direkt erledigen' } : { id: 'tidy', icon: '🧹', text: 'Aufräumen' },
+].map(q => ({ ...q, done: false }));
 const questsOf = d => { const x = R(d); return x.quests || (x.quest ? [x.quest] : []); };
 const questsDone = d => Math.min(QUEST_MAX, questsOf(d).filter(q => q.done).length);
+const walkDone = d => questsOf(d).some(q => q.id === 'walk' && q.done);
 function ensureQuests(d) {
-  const x = W(d); if (x.quests) return x.quests;
-  const pool = questPool(); if (!pool.length) return [];
-  const recent = new Set(Array.from({ length: 5 }, (_, i) => questsOf(addDays(d, -i - 1)).map(q => q.id)).flat());
-  let cand = pool.filter(q => !recent.has(q.id)); if (cand.length < 3) cand = pool;
-  const pick = [], c = [...cand]; let h = hashStr(d);
-  if (x.quest) { pick.push(x.quest); const i = c.findIndex(q => q.id === x.quest.id); if (i >= 0) c.splice(i, 1); }
-  if (isSunday(d)) { const q = PUTZ[hashStr(d + 'putz') % PUTZ.length]; pick.push({ ...q, text: 'Putztag: ' + q.text, done: false }); }
-  else { const po = putzOpen(d); if (po && hashStr(d + 'nach') % 2 === 0) pick.push({ id: po.id, icon: po.icon, text: po.text.replace(/^Putztag: /, 'Endlich erledigen: '), putz: true, done: false }); }
-  while (pick.length < 3 && c.length) { h = (h * 1103515245 + 12345) >>> 0; const q = c.splice(h % c.length, 1)[0]; pick.push({ id: q.id, icon: q.icon, text: q.text, done: false }); }
-  x.quests = pick; delete x.quest; save(); return x.quests;
+  const x = W(d);
+  // Alte Zufallsquests von heute durch die festen ersetzen
+  if (x.quests?.some(q => q.id === 'read')) return x.quests;
+  x.quests = questPlan(d); delete x.quest; save(); return x.quests;
 }
 function questCard(d) {
   if (startDate() && d < startDate()) return '';
   const qs = d === today() ? ensureQuests(d) : questsOf(d); if (!qs.length) return '';
-  const n = qs.filter(q => q.done).length, full = n >= QUEST_MAX;
-  return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎲 Tagesquests · ${n}/${QUEST_MAX}</span><span class="q-xp">je +${QUEST_XP} XP</span></div>
-    ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : full ? 'locked' : ''}" data-act="questtoggle" data-i="${i}" ${!q.done && full ? 'disabled' : ''}>
-      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(q.text)}</span><span class="q-chk">${q.done ? '✓' : full ? '🔒' : ''}</span></button>`).join('')}
-    <p class="muted q-hint">${full ? 'Beide Quests für heute geschafft 💪' : `Such dir bis zu ${QUEST_MAX} aus – einfach antippen, sobald erledigt.`}</p></div>`;
+  const n = qs.filter(q => q.done).length, full = n >= qs.length;
+  return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎯 Tagesquests · ${n}/${qs.length}</span><span class="q-xp">je +${QUEST_XP} XP</span></div>
+    ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : ''}" data-act="questtoggle" data-i="${i}">
+      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}
+    <p class="muted q-hint">${full ? 'Alle Quests für heute geschafft 💪' : 'Einfach antippen, sobald erledigt.'}</p></div>`;
 }
 // Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
 const EXTRA_XP = 100;
@@ -1180,9 +1155,9 @@ function vMehr() {
     <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt beim Training – die App merkt sich alles fürs nächste Mal.</p></details></div>`;
   { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
-    h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">🎲 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Jeden Tag bekommst du 3 Aufgaben abseits vom Sport. Bis zu ${QUEST_MAX} zählen, je +${QUEST_XP} XP. Eigene Ideen kannst du hier ergänzen:</p>
-      ${(S.myQuests || []).map(q => `<div class="lrow"><span>${q.icon} ${esc(q.text)}</span><button class="mini" data-act="delquest" data-id="${q.id}">✕</button></div>`).join('')}
-      <div class="inrow" style="margin-top:6px"><input id="newQuest" placeholder="z. B. Keller aufräumen"><button class="btn sm" data-act="addquest">＋</button></div></div>`;
+    h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">🎯 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
+      <div class="lrow"><span>📚 Mindestens 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Minuten zusätzlich spazieren – +${nf(WALK_STEPS)} Schritte kommen automatisch dazu</span></div>
+      <div class="lrow"><span>🧹 Aufräumen (Mo–Sa) · 🧽 Putzaufgabe direkt erledigen (So)</span></div></div>`;
     h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
       const pv = UI.themePv === th.id;
       return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
@@ -1320,7 +1295,7 @@ function renderSheet() {
     const tr = dx.gym?.treadmill ? treadSteps() : 0;
     body = shHead(`👟 Schritte · ${dlabel}`) + `
       <div class="big-in"><input id="stepsIn" type="number" inputmode="numeric" placeholder="0" value="${dx.steps || ''}"><span>Schritte</span></div>
-      <div class="last" style="text-align:center">Den Wert findest du auf deinem Handy oder deiner Uhr${tr ? ` · Laufband +${nf(tr)} kommt automatisch dazu` : ''}</div>
+      <div class="last" style="text-align:center">Den Wert findest du auf deinem Handy oder deiner Uhr${tr ? ` · Laufband +${nf(tr)} kommt automatisch dazu` : ''}${walkDone(SEL) ? ` · Spaziergang +${nf(WALK_STEPS)} kommt automatisch dazu` : ''}</div>
       <div class="btnrow"><button class="btn wide" data-act="savesteps">Speichern</button></div>`;
   } else if (s.kind === 'sleep') {
     body = shHead(`🌙 Schlaf letzte Nacht · ${dlabel}`) + `
@@ -1652,14 +1627,10 @@ const ACT = {
   // Gesperrtes Design nur ansehen: gilt bis zum Neustart, nichts wird gespeichert
   pvtheme: b => { const id = b.dataset.id; UI.themePv = UI.themePv === id ? null : id; render(); if (UI.themePv) toast('👁 Vorschau – freigeschaltet wird es mit dem Level', 'lvl'); },
   questtoggle: b => { const qs = W(SEL).quests || [], q = qs[+b.dataset.i]; if (!q) return;
-    if (!q.done && qs.filter(z => z.done).length >= QUEST_MAX) return toast('Zwei Quests am Tag reichen – der Rest wartet auf morgen.');
     const lvB = level(xp()).n; q.done = !q.done; save();
-    if (q.done) { toast(`🎲 Quest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
+    if (q.done) { toast(q.id === 'walk' ? `🚶 <b>+${QUEST_XP} XP</b> · +${nf(WALK_STEPS)} Schritte` : `🎯 Quest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
       const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } }
     render(); },
-  addquest: () => { const i = $('#newQuest'), v = i?.value.trim(); if (!v) return toast('Schreib kurz, was die Aufgabe sein soll.');
-    S.myQuests = [...(S.myQuests || []), { id: 'm' + uid(), icon: '⭐', text: v }]; save(); render(); toast('🎲 Quest hinzugefügt', 'pts'); },
-  delquest: b => { S.myQuests = (S.myQuests || []).filter(q => q.id !== b.dataset.id); save(); render(); },
   yclose: () => {
     const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), n = openRows(d).length, isT = d === today();
     if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Aufgabe' : `sind noch ${n} Aufgaben`} offen. Trotzdem abschließen?`)) return;

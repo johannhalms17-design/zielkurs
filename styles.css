@@ -872,3 +872,39 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .card.grp:not(.open)>:not(h3){display:none}
 .card.grp{padding-top:14px;padding-bottom:14px}
 .toast.bad{border-color:rgba(248,113,113,.55);color:#fecaca}
+
+/* Ziel-Karte (ersetzt die schmale Countdown-Leiste) */
+.cdown{position:relative;overflow:hidden;display:block;padding:18px 18px 14px;border-radius:24px;border:1px solid color-mix(in srgb,var(--acc2) 35%,transparent);
+  background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--acc2) 28%,transparent),transparent 60%),
+             radial-gradient(90% 80% at 0% 100%,color-mix(in srgb,var(--acc) 16%,transparent),transparent 60%),linear-gradient(160deg,#141a26,#0e1118);
+  box-shadow:0 20px 40px -24px color-mix(in srgb,var(--acc2) 60%,transparent),0 1px 0 rgba(255,255,255,.06) inset;margin-bottom:16px}
+.cdown .cd-wm{position:absolute;right:-18px;top:-10px;font-size:130px;opacity:.09;transform:rotate(-12deg);pointer-events:none;filter:saturate(.6)}
+.cdown .cd-top{display:flex;align-items:center;gap:12px;position:relative}
+.cdown .cd-ic{width:46px;height:46px;font-size:26px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line2);display:grid;place-items:center;flex:none}
+.cdown .cd-top small{display:block;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:color-mix(in srgb,var(--acc2) 75%,#fff)}
+.cdown .cd-top b{display:block;font-size:20px;letter-spacing:-.02em;line-height:1.2}
+.cdown .cd-top span{font-size:12.5px;color:var(--muted)}
+.cdown .cd-mid{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:14px 0 12px;position:relative}
+.cdown .cd-n{display:flex;align-items:flex-end;gap:10px}
+.cdown .cd-n>b{font-size:64px;line-height:.85;font-weight:800;letter-spacing:-.05em;
+  background:linear-gradient(180deg,#fff,color-mix(in srgb,var(--acc2) 70%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 6px 18px color-mix(in srgb,var(--acc2) 45%,transparent))}
+.cdown .cd-n>span{font-size:17px;font-weight:700;line-height:1.15;padding-bottom:2px}
+.cdown .cd-n small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+.cdown .cd-kg{text-align:right;line-height:1.15;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.cdown .cd-kg small{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cdown .cd-kg b{font-size:22px;letter-spacing:-.02em} .cdown .cd-kg b em{font-style:normal;font-size:13px;color:var(--muted)}
+.cdown .cd-kg span{display:block;font-size:11.5px;color:var(--muted)}
+.cdown .cd-bar{position:relative;height:8px;border-radius:8px;background:rgba(255,255,255,.07);overflow:hidden}
+.cdown .cd-bar i{position:absolute;inset:0 auto 0 0;width:calc(var(--p) * 100%);min-width:8px;border-radius:8px;background:linear-gradient(90deg,var(--acc),var(--acc2));box-shadow:0 0 12px color-mix(in srgb,var(--acc2) 60%,transparent)}
+.cdown .cd-bar i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:xpshine 3.5s ease-in-out infinite}
+.cdown .cd-foot{display:flex;justify-content:space-between;margin-top:6px;font-size:11.5px;color:var(--muted)}
+.cdown .cd-foot b{color:var(--text)}
+@media (hover:hover){.cdown:hover{border-color:color-mix(in srgb,var(--acc2) 55%,transparent);transform:translateY(-2px)}}
+@media (prefers-reduced-motion:reduce){.cdown .cd-bar i::after{animation:none}}
+.cdown .cd-foot b{display:inline;font-size:inherit}
+.cdown .cd-foot span,.cdown .cd-n small,.cdown .cd-kg span{white-space:nowrap}
+.cdown .cd-n>span{display:block}
+.cdown .cd-kg{flex:none}
+.cdown .cd-kg b{display:block}
+.cdown .cd-wm{opacity:.12;font-size:150px;right:-24px;top:-16px}

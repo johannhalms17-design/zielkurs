@@ -581,14 +581,21 @@ function vHeute(d) {
 }
 
 /* ----- Dashboard-Kacheln ----- */
-// Schmale Countdown-Leiste zum nächsten Ziel (Details unter Fortschritt)
+// Ziel-Karte oben auf Heute: großer Countdown, Zeit-Fortschritt und was beim Gewicht noch fehlt (Details unter Fortschritt)
 function countdownBar() {
   const t = today(), nx = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => (e.end || e.date) >= t);
   if (!nx) return '';
-  const n = diffDays(t, nx.date);
-  return `<button class="cdown" data-act="goto" data-to="fortschritt:#sec-goals"><span class="cd-ic">${nx.icon}</span>
-    <span class="grow"><b>${esc(nx.name)}</b><small>${fmtD(nx.date, { day: '2-digit', month: 'long', year: 'numeric' })}</small></span>
-    <span class="cd-n">${n > 0 ? `<b>${nf(n)}</b><small>${n === 1 ? 'Tag' : 'Tage'}</small>` : '<b>🎉</b><small>heute</small>'}</span></button>`;
+  const n = Math.max(0, diffDays(t, nx.date)), st = startDate() || t, all = diffDays(st, nx.date);
+  const p = all > 0 ? clamp(diffDays(st, t) / all, 0, 1) : 1;
+  const tg = nx.isGoal ? eventTarget(nx) : null, last = sortedW().at(-1), rest = tg != null && last ? last.kg - tg : null;
+  const kg = rest == null ? '' : `<div class="cd-kg"><small>Gewicht</small>${rest > 0 ? `<b>${nf(rest, 1)}<em> kg</em></b><span>noch bis ${nf(tg, 1)} kg</span>` : '<b class="good">✓</b><span>Ziel erreicht</span>'}</div>`;
+  return `<button class="cdown" data-act="goto" data-to="fortschritt:#sec-goals" style="--p:${p}">
+    <span class="cd-wm" aria-hidden="true">${nx.icon}</span>
+    <div class="cd-top"><span class="cd-ic">${nx.icon}</span><div class="grow"><small>Dein nächstes Ziel</small><b>${esc(nx.name)}</b><span>${fmtD(nx.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
+    <div class="cd-mid"><div class="cd-n">${n > 0 ? `<b>${nf(n)}</b><span>${n === 1 ? 'Tag' : 'Tage'}<small>${wkTxt(n)}</small></span>` : '<b>🎉</b><span>Heute<small>ist es so weit!</small></span>'}</div>${kg}</div>
+    <div class="cd-bar"><i></i></div>
+    <div class="cd-foot"><span>Start</span><span><b>${nf(p * 100)} %</b> des Weges geschafft</span><span>🏁</span></div>
+  </button>`;
 }
 // Woche X · Tag Y seit Start (zählt jeden Kalendertag, auch Krank-Tage) + Durchzieh-Serie
 function journeyRow() {

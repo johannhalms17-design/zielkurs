@@ -377,7 +377,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 51;
+const APP_BUILD = 52;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -560,10 +560,10 @@ function render() {
 // Offene Totenköpfe der laufenden Woche (verpasst minus Zusatzeinheiten) – ab Montag wieder 0
 const openSkulls = (d = today()) => { const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)); return Math.max(0, wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length); };
 // XP eines Tages: verdient (perfekter Tag + Quests + Zusatzeinheit) und maximal möglich
-// Max = perfekter Tag (mit Serien-Multiplikator) + alle Quests + Zusatzeinheit nur Sa/So; Laufband zählt nicht ins Maximum
+// Max = perfekter Tag (+ Laufband an Gym-Tagen, mit Serien-Multiplikator) + alle Quests + Zusatzeinheit nur Sa/So
 const dayEarned = d => { const xi = xpInfo(); return (xi.per[d]?.xp || 0) + questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0); };
 const dayMax = d => { const xi = xpInfo(), m = xi.per[d]?.mult || (d === today() ? xi.mult : 1);
-  return Math.round(PERFECT_XP * m) + QUEST_MAX * QUEST_XP + ([0, 6].includes(dow(d)) ? EXTRA_XP : 0); };
+  return Math.round((PERFECT_XP + (planInfo(planOf(d)).type === 'gym' ? BONUS_XP : 0)) * m) + QUEST_MAX * QUEST_XP + ([0, 6].includes(dow(d)) ? EXTRA_XP : 0); };
 // Serie perfekter Tage + Rekord: oben in der Kopfzeile neben den XP
 function streakBtn() {
   const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur);

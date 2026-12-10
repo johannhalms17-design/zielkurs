@@ -375,6 +375,8 @@ function xpInfo() {
 }
 const dayXP = d => xpInfo().per[d]?.xp || 0;
 const xp = () => xpInfo().total;
+// App-Version: V1 = gesicherter Stand (Git-Tag v1). Alles danach ist V2.
+const APP_VERSION = 'V1';
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1174,7 +1176,7 @@ function vMehr() {
   h += `<div class="card"><h3>💾 Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Alles liegt nur in diesem Browser. Mach ab und zu ein Backup (z. B. in Google Drive). Fotos sind nicht im Backup.</p>
     <div class="btnrow"><button class="btn blue" data-act="export">⬇️ Backup speichern</button><label class="btn ghost" style="text-align:center">⬆️ Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alle Daten löschen</button></div>
-    <p class="muted" style="text-align:center;font-size:12px">Life-Cockpit · offline-fähig</p>`;
+    <p class="muted" style="text-align:center;font-size:12px">Life-Cockpit · ${APP_VERSION} · offline-fähig</p>`;
   return h;
 }
 

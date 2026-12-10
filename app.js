@@ -301,7 +301,7 @@ function startDate() {
 // XP = Tagespunkte + Bonus-XP (perfekter Tag, Laufband) – der Bonus zählt nicht in die 100 Tagespunkte
 const BONUS_XP = 50, PERFECT_XP = 100;
 // XP gibt es NUR für perfekte Tage: 100 + 50 (Perfekt-Bonus) + 50 (Laufband), mal Serien-Multiplikator.
-// Serie = perfekte Tage am Stück (Pause-Tage überspringen): ab 3 Tagen ×1,5, ab 7 Tagen ×2.
+// Serie = perfekte Tage am Stück (Pause-Tage überspringen): ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3.
 /* ---------- Tagesquests: jeden Tag eine zufällige Aufgabe abseits vom Sport ---------- */
 const QUEST_XP = 30;
 const QUESTS = [
@@ -336,7 +336,8 @@ function questCard(d) {
     <div class="btnrow">${q.done ? `<button class="btn sm ghost" data-act="questundo">Rückgängig</button>`
       : `<button class="btn" data-act="questdone">✓ Erledigt</button>${q.rerolled ? '' : `<button class="btn sm ghost" data-act="questroll">🔄 Neu würfeln</button>`}`}</div></div>`;
 }
-const multOf = n => n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
+const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
+const mtxt = m => m === 1.5 ? '1,5' : String(m);
 function xpInfo() {
   const days = allDates(), t = today(), per = {};
   let total = 0, run = 0, best = 0;
@@ -501,7 +502,7 @@ function commit(fn, immediate = true, d = SEL) {
     const aw = (W(d).awarded ||= {});
     if (aw[i.key]) continue;
     aw[i.key] = true; marked = true;
-    if (i.key === 'perfect') { const px = xpInfo().per[d]; toast(`🌟 Perfekter Tag${sfx} · <b>+${nf(px?.xp || 0)} XP</b>${px && px.mult > 1 ? ` (🔥 ×${nf(px.mult, 1)} Serie)` : ''}`, 'lvl'); }
+    if (i.key === 'perfect') { const px = xpInfo().per[d]; toast(`🌟 Perfekter Tag${sfx} · <b>+${nf(px?.xp || 0)} XP</b>${px && px.mult > 1 ? ` (🔥 ×${mtxt(px.mult)} Serie)` : ''}`, 'lvl'); }
     else if (i.key === 'tread') toast(`⛰️ Laufband · +${BONUS_XP} XP, sobald der Tag perfekt ist`, 'pts');
     else toast(`${i.icon} ${esc(i.label)}${sfx} · +${i.pts} %`, 'pts');
     if (i.key === 'perfect') confetti();
@@ -560,7 +561,7 @@ function headerHTML() {
   return `<div class="hdr">
     <div class="lvl" data-act="sheet" data-k="levels" title="${nf(lv.x)} XP – alle Level ansehen">
       <div class="lvl-n">${lv.n}</div>
-      <div class="lvl-txt"><b>${esc(lv.title)} · ${nf(lv.x)} XP${(m => m > 1 ? ` <span class="multi">🔥×${nf(m, 1)}</span>` : '')(multOf(xpInfo().run))}</b><div class="xpbar"><i style="width:${lv.pct * 100}%"></i></div></div>
+      <div class="lvl-txt"><b>${esc(lv.title)} · ${nf(lv.x)} XP${(m => m > 1 ? ` <span class="multi">🔥×${mtxt(m)}</span>` : '')(multOf(xpInfo().run))}</b><div class="xpbar"><i style="width:${lv.pct * 100}%"></i></div></div>
     </div>
     <div class="datenav">
       <button data-act="day" data-n="-1" aria-label="Vortag" ${SEL <= minDay() ? 'disabled' : ''}>‹</button>
@@ -625,11 +626,11 @@ function dayStrip(d) {
   };
   // Kopf: Woche X deines Wegs + Durchgezogen-Serie; Zeile darunter: Einheiten der Woche
   const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);
-  const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur), nx = cur < 3 ? 3 - cur : cur < 7 ? 7 - cur : 0;
+  const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur), nx = cur < 3 ? 3 - cur : cur < 7 ? 7 - cur : cur < 20 ? 20 - cur : 0;
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
     <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
-    <button class="ws-streak m${m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück"><b>🔥 ${cur}<span class="ws-mult">×${m === 1.5 ? "1,5" : m}</span></b><small>${nx ? `×${cur < 3 ? '1,5' : '2'} in ${nx}` : 'Maximum!'} · Rekord ${best}</small></button></div>
+    <button class="ws-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück"><b>🔥 ${cur}<span class="ws-mult">×${mtxt(m)}</span></b><small>${nx ? `×${cur < 3 ? '1,5' : cur < 7 ? '2' : '3'} in ${nx}` : 'Maximum!'} · Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
     <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = % des Tages · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
 }
@@ -1283,7 +1284,7 @@ function renderSheet() {
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
     body = shHead(`🎯 ${dlabel}: ${dp.total} %`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓ ' : '') + i.pts + ' %'}</b></div>`).join('')
-      + (() => { const xi = xpInfo(), px = xi.per[SEL]; return `<div class="xpbox">${px ? `🌟 Perfekter Tag: <b>+${nf(px.xp)} XP</b>${px.mult > 1 ? ` (🔥 Serie ×${nf(px.mult, 1)})` : ''}` : `XP gibt es nur für einen <b>perfekten Tag</b>: ${PERFECT_XP} XP${R(SEL).gym ? ` + ${BONUS_XP} Laufband` : ''}, mal Serien-Multiplikator (ab 3 Tagen ×1,5, ab 7 Tagen ×2).`}</div>`; })();
+      + (() => { const xi = xpInfo(), px = xi.per[SEL]; return `<div class="xpbox">${px ? `🌟 Perfekter Tag: <b>+${nf(px.xp)} XP</b>${px.mult > 1 ? ` (🔥 Serie ×${mtxt(px.mult)})` : ''}` : `XP gibt es nur für einen <b>perfekten Tag</b>: ${PERFECT_XP} XP${R(SEL).gym ? ` + ${BONUS_XP} Laufband` : ''}, mal Serien-Multiplikator (ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3).`}</div>`; })();
   } else if (s.kind === 'streaks') {
     body = shHead('🔥 Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
@@ -1348,7 +1349,7 @@ function renderSheet() {
         <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
     body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2). Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
+      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'badges') {

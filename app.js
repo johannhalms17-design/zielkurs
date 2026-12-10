@@ -326,10 +326,12 @@ const QUEST_XP = 20, QUEST_MAX = 3;
 const WALK_STEPS = Math.round(5000 * 30 / 60 / 0.84);
 const isSunday = d => dow(d) === 0;
 const questPlan = d => [
-  { id: 'read', icon: '📚', text: 'Mindestens 30 Minuten lesen' },
-  { id: 'walk', icon: '🚶', text: `30 Minuten zusätzlich spazieren · +${nf(WALK_STEPS)} Schritte` },
+  { id: 'read', icon: '📚', text: '30 Minuten lesen' },
+  { id: 'walk', icon: '🚶', text: '30 Min. spazieren' },
   isSunday(d) ? { id: 'putz', icon: '🧽', text: 'Putzaufgabe direkt erledigen' } : { id: 'tidy', icon: '🧹', text: 'Aufräumen' },
 ].map(q => ({ ...q, done: false }));
+// Anzeige-Text immer aktuell, auch für schon gespeicherte Tage
+const QTXT = { read: '30 Minuten lesen', walk: '30 Min. spazieren' };
 const questsOf = d => { const x = R(d); return x.quests || (x.quest ? [x.quest] : []); };
 const questsDone = d => Math.min(QUEST_MAX, questsOf(d).filter(q => q.done).length);
 const walkDone = d => questsOf(d).some(q => q.id === 'walk' && q.done);
@@ -345,7 +347,7 @@ function questCard(d) {
   const n = qs.filter(q => q.done).length, full = n >= qs.length;
   return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎯 Tagesquests · ${n}/${qs.length}</span><span class="q-xp">je +${QUEST_XP} XP</span></div>
     ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : ''}" data-act="questtoggle" data-i="${i}">
-      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}
+      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(QTXT[q.id] || q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}
     <p class="muted q-hint">${full ? 'Alle Quests für heute geschafft 💪' : 'Einfach antippen, sobald erledigt.'}</p></div>`;
 }
 // Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
@@ -375,7 +377,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 45;
+const APP_BUILD = 46;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1158,7 +1160,7 @@ function vMehr() {
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt beim Training – die App merkt sich alles fürs nächste Mal.</p></details></div>`;
   { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
     h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">🎯 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
-      <div class="lrow"><span>📚 Mindestens 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Minuten zusätzlich spazieren – +${nf(WALK_STEPS)} Schritte kommen automatisch dazu</span></div>
+      <div class="lrow"><span>📚 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Min. spazieren – +${nf(WALK_STEPS)} Schritte kommen automatisch dazu</span></div>
       <div class="lrow"><span>🧹 Aufräumen (Mo–Sa) · 🧽 Putzaufgabe direkt erledigen (So)</span></div></div>`;
     h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
       const pv = UI.themePv === th.id;

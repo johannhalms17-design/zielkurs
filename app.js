@@ -135,7 +135,32 @@ function load() {
   } catch (e) { return defaults(); }
 }
 let S = load();
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+/* ---------- Synchronisation: Änderungszeit pro Tag und pro Einstellung ---------- */
+// Was nur auf diesem Gerät gilt (z. B. Benachrichtigung), wird nicht synchronisiert
+const LOCAL_ONLY = ['remind'];
+const snapOf = s => {
+  const k = {}, d = {};
+  for (const key of Object.keys(s)) if (key !== 'days' && key !== 'mt' && !LOCAL_ONLY.includes(key)) k[key] = JSON.stringify(s[key]);
+  for (const day of Object.keys(s.days || {})) d[day] = JSON.stringify(s.days[day]);
+  return { k, d };
+};
+let SNAP = snapOf(S);
+if (!S.mt) {
+  // Erstes Mal: alles Eigene (≠ Grundeinstellung) bekommt eine kleine Zeitmarke, damit es beim ersten Abgleich nicht verloren geht
+  const def = snapOf(defaults()); S.mt = { k: {}, d: {} };
+  for (const key in SNAP.k) if (SNAP.k[key] !== def.k[key]) S.mt.k[key] = 1;
+  for (const day in SNAP.d) S.mt.d[day] = 1;
+}
+function save() {
+  const now = Date.now(), n = snapOf(S);
+  for (const key in n.k) if (n.k[key] !== SNAP.k[key]) S.mt.k[key] = now;
+  for (const day in n.d) if (n.d[day] !== SNAP.d[day]) S.mt.d[day] = now;
+  SNAP = n;
+  localStorage.setItem(KEY, JSON.stringify(S));
+  if (typeof planReminder === 'function' && BOOTED) planReminder();
+  if (BOOTED) queueSync();
+}
+let BOOTED = false;
 
 let SEL = today();
 let TAB = 'heute';
@@ -1016,6 +1041,15 @@ function vMehr() {
     <details><summary>🏋️ Trainingstage verwalten</summary>${Object.entries(S.templates).map(([k, t]) => `<div class="lrow"><span><b>${esc(t.name)}</b><br><small class="muted">${t.ex.map(e => `${esc(e.name)}${e.wk ? ` (Wo. ${e.wk})` : ''} ${e.sets}×${e.reps} ${nf(e.kg, 1)} kg`).join(' · ') || 'keine Übungen'}</small></span><button class="mini" data-act="delgymtpl" data-k="${k}">✕</button></div>`).join('')}
     <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt im Training – die Werte werden fürs nächste Mal übernommen.</p></details></div>`;
+  h += SY.token
+    ? `<div class="card"><h3>🔄 Synchronisation</h3>
+      <div class="last" style="margin:0 0 8px">${SY.err ? `<span class="bad">⚠️ ${esc(SY.err)}</span>` : `<span class="good">✓ Verbunden</span>`}${SY.last ? ` · zuletzt ${new Date(SY.last).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
+      <div class="btnrow"><button class="btn sm" data-act="syncnow">🔄 Jetzt synchronisieren</button><button class="btn sm ghost" data-act="syncoff">Trennen</button></div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">Läuft automatisch beim Öffnen und nach jeder Eingabe. Neuere Einträge gewinnen, pro Tag. Fotos bleiben auf dem jeweiligen Gerät.</p></div>`
+    : `<div class="card"><h3>🔄 Handy & PC synchronisieren</h3>
+      <p class="muted" style="font-size:13px;margin:0 0 8px">Einmal pro Gerät verbinden – danach gleichen sich die Daten automatisch über einen geheimen Speicher in deinem GitHub-Konto ab.</p>
+      <ol class="muted" style="font-size:13px;margin:0 0 8px;padding-left:18px"><li><a href="https://github.com/settings/tokens/new?scopes=gist&description=Zielkurs%20Sync" target="_blank" rel="noopener">Token bei GitHub erstellen</a> (nur Haken bei „gist“, Ablauf: „No expiration“)</li><li>Token kopieren und hier einfügen</li><li>Auf dem anderen Gerät denselben Token einfügen</li></ol>
+      <div class="inrow"><input id="syncTok" type="password" autocomplete="off" placeholder="ghp_…"><button class="btn sm" data-act="syncon">Verbinden</button></div></div>`;
   h += `<div class="card"><h3>🔔 Abend-Erinnerung</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Push „Beende deinen Tag“</span>
       <input type="time" data-set="remind.time" value="${esc(S.remind?.time || '22:00')}" style="max-width:110px">
@@ -1449,6 +1483,9 @@ const ACT = {
   gotoday: () => { SEL = today(); render(); scrollTo(0, 0); },
   endday: b => openSheet({ kind: 'endday', date: b.dataset.d }),
   remindtoggle: () => enableReminder(!S.remind?.on),
+  syncon: () => syncConnect(),
+  syncnow: () => syncNow(true),
+  syncoff: () => syncDisconnect(),
   yclose: () => {
     const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), n = openRows(d).length, isT = d === today();
     if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Punkt' : `sind noch ${n} Punkte`} offen. Trotzdem abschließen?`)) return;
@@ -1797,8 +1834,84 @@ function openFromHash() {
 window.addEventListener('hashchange', openFromHash);
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'abschluss') { location.hash = 'abschluss'; openFromHash(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) planReminder(); });
-{ const _save = save; save = function () { _save.apply(this, arguments); planReminder(); }; }
+/* ---------- Synchronisation über einen geheimen Gist in deinem GitHub-Konto ---------- */
+// Neuere Änderung gewinnt – pro Tag und pro Einstellung, damit Einträge vom Handy und vom PC zusammenpassen.
+// Fotos bleiben auf dem jeweiligen Gerät (zu groß); dass ein Foto gemacht wurde, wird synchronisiert.
+const SYNC_KEY = 'zielkurs-sync', GIST_FILE = 'zielkurs.json', GIST_DESC = 'Zielkurs Sync (nicht löschen)';
+const SY = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) { return {}; } })();
+const sySave = () => localStorage.setItem(SYNC_KEY, JSON.stringify(SY));
+let syTimer = null, syBusy = false, syAgain = false;
+function queueSync() { if (!SY.token) return; clearTimeout(syTimer); syTimer = setTimeout(syncNow, 2500); }
+async function gh(path, opt = {}) {
+  const r = await fetch('https://api.github.com' + path, { ...opt, headers: { Authorization: 'Bearer ' + SY.token, Accept: 'application/vnd.github+json', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
+  if (r.status === 401) throw new Error('Token ungültig oder abgelaufen');
+  if (!r.ok) throw new Error('GitHub antwortet mit ' + r.status);
+  return r.json();
+}
+const payload = s => { const o = { ...s }; LOCAL_ONLY.forEach(k => delete o[k]); return o; };
+function mergeState(L, Rm) {
+  const out = { ...L }, lk = L.mt?.k || {}, rk = Rm.mt?.k || {}, ld = L.mt?.d || {}, rd = Rm.mt?.d || {};
+  const mt = { k: { ...lk }, d: { ...ld } };
+  for (const key of Object.keys(Rm)) {
+    if (key === 'days' || key === 'mt' || LOCAL_ONLY.includes(key)) continue;
+    // Gleichstand → Stand aus der Cloud (z. B. frisches Handy übernimmt alles vom PC)
+    if (!(key in L) || (rk[key] || 0) >= (lk[key] || 0)) { out[key] = Rm[key]; mt.k[key] = Math.max(rk[key] || 0, lk[key] || 0); }
+  }
+  out.days = { ...(L.days || {}) };
+  for (const day of Object.keys(Rm.days || {})) {
+    if (!(day in out.days) || (rd[day] || 0) >= (ld[day] || 0)) { out.days[day] = Rm.days[day]; mt.d[day] = Math.max(rd[day] || 0, ld[day] || 0); }
+  }
+  out.mt = mt; return out;
+}
+async function syncNow(manual) {
+  if (!SY.token) return;
+  if (syBusy) { syAgain = true; return; }
+  if (!navigator.onLine) { SY.err = 'offline – wird nachgeholt'; sySave(); return; }
+  syBusy = true;
+  try {
+    if (!SY.gist) {
+      const list = await gh('/gists?per_page=100'), found = list.find(g => g.description === GIST_DESC && g.files[GIST_FILE]);
+      if (found) SY.gist = found.id;
+    }
+    let remote = null;
+    if (SY.gist) {
+      const g = await gh('/gists/' + SY.gist), f = g.files[GIST_FILE];
+      if (f) remote = JSON.parse(f.truncated ? await (await fetch(f.raw_url)).text() : f.content);
+    }
+    const merged = remote ? mergeState(S, remote) : S;
+    const out = JSON.stringify(payload(merged));
+    if (!SY.gist) {
+      const g = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: GIST_DESC, public: false, files: { [GIST_FILE]: { content: out } } }) });
+      SY.gist = g.id;
+    } else if (!remote || out !== JSON.stringify(payload(remote))) {
+      await gh('/gists/' + SY.gist, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_FILE]: { content: out } } }) });
+    }
+    if (JSON.stringify(payload(merged)) !== JSON.stringify(payload(S))) {
+      // Neueres von einem anderen Gerät übernehmen – ohne neue Zeitmarken zu setzen
+      S = { ...merged, remind: S.remind }; SNAP = snapOf(S); localStorage.setItem(KEY, JSON.stringify(S));
+      if (!UI.sheet || UI.sheet.kind !== 'meal') render();
+      if (manual) toast('🔄 Neuere Daten übernommen', 'pts');
+    } else if (manual) toast('🔄 Alles auf dem neuesten Stand', 'pts');
+    SY.last = Date.now(); SY.err = null;
+  } catch (e) { SY.err = e.message; if (manual) toast('Sync fehlgeschlagen: ' + e.message); }
+  sySave(); syBusy = false;
+  if (TAB === 'mehr') render();
+  if (syAgain) { syAgain = false; queueSync(); }
+}
+async function syncConnect() {
+  const t = ($('#syncTok')?.value || '').trim();
+  if (!t) return toast('Bitte den Token einfügen');
+  SY.token = t; SY.gist = null; SY.err = null; sySave();
+  await syncNow(true);
+  if (SY.err) { SY.token = null; sySave(); render(); return; }
+  toast('✓ Synchronisation verbunden', 'pts'); render();
+}
+function syncDisconnect() { if (!confirm('Synchronisation auf diesem Gerät trennen? Deine Daten hier bleiben erhalten.')) return; delete SY.token; delete SY.gist; SY.last = null; sySave(); render(); }
+window.addEventListener('online', () => queueSync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && SY.token) syncNow(); });
 
+BOOTED = true;
 render();
 planReminder();
 openFromHash();
+if (SY.token) syncNow();

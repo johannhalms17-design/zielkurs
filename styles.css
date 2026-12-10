@@ -974,3 +974,6 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .ring.big.cursed.c3{box-shadow:0 0 34px rgba(255,50,0,.7)}
 .theme.locked.on{opacity:1}.theme.locked.on i{filter:none}
 .hdr-streak{margin-left:0;flex:none}.hdr .lvl{min-width:0}
+.hdr-skull{display:flex;flex-direction:column;align-items:center;flex:none;background:rgba(220,30,30,.14);border:1px solid rgba(220,40,40,.55);color:inherit;font:inherit;border-radius:12px;padding:4px 8px;line-height:1.1;cursor:pointer}.hdr-skull b{font-size:15px}.hdr-skull small{font-size:10px;color:#f19a9a}.hdr{gap:8px}
+@media (max-width:430px){.hdr{gap:6px}.hdr-skull,.hdr-streak{padding:3px 6px;border-radius:10px}.hdr-skull b,.hdr-streak b{font-size:13.5px}.hdr-skull small,.hdr-streak small{font-size:9.5px}.hdr .datenav button{width:26px}.hdr .lvl{gap:8px}}
+@media (max-width:400px){.lvl-top b{font-size:13px}.hdr .dlabel{padding:0 4px;font-size:13.5px}.hdr .lvl-badge{transform:scale(.9)}}

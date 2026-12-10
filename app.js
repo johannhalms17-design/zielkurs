@@ -313,7 +313,21 @@ const QUESTS = [
   ['🚿', 'Kalt duschen – mindestens 30 Sekunden am Ende'], ['🧽', 'Bad oder Küche 15 Minuten gründlich putzen'], ['🎁', 'Jemandem eine kleine Freude machen'],
   ['📅', 'Die nächste Woche planen: Termine, Training, Essen'], ['🚗', 'Auto aufräumen oder aussaugen'], ['🧠', '10 Minuten meditieren oder bewusst atmen'],
   ['💧', 'Vor jeder Mahlzeit ein Glas Wasser'], ['📖', 'Ein Kapitel in einem Sachbuch lesen'], ['🧳', 'Eine Sache für Mallorca, JGA oder Hochzeit vorbereiten'],
-].map(([icon, text], i) => ({ id: 'q' + i, icon, text }));
+].map(([icon, text], i) => ({ id: 'q' + i, icon, text })).filter(q => !['q11', 'q16', 'q19'].includes(q.id)); // Putzen gibt's nur sonntags
+// Putzaufgaben: kommen nur sonntags. Bleibt die Sonntags-Putzaufgabe liegen, taucht sie danach ab und zu als „endlich erledigen“ auf.
+const PUTZ = [
+  ['🧽', 'Bad gründlich putzen'], ['🍳', 'Küche gründlich putzen'], ['🛏️', 'Bettwäsche wechseln'], ['🧹', 'Staubsaugen und wischen'],
+  ['🧊', 'Kühlschrank ausräumen und auswischen'], ['🪟', 'Fenster putzen'], ['🪶', 'Überall Staub wischen'], ['🚗', 'Auto aufräumen und aussaugen'],
+].map(([icon, text], i) => ({ id: 'p' + i, icon, text, putz: true }));
+const isSunday = d => dow(d) === 0;
+// Offene Putzaufgabe vom letzten Sonntag (nicht erledigt, auch nicht als Nachholer)
+function putzOpen(d) {
+  if (isSunday(d)) return null;
+  const sun = addDays(weekStart(d), -1), pq = questsOf(sun).find(q => q.putz);
+  if (!pq || pq.done) return null;
+  for (let x = addDays(sun, 1); x < d; x = addDays(x, 1)) if (questsOf(x).some(q => q.putz && q.done)) return null;
+  return pq;
+}
 const questPool = () => [...QUESTS, ...(S.myQuests || [])];
 const hashStr = str => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 // Tagesquests: jeden Tag 3 zur Auswahl (pro Tag stabil), davon zählen höchstens 2 – kein Neu-Würfeln
@@ -327,6 +341,8 @@ function ensureQuests(d) {
   let cand = pool.filter(q => !recent.has(q.id)); if (cand.length < 3) cand = pool;
   const pick = [], c = [...cand]; let h = hashStr(d);
   if (x.quest) { pick.push(x.quest); const i = c.findIndex(q => q.id === x.quest.id); if (i >= 0) c.splice(i, 1); }
+  if (isSunday(d)) { const q = PUTZ[hashStr(d + 'putz') % PUTZ.length]; pick.push({ ...q, text: 'Putztag: ' + q.text, done: false }); }
+  else { const po = putzOpen(d); if (po && hashStr(d + 'nach') % 2 === 0) pick.push({ id: po.id, icon: po.icon, text: po.text.replace(/^Putztag: /, 'Endlich erledigen: '), putz: true, done: false }); }
   while (pick.length < 3 && c.length) { h = (h * 1103515245 + 12345) >>> 0; const q = c.splice(h % c.length, 1)[0]; pick.push({ id: q.id, icon: q.icon, text: q.text, done: false }); }
   x.quests = pick; delete x.quest; save(); return x.quests;
 }

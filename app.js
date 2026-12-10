@@ -681,7 +681,7 @@ function dayCard(d, dp, x, t, g) {
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : `${hit} von ${all} Zielen`}</div>
         <div class="dc-bar">${goals.map(i => `<i class="${i.hit ? 'on' : ''}"></i>`).join('')}</div>
         <div class="sc-sub">${dp.perfect ? 'Alles erreicht – stark!' : `Noch ${all - hit} bis zum 🌟 perfekten Tag`}</div>
-        <div class="sc-w">Woche <b>${nf(w.pts)}</b>${lw.pts ? ` <span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'}${nf(Math.abs(diff))}</span>` : ''} · Level ${lv.n}</div>
+        <div class="sc-w">Woche <b>${nf(w.pts)}</b><span class="muted">/700</span>${lw.pts ? ` <span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'}${nf(Math.abs(diff))}</span>` : ''} · Level ${lv.n}</div>
       </div>
     </div>`;
   return `<div class="card daycard">${head}
@@ -859,7 +859,7 @@ function pointsCard(d, dp) {
     <div class="ring" style="--p:${pct}"><div><b>${dp.total}</b><small>/ ${dp.max}</small></div></div>
     <div class="grow"><div class="lbl">Tagespunkte</div>
       <div class="chips">${dp.items.map(i => `<span class="chip ${i.hit ? 'hit' : ''} ${i.bonus ? 'bonus' : ''}" title="${esc(i.label)}">${i.icon} ${i.hit ? '+' : ''}${i.pts}</span>`).join('')}</div>
-      <div class="wk">Woche: <b>${nf(w.pts)}</b> %-Punkte ${lw.pts ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'} ${nf(Math.abs(diff))} zur Vorwoche</span>` : ''}</div>
+      <div class="wk">Woche: <b>${nf(w.pts)}</b>/700 ${lw.pts ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff >= 0 ? '▲' : '▼'} ${nf(Math.abs(diff))} zur Vorwoche</span>` : ''}</div>
     </div></div>`;
 }
 function weighForm() {

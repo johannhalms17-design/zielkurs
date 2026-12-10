@@ -339,18 +339,18 @@ function questCard(d) {
 const multOf = n => n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
 function xpInfo() {
   const days = allDates(), t = today(), per = {};
-  let total = 0, run = 0;
+  let total = 0, run = 0, best = 0;
   if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
     if (R(d).quest?.done) total += QUEST_XP;
     if (R(d).pause) continue;
     const p = dayPoints(d);
     if (p.perfect) {
-      run++;
+      run++; best = Math.max(best, run);
       const base = p.items.reduce((a, i) => a + (i.hit && i.xp ? i.xp : 0), 0), m = multOf(run);
       per[d] = { xp: Math.round(base * m), base, mult: m }; total += per[d].xp;
     } else if (d < t) run = 0; // heute läuft noch
   }
-  return { total, per, run, mult: multOf(run + 1) };
+  return { total, per, run, best, mult: multOf(run + 1) };
 }
 const dayXP = d => xpInfo().per[d]?.xp || 0;
 const xp = () => xpInfo().total;
@@ -625,11 +625,11 @@ function dayStrip(d) {
   };
   // Kopf: Woche X deines Wegs + Durchgezogen-Serie; Zeile darunter: Einheiten der Woche
   const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);
-  const cur = streak(durchTest), best = longest(durchTest);
+  const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur), nx = cur < 3 ? 3 - cur : cur < 7 ? 7 - cur : 0;
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
     <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
-    <button class="ws-streak ${cur >= 7 ? 'hot' : ''}" data-act="goto" data-to="fortschritt:#sec-streaks"><b>🔥 ${cur}</b><small>Rekord ${best}</small></button></div>
+    <button class="ws-streak m${m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück"><b>🔥 ${cur}<span class="ws-mult">×${m === 1.5 ? "1,5" : m}</span></b><small>${nx ? `×${cur < 3 ? '1,5' : '2'} in ${nx}` : 'Maximum!'} · Rekord ${best}</small></button></div>
     <div class="ws-row">${days.map(cell).join('')}</div>
     <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>Ring = % des Tages · Balken = Sport · ✓ ≥ ${DURCH * 100} %</span></div></div>`;
 }

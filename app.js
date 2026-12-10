@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Zielkurs – Fitness-Ziel-Tracker (offline, Daten lokal)
+   Life-Cockpit – Fitness- und Ziel-Tracker (offline, Daten lokal)
    ========================================================= */
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -1031,7 +1031,7 @@ function vMehr() {
     <div class="inrow" style="align-items:center"><span class="grow">Push „Beende deinen Tag“</span>
       <input type="time" data-set="remind.time" value="${esc(S.remind?.time || '22:00')}" style="max-width:110px">
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
-    <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dieser Browser kann keine Benachrichtigungen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind blockiert – in den Browser-/App-Einstellungen erlauben.' : 'Funktioniert zuverlässig erst, wenn Zielkurs als App auf dem Handy installiert ist.'}</p></div>`;
+    <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dieser Browser kann keine Benachrichtigungen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind blockiert – in den Browser-/App-Einstellungen erlauben.' : 'Funktioniert zuverlässig erst, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
   h += `<div class="card"><h3>⛰️ Laufband</h3><div class="formgrid">
     ${fld('Tempo (km/h)', 'treadmill.speed', tm.speed, 'step="0.1"')}${fld('Steigung (%)', 'treadmill.incline', tm.incline)}
@@ -1040,7 +1040,7 @@ function vMehr() {
   h += `<div class="card"><h3>💾 Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Alles liegt nur in diesem Browser. Mach ab und zu ein Backup (z. B. in Google Drive). Fotos sind nicht im Backup.</p>
     <div class="btnrow"><button class="btn blue" data-act="export">⬇️ Backup speichern</button><label class="btn ghost" style="text-align:center">⬆️ Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alle Daten löschen</button></div>
-    <p class="muted" style="text-align:center;font-size:12px">Zielkurs · offline-fähig</p>`;
+    <p class="muted" style="text-align:center;font-size:12px">Life-Cockpit · offline-fähig</p>`;
   return h;
 }
 

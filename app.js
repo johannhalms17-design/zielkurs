@@ -246,7 +246,7 @@ function weekAB(d) { const n = Math.floor(diffDays(AB_ANCHOR, weekStart(d)) / 7)
 /* ---------- Ernährung & Habits ---------- */
 const totals = x => x.meals.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: a.p + m.p, f: a.f + m.f, c: a.c + m.c }), { kcal: 0, p: 0, f: 0, c: 0 });
 const treadSteps = () => Math.round(S.treadmill.speed * S.treadmill.minutes / 60 * 1000 / S.treadmill.stride);
-const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps() : 0) + (walkDone(d) ? WALK_STEPS : 0); };
+const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps() : 0); };
 const carbGoal = () => Math.max(0, Math.round((S.goals.kcal - S.goals.protein * 4 - (S.goals.fatMin + S.goals.fatMax) / 2 * 9) / 4));
 
 const HABITS = [
@@ -324,8 +324,6 @@ const BONUS_XP = 50, PERFECT_XP = 100;
 // Serie = perfekte Tage am Stück (Pause-Tage überspringen): ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3.
 /* ---------- Tagesquests: jeden Tag dieselben 3 festen Aufgaben, je +20 XP ---------- */
 const QUEST_XP = 20, QUEST_MAX = 3;
-// Spaziergang: 30 Min. auf gerader Strecke, ca. 5 km/h, Schrittlänge 84 cm → Schritte kommen automatisch dazu
-const WALK_STEPS = Math.round(5000 * 30 / 60 / 0.84);
 const isSunday = d => dow(d) === 0;
 const questPlan = d => [
   { id: 'read', icon: '📚', text: '30 Minuten lesen' },
@@ -336,7 +334,6 @@ const questPlan = d => [
 const QTXT = { read: '30 Minuten lesen', walk: '30 Min. spazieren' };
 const questsOf = d => { const x = R(d); return x.quests || (x.quest ? [x.quest] : []); };
 const questsDone = d => Math.min(QUEST_MAX, questsOf(d).filter(q => q.done).length);
-const walkDone = d => questsOf(d).some(q => q.id === 'walk' && q.done);
 function ensureQuests(d) {
   const x = W(d);
   // Alte Zufallsquests von heute durch die festen ersetzen
@@ -379,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 55;
+const APP_BUILD = 56;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -549,7 +546,7 @@ function render() {
   applyTheme();
   $('#top').innerHTML = headerHTML();
   const pastBar = SEL !== today() && TAB !== 'mehr'
-    ? `<div class="pastbar"><span>✏️ Du bist gerade bei <b>${SEL === addDays(today(), -1) ? 'gestern' : esc(fmtD(SEL))}</b> – trag ruhig überall nach</span><button class="btn sm" data-act="gotoday">Zurück zu heute</button></div>` : '';
+    ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zurück zu heute</button></div>` : '';
   const view = $('#view'), vk = TAB + SEL;
   view.classList.toggle('anim', vk !== UI.lastView); UI.lastView = vk; // Einblenden nur beim Wechsel, nicht bei jedem Haken
   view.innerHTML = pastBar + VIEWS[TAB](SEL);
@@ -767,6 +764,13 @@ function openRows(y) {
   const x = R(y), g = S.goals, t = totals(x), p = planInfo(planOf(y)), st = trainStatus(y), isT = y === today();
   const dpY = dayPoints(y), P = k => dpY.items.find(i => i.key === k)?.pts || 0;
   const rows = [];
+  // Gestern lassen sich nur noch Wasser und Schritte nachtragen – alles andere ist zu
+  if (!isT) {
+    if (x.water < g.water) rows.push({ icon: '💧', pts: P('water'), title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`, ctl: `<div class="grow">${waterBar(x.water, y)}</div>` });
+    if (stepsOf(y) < g.steps) rows.push({ icon: '👟', pts: P('steps'), title: 'Schritte', info: x.steps ? `${nf(stepsOf(y))} von ${nf(g.steps)}` : 'noch nicht eingetragen',
+      ctl: `<input type="number" inputmode="numeric" placeholder="Schritte von Handy oder Uhr" data-chg="ysteps" value="${x.steps || ''}"><button class="btn sm">Speichern</button>` });
+    return rows;
+  }
   // Jede Zeile: was offen ist, wie der Stand ist und wie man es direkt nachträgt
   if (x.water < g.water) rows.push({ icon: '💧', pts: P('water'), title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`,
     ctl: `<div class="grow">${waterBar(x.water, y)}</div>` });
@@ -799,7 +803,7 @@ function closeCard() {
   if (y) {
     const n = y.rows.length;
     return `<button class="card closecard warn" data-act="endday" data-d="${y.y}"><span class="cc-ic">🌅</span>
-      <div class="grow"><b>Gestern ist noch offen</b><small>${n ? `Noch ${n} ${n === 1 ? 'Sache' : 'Sachen'} – dauert keine Minute` : 'Alles drin – nur noch kurz bestätigen'}</small></div><span class="cc-go">›</span></button>`;
+      <div class="grow"><b>Gestern ist noch offen</b><small>${n ? 'Wasser und Schritte von gestern noch nachtragen' : 'Alles drin – nur noch kurz bestätigen'}</small></div><span class="cc-go">›</span></button>`;
   }
   const x = R(t);
   if (x.closed) return `<div class="closedline">✅ Tag abgeschlossen. Schlaf gut 🌙</div>`;
@@ -1194,7 +1198,7 @@ function vMehr() {
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt beim Training – die App merkt sich alles fürs nächste Mal.</p></details></div>`;
   { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
     h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">🎯 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
-      <div class="lrow"><span>📚 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Min. spazieren – +${nf(WALK_STEPS)} Schritte kommen automatisch dazu</span></div>
+      <div class="lrow"><span>📚 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Min. spazieren</span></div>
       <div class="lrow"><span>🧹 Aufräumen (Mo–Sa) · 🧽 Putzaufgabe direkt erledigen (So)</span></div></div>`;
     h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
       const pv = UI.themePv === th.id;
@@ -1333,7 +1337,7 @@ function renderSheet() {
     const tr = dx.gym?.treadmill ? treadSteps() : 0;
     body = shHead(`👟 Schritte · ${dlabel}`) + `
       <div class="big-in"><input id="stepsIn" type="number" inputmode="numeric" placeholder="0" value="${dx.steps || ''}"><span>Schritte</span></div>
-      <div class="last" style="text-align:center">Den Wert findest du auf deinem Handy oder deiner Uhr${tr ? ` · Laufband +${nf(tr)} kommt automatisch dazu` : ''}${walkDone(SEL) ? ` · Spaziergang +${nf(WALK_STEPS)} kommt automatisch dazu` : ''}</div>
+      <div class="last" style="text-align:center">Den Wert findest du auf deinem Handy oder deiner Uhr${tr ? ` · Laufband +${nf(tr)} kommt automatisch dazu` : ''}</div>
       <div class="btnrow"><button class="btn wide" data-act="savesteps">Speichern</button></div>`;
   } else if (s.kind === 'sleep') {
     body = shHead(`🌙 Schlaf letzte Nacht · ${dlabel}`) + `
@@ -1671,7 +1675,7 @@ const ACT = {
   pvtheme: b => { const id = b.dataset.id; UI.themePv = UI.themePv === id ? null : id; render(); if (UI.themePv) toast('👁 Vorschau – freigeschaltet wird es mit dem Level', 'lvl'); },
   questtoggle: b => { const qs = W(SEL).quests || [], q = qs[+b.dataset.i]; if (!q) return;
     const lvB = level(xp()).n; q.done = !q.done; save();
-    if (q.done) { toast(q.id === 'walk' ? `🚶 <b>+${QUEST_XP} XP</b> · +${nf(WALK_STEPS)} Schritte` : `🎯 Quest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
+    if (q.done) { toast(`🎯 Quest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
       const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } }
     render(); },
   yclose: () => {
@@ -1913,12 +1917,27 @@ function setSetting(t) {
   t.tagName === 'SELECT' ? render() : scheduleRender();
 }
 
+// Vergangene Tage sind zu. Ausnahme: gestern (noch nicht abgeschlossen) Wasser und Schritte.
+const DAY_ACT = new Set(['water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
+  'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exstep', 'exadd', 'exren', 'exdel', 'tread',
+  'ridemode', 'ridedone', 'rideundo', 'addmeal', 'pickfood', 'picktpl', 'savenew', 'stdday', 'copyday', 'delmeal']);
+const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 'ridef', 'photo', 'yphoto']);
+const LATE = { water: 'water', glass: 'water', ywater: 'water', savesteps: 'steps', steps: 'steps', ysteps: 'steps' };
+function canEdit(d, kind) {
+  if (d >= today()) return true;
+  return d === addDays(today(), -1) && !R(d).closed && (kind === 'water' || kind === 'steps');
+}
+function editDate(name) { return name[0] === 'y' && UI.sheet?.kind === 'endday' ? UI.sheet.date : SEL; }
+const LOCK_MSG = '🔒 Vergangene Tage sind abgeschlossen – nachtragen geht nur bei Wasser und Schritten von gestern.';
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
-  const fn = ACT[b.dataset.act]; if (fn) { e.preventDefault(); fn(b, e); }
+  const n = b.dataset.act, fn = ACT[n];
+  if (fn && DAY_ACT.has(n) && !canEdit(editDate(n), LATE[n])) { e.preventDefault(); return toast(LOCK_MSG); }
+  if (fn) { e.preventDefault(); fn(b, e); }
 });
 document.addEventListener('change', e => {
-  const t = e.target;
+  const t = e.target, n = t.dataset.chg;
+  if (n && DAY_CHG.has(n) && !canEdit(editDate(n), LATE[n])) { toast(LOCK_MSG); render(); return; }
   if (t.dataset.chg) CHG[t.dataset.chg]?.(t);
   else if (t.dataset.set) setSetting(t);
 });
@@ -1990,6 +2009,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const end = () => {
     if (!drag) return; const { el, v } = drag, d = el.dataset.d; drag = null; el.classList.remove('drag');
     if (R(d).water === v) return;
+    if (!canEdit(d, 'water')) { toast(LOCK_MSG); render(); return; }
     commit(() => { W(d).water = v; }, true, d); if (UI.sheet?.kind === 'endday') yAfter();
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);

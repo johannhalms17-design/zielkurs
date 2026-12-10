@@ -825,3 +825,49 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .bento .b-side>.card,.bento .b-side>.tile{animation-delay:.08s}
 @keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ===== V2.1 – Aufgeräumte Anordnung ===== */
+/* Einblenden nur beim Wechsel von Bereich oder Tag – nicht bei jedem Antippen */
+#view .card,#view .tile,#view .es{animation:none}
+#view.anim .card,#view.anim .tile,#view.anim .es,#view.anim .cdown{animation:pop .35s var(--ease) both}
+
+/* Countdown-Leiste */
+.cdown{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 14px;padding:10px 14px;border-radius:16px;border:1px solid var(--line);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--acc2) 10%,transparent),transparent 70%),var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .2s,transform .2s var(--ease)}
+.cdown .cd-ic{font-size:22px;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line)}
+.cdown b{display:block;font-size:14.5px}
+.cdown small{color:var(--muted);font-size:12px}
+.cdown .cd-n{text-align:right;line-height:1.1}
+.cdown .cd-n b{font-size:22px;color:var(--acc2);letter-spacing:-.02em}
+@media (hover:hover){.cdown:hover{border-color:var(--line2);transform:translateY(-1px)}}
+
+/* Tageskarte: Ringe gleichmäßig */
+.daycard .gl-row{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))}
+.daycard .sc-t{font-size:19px;margin-bottom:4px}
+.daycard .sc-sub{font-size:13.5px;color:var(--muted)}
+.daycard .sc-sub b{color:var(--text)}
+.daycard .sc-sub b.good{color:var(--acc)}
+
+/* Wochenbalken = Tagesergebnis */
+.ws-sp.on{background:var(--acc);box-shadow:none}
+.ws-sp.mid{background:var(--gold)}
+.ws-sp.miss{background:var(--bad)}
+.ws-sp.now{background:color-mix(in srgb,var(--acc2) 30%,transparent);box-shadow:inset 0 0 0 1px var(--acc2)}
+.ws-f .warn{color:var(--warn)}
+.ws-skull{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 9px;margin-left:6px;border-radius:14px;
+  border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.08);line-height:1.1;flex:none}
+.ws-skull b{font-size:14px}
+.ws-skull small{font-size:10px;color:var(--muted)}
+
+/* Zusatzeinheit */
+.card.extra{border-style:dashed;border-color:var(--line2)}
+.card.extra.on{border-style:solid;border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
+.card.extra .btnrow .btn{flex:1;padding:10px 6px}
+
+/* Mehr: aufklappbare Gruppen */
+.card.grp>h3{margin:0;cursor:pointer;user-select:none}
+.card.grp>h3::after{content:"›";margin-left:auto;color:var(--muted);font-size:20px;line-height:1;transition:transform .2s var(--ease)}
+.card.grp.open>h3{margin-bottom:12px}
+.card.grp.open>h3::after{transform:rotate(90deg)}
+.card.grp:not(.open)>:not(h3){display:none}
+.card.grp{padding-top:14px;padding-bottom:14px}

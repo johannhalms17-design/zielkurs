@@ -358,7 +358,7 @@ function questCard(d) {
 }
 // Zusatzeinheit am Wochenende (Sa/So): optional, zählt für die Woche und bringt XP
 const EXTRA_XP = 100;
-// 💀 Totenkopf: jeder Trainingstag, der ohne Einheit endet, kostet sofort XP (XP fallen nie unter 0)
+// 💀 Totenkopf: jeder Trainingstag ohne Einheit – bezahlt wird am Wochenende-Ende (Nacht auf Montag) mit XP (nie unter 0)
 const SKULL_XP = 100;
 const extraDay = d => dow(d) === 6 || dow(d) === 0;
 const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
@@ -368,7 +368,7 @@ function xpInfo() {
   let total = 0, run = 0, best = 0;
   if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
     total += questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0);
-    if (skullDay(d)) total = Math.max(0, total - SKULL_XP);
+    if (dow(d) === 1) { const k = weekSkulls(addDays(d, -7)); if (k) total = Math.max(0, total - k * SKULL_XP); } // Wochenabrechnung
     if (R(d).pause) continue;
     const p = dayPoints(d);
     if (p.perfect) {
@@ -452,11 +452,19 @@ function skulls() {
   let n = 0; for (let d = st; d <= today(); d = addDays(d, 1)) if (skullDay(d)) n++;
   return n;
 }
-// Neuer Totenkopf? Einmal deutlich melden (beim Öffnen und nach jeder Eingabe)
+const weekSkulls = ws => Array.from({ length: 7 }, (_, i) => addDays(ws, i)).filter(skullDay).length;
+// Totenköpfe aus Wochen, die schon abgerechnet sind (Woche vorbei)
+function paidSkulls() {
+  const st = startDate(); if (!st) return 0;
+  let n = 0; for (let ws = weekStart(st); addDays(ws, 6) < today(); ws = addDays(ws, 7)) n += weekSkulls(ws);
+  return n;
+}
+// Neuer Totenkopf oder frische Wochenabrechnung? Einmal deutlich melden (beim Öffnen und nach jeder Eingabe)
 function checkSkulls() {
-  const k = skulls();
-  if (k > (S.skullSeen || 0)) toast(`💀 Training verpasst · <b>−${SKULL_XP} XP</b><br><small>Mit einer Zusatzeinheit am Wochenende holst du sie zurück</small>`, 'bad');
-  if (k !== S.skullSeen) { S.skullSeen = k; save(); }
+  const k = skulls(), pd = paidSkulls();
+  if (pd > (S.skullPaid || 0)) toast(`💀 Wochenabrechnung: ${pd - (S.skullPaid || 0)} ${pd - (S.skullPaid || 0) === 1 ? 'Totenkopf' : 'Totenköpfe'} · <b>−${nf((pd - (S.skullPaid || 0)) * SKULL_XP)} XP</b>`, 'bad');
+  else if (k > (S.skullSeen || 0)) toast(`💀 Training verpasst<br><small>Kostet ${SKULL_XP} XP zum Wochenende – eine Zusatzeinheit gleicht aus</small>`, 'bad');
+  if (k !== S.skullSeen || pd !== S.skullPaid) { S.skullSeen = k; S.skullPaid = pd; save(); }
 }
 // „Durchgezogen“: Tag mit mindestens 75 % der Tagesziele (bei 6 Zielen: 5). Pause-Tage überspringen, reißen nicht.
 const DURCH = 0.75;
@@ -655,7 +663,7 @@ function dayStrip(d) {
     <div class="ws-row">${days.map(cell).join('')}</div>
     <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>${(() => {
       const k = days.filter(skullDay).length, ex = days.filter(z => R(z).extra?.done).length;
-      if (k) return `<span class="bad">💀 ${k} · −${nf(k * SKULL_XP)} XP</span>${ex ? ` <span class="good">➕ ${ex} · +${nf(ex * EXTRA_XP)} XP</span>` : days[6] >= t ? ' – Bonus am Wochenende holt’s zurück' : ''}`;
+      if (k) return `<span class="bad">💀 ${k} · −${nf(k * SKULL_XP)} XP${days[6] >= t ? ' fällig am Sonntag' : ''}</span>${ex ? ` <span class="good">➕ ${ex} · +${nf(ex * EXTRA_XP)} XP</span>` : ''}`;
       if (ex) return `<span class="good">➕ ${ex} Bonus · +${nf(ex * EXTRA_XP)} XP</span>`;
       if (w.planned && w.done >= w.planned) return '<span class="good">✓ Woche geschafft</span>';
       return w.planned ? `noch ${w.planned - w.done} offen` : '';
@@ -1372,7 +1380,7 @@ function renderSheet() {
         <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
     body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP, jede Zusatzeinheit am Wochenende bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
+      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP (bezahlt zum Wochenende), jede Zusatzeinheit am Wochenende bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'cmp') {

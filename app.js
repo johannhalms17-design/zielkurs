@@ -580,8 +580,12 @@ function headerHTML() {
   const lv = level(xp()), isT = SEL === today();
   return `<div class="hdr">
     <div class="lvl" data-act="sheet" data-k="levels" title="${nf(lv.x)} XP – alle Level ansehen">
-      <div class="lvl-n">${lv.n}</div>
-      <div class="lvl-txt"><b>${esc(lv.title)} · ${nf(lv.x)} XP${(m => m > 1 ? ` <span class="multi">🔥×${mtxt(m)}</span>` : '')(multOf(xpInfo().run))}</b><div class="xpbar"><i style="width:${lv.pct * 100}%"></i></div></div>
+      <div class="lvl-badge t${ringTier(lv.n)}" style="--p:${lv.pct}"><span>${lv.n}</span></div>
+      <div class="lvl-txt">
+        <div class="lvl-top"><b>${esc(lv.title)}</b>${(m => m > 1 ? `<span class="multi m${m === 3 ? 3 : m === 2 ? 2 : 15}">🔥 ×${mtxt(m)}</span>` : '')(multOf(xpInfo().run))}</div>
+        <div class="xpbar"><i style="width:${Math.max(3, lv.pct * 100)}%"></i></div>
+        <div class="lvl-sub"><span><b>${nf(lv.x)}</b> / ${nf(lv.next)} XP</span><span>noch ${nf(lv.next - lv.x)} bis Lvl ${lv.n + 1}</span></div>
+      </div>
     </div>
     <div class="datenav">
       <button data-act="day" data-n="-1" aria-label="Vortag" ${SEL <= minDay() ? 'disabled' : ''}>‹</button>

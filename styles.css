@@ -908,3 +908,29 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 .cdown .cd-kg{flex:none}
 .cdown .cd-kg b{display:block}
 .cdown .cd-wm{opacity:.12;font-size:150px;right:-24px;top:-16px}
+
+/* ===== Verfluchter Ring: offene Totenköpfe dieser Woche ===== */
+.ring.big.cursed{position:relative;isolation:isolate}
+.ring.big.cursed::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from 17deg,transparent 0 31deg,rgba(0,0,0,.9) 31deg 33deg,transparent 33deg 52deg,rgba(0,0,0,.75) 52deg 53.5deg);
+  -webkit-mask:radial-gradient(circle,transparent 43px,#000 44px);mask:radial-gradient(circle,transparent 43px,#000 44px)}
+.curse-sk{position:absolute;right:-8px;top:-10px;z-index:3;font-size:26px;line-height:1;filter:drop-shadow(0 0 6px rgba(255,40,40,.9));animation:skwob 2.6s ease-in-out infinite}
+@keyframes skwob{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) translateY(-2px)}}
+/* Stufe 1: ausgeblichen, knochenfarben, rissig, rötlicher Schein */
+.ring.big.cursed.c1{background:conic-gradient(#9b8b72 calc(var(--p)*360deg),#1a1411 0);box-shadow:0 0 24px rgba(170,30,30,.45),0 0 0 1px rgba(120,20,20,.4)}
+.ring.big.cursed.c1>div{background:radial-gradient(circle at 50% 65%,rgba(110,10,10,.35),#0f0b0a 72%)}
+.ring.big.cursed.c1 b{color:#d9ccb4}
+.ring.big.cursed.c1 small{color:#d07a6a}
+/* Stufe 2: blutrot und schwarz, pulsierend, roter Rauch */
+.ring.big.cursed.c2{background:conic-gradient(from 0deg,#8f0d0d,#3a0404 calc(var(--p)*360deg),#120606 0);box-shadow:0 0 38px rgba(220,20,20,.75),0 0 0 1px rgba(255,40,40,.5);animation:cpulse 1.8s ease-in-out infinite}
+.ring.big.cursed.c2::before{content:"";position:absolute;inset:-12px;border-radius:50%;z-index:-1;filter:blur(8px);opacity:.85;
+  background:conic-gradient(#ff1f1f,#2b0000,#8a0000,#000,#ff1f1f);animation:aura 3s linear infinite}
+.ring.big.cursed.c2>div{background:radial-gradient(circle at 50% 60%,rgba(170,0,0,.55),#080303 70%)}
+.ring.big.cursed.c2 b{color:#ff5c5c;text-shadow:0 0 10px rgba(255,0,0,.7)}
+.ring.big.cursed.c2 small{color:#ff8a8a}
+.ring.big.cursed.c2 .curse-sk{font-size:24px;right:-18px;animation:skwob 1.2s ease-in-out infinite}
+@keyframes cpulse{0%,100%{box-shadow:0 0 30px rgba(220,20,20,.6),0 0 0 1px rgba(255,40,40,.4)}50%{box-shadow:0 0 48px rgba(255,30,30,.9),0 0 0 1px rgba(255,60,60,.7)}}
+.ring.big.cursed.t4::before,.ring.big.cursed.c1::before{display:none}
+.ring.big.cursed.c2::before{display:block}
+.curse-note{font-size:12.5px;line-height:1.35;color:#fca5a5;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.28);border-radius:10px;padding:6px 9px;margin:4px 0 6px}
+@media (prefers-reduced-motion:reduce){.curse-sk,.ring.big.cursed.c2,.ring.big.cursed.c2::before{animation:none}}

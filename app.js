@@ -276,9 +276,9 @@ function dayPoints(d, ignorePause = false) {
   let rest = 100 - items.reduce((a, i) => a + i.pts, 0);
   raw.map((v, k) => [v - Math.floor(v), k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (rest > 0) { items[k].pts++; rest--; } });
   // Laufband zählt über die Schritte mit; Perfekter Tag ist das Abzeichen für 100 – beides ohne Extrapunkte
-  items.push({ key: 'tread', icon: '⛰️', label: 'Laufband', pts: 0, hit: !!x.gym?.treadmill, bonus: true });
+  items.push({ key: 'tread', icon: '⛰️', label: 'Laufband', pts: 0, xp: BONUS_XP, hit: !!x.gym?.treadmill, bonus: true });
   const perfect = HABITS.every(h => h.test(d)) && (st === 'done' || st === 'rest') && (!wday || (weighed && photo));
-  items.push({ key: 'perfect', icon: '🌟', label: 'Perfekter Tag', pts: 0, hit: perfect, bonus: true });
+  items.push({ key: 'perfect', icon: '🌟', label: 'Perfekter Tag', pts: 0, xp: BONUS_XP, hit: perfect, bonus: true });
   const total = items.reduce((a, i) => a + (i.hit ? i.pts : 0), 0);
   const max = items.filter(i => !i.bonus).reduce((a, i) => a + i.pts, 0);
   return { items, total, max, perfect };
@@ -298,7 +298,10 @@ function startDate() {
   const ds =Object.keys(S.days).filter(d => hasInput(S.days[d])).concat(S.weights.map(w => w.date)).sort();
   return ds[0] || null;
 }
-const xp = () => allDates().reduce((a, d) => a + dayPoints(d).total, 0);
+// XP = Tagespunkte + Bonus-XP (perfekter Tag, Laufband) – der Bonus zählt nicht in die 100 Tagespunkte
+const BONUS_XP = 50;
+const dayXP = d => { const p = dayPoints(d); return p.total + p.items.reduce((a, i) => a + (i.hit && i.xp ? i.xp : 0), 0); };
+const xp = () => allDates().reduce((a, d) => a + dayXP(d), 0);
 const TITLES = [[1, 'Neustart'], [3, 'Am Ball'], [5, 'Durchzieher'], [8, 'Kraftpaket'], [12, 'Kurshalter'], [16, 'Maschine'], [20, 'Mallorca-ready'], [25, 'Athlet'], [30, 'Legende']];
 function level(x) {
   let n = 1; while (50 * (n + 1) * n <= x) n++;
@@ -430,7 +433,7 @@ function commit(fn, immediate = true, d = SEL) {
     const aw = (W(d).awarded ||= {});
     if (aw[i.key]) continue;
     aw[i.key] = true; marked = true;
-    toast(`+${i.pts} ${i.icon} ${esc(i.label)}${sfx}`, 'pts');
+    toast(i.xp ? `${i.icon} ${esc(i.label)}${sfx} · <b>+${i.xp} Bonus-XP</b>` : `+${i.pts} ${i.icon} ${esc(i.label)}${sfx}`, i.xp ? 'lvl' : 'pts');
     if (i.key === 'perfect') confetti();
   }
   if (marked) save();
@@ -615,7 +618,7 @@ function dayCard(d, dp, x, t, g) {
     ${!isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#ffcf4a', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
         + item('sheet:weigh', 'photo', ph ? 1 : 0, '#ffcf4a', '📸', ph ? '✓' : 'offen', 'Foto'); })()}
-    ${p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#6ef0a0', '⛰️', tread ? '✓' : 'Bonus', 'Laufband', true)}
+    ${p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#6ef0a0', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true)}
     </div><div class="dc-hint">Ring antippen zum Eintragen</div></div>`;
 }
 function badgeTile() {
@@ -945,7 +948,7 @@ function vTraining(d) {
     h += `<button class="btn ghost wide" data-act="exadd" style="margin-bottom:12px">+ Übung hinzufügen</button>`;
     const tm = S.treadmill;
     h += `<div class="tread ${x.gym.treadmill ? 'on' : ''}"><button class="chk ${x.gym.treadmill ? 'on' : ''}" data-act="tread" aria-label="Laufband abhaken">${x.gym.treadmill ? '✓' : ''}</button>
-      <div class="grow"><b>⛰️ Laufband-Bonus</b><div class="last">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % Steigung → zählt +${nf(treadSteps())} Schritte</div></div></div>`;
+      <div class="grow"><b>⛰️ Laufband-Bonus</b><div class="last">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % Steigung → +${BONUS_XP} Bonus-XP, zählt +${nf(treadSteps())} Schritte</div></div></div>`;
   } else if (p.type === 'rad') {
     h += rideCard(x);
   } else if (p.type === 'rest') {
@@ -1195,8 +1198,8 @@ function renderSheet() {
     body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Ab hier läuft deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach wiegst du dich nur noch am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
-    body = shHead(`🎯 Punkte ${dlabel}: ${dp.total}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓' : '–') : (i.hit ? '✓ +' : '+') + i.pts}</b></div>`).join('')
-      + `<p class="muted" style="font-size:12px">Jedes Ziel zählt pro Tag einmal.</p>`;
+    body = shHead(`🎯 Punkte ${dlabel}: ${dp.total}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓ +' : '+') + i.pts}</b></div>`).join('')
+      + `<p class="muted" style="font-size:12px">Jedes Ziel zählt pro Tag einmal. Bonus-XP zählen nicht zu den 100 Tagespunkten, nur für dein Level.</p>`;
   } else if (s.kind === 'streaks') {
     body = shHead('🔥 Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
@@ -1238,7 +1241,7 @@ function renderSheet() {
   } else if (s.kind === 'qtread') {
     const gx = R(SEL).gym, tm = S.treadmill;
     body = shHead(`⛰️ Laufband · ${dlabel}`) + (gx
-      ? `<p class="muted" style="margin-top:0">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % → zählt +${nf(treadSteps())} Schritte fürs Schrittziel</p>
+      ? `<p class="muted" style="margin-top:0">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % → +${BONUS_XP} Bonus-XP und +${nf(treadSteps())} Schritte fürs Schrittziel</p>
         <div class="btnrow"><button class="btn ${gx.treadmill ? '' : 'ghost'}" data-act="qtread" data-v="1">✓ Gelaufen</button><button class="btn sm ghost" data-act="qtread" data-v="0">Nein</button></div>`
       : `<div class="empty">Das Laufband gibt es als Bonus an Gym-Tagen.</div>`);
   } else if (s.kind === 'move') {
@@ -1261,7 +1264,7 @@ function renderSheet() {
         <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} gute Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
     body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">Deine Tagespunkte sind deine XP (perfekter Tag = 100). Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="lvlist">${rows.join('')}</div>`;
+      + `<p class="muted" style="margin-top:0;font-size:13px">Deine Tagespunkte sind deine XP (perfekter Tag = 100) – dazu je +${BONUS_XP} Bonus-XP für 🌟 perfekten Tag und ⛰️ Laufband. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'badges') {

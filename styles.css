@@ -1125,3 +1125,9 @@ body{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 6%,transpare
 .foot{text-align:center;font-size:12px;line-height:1.6;margin:18px 0 8px;opacity:.8}
 
 @media (min-width:860px){.greet h1{font-size:32px}}
+/* Heute entschlackt */
+.greet{padding:12px 4px 4px;margin-bottom:10px}
+.greet h1{font-size:26px;margin:0 0 2px}
+.greet p{font-size:13.5px}
+.q-top{justify-content:flex-end;margin:-4px 0 8px}
+.sc-sub:empty{display:none}

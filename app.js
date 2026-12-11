@@ -344,10 +344,9 @@ function questCard(d) {
   if (startDate() && d < startDate()) return '';
   const qs = d === today() ? ensureQuests(d) : questsOf(d); if (!qs.length) return '';
   const n = qs.filter(q => q.done).length, full = n >= qs.length;
-  return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-tag">🎯 Kleine Extras für ${d === today() ? 'heute' : 'den Tag'}</span><span class="q-xp">je +${QUEST_XP} XP</span></div>
+  return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-xp">je +${QUEST_XP} XP</span></div>
     ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : ''}" data-act="questtoggle" data-i="${i}">
-      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(QTXT[q.id] || q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}
-    <p class="muted q-hint">${full ? 'Alle drei geschafft – stark! 💪' : d === today() ? 'Antippen, sobald du es erledigt hast.' : 'So lief es an diesem Tag.'}</p></div>`;
+      <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(QTXT[q.id] || q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}</div>`;
 }
 // Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
 const EXTRA_XP = 100;
@@ -376,7 +375,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 57;
+const APP_BUILD = 58;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -592,32 +591,24 @@ function vHeute(d) {
   const x = R(d), g = S.goals, t = totals(x), dp = dayPoints(d);
   let h = '';
   h += greetHTML(d, dp);
-  if (x.pause) h += `<div class="banner">🤒 Heute ist Pause. Deine Serien bleiben stehen – werd schnell wieder fit!</div>`;
+  if (x.pause) h += `<div class="banner">🤒 Pause-Tag – deine Serien laufen nicht weiter, brechen aber auch nicht ab.</div>`;
   if (d === today()) h += closeCard();
   h += countdownBar();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   const q = questCard(d), qn = questsOf(d).filter(z => z.done).length;
   h += `<div class="bento">
-    <section class="b-main">${secHead(d === today() ? 'Dein Tag' : 'Dein Tag im Rückblick')}${dayCard(d, dp, x, t, g)}${secHead('Deine Woche')}${dayStrip(d)}</section>
-    <section class="b-side">${q ? secHead('Tagesquests', `${qn} von ${QUEST_MAX} erledigt`) + q : ''}</section>
+    <section class="b-main">${dayCard(d, dp, x, t, g)}${secHead('Woche')}${dayStrip(d)}</section>
+    <section class="b-side">${q ? secHead('Quests', `${qn} / ${QUEST_MAX}`) + q : ''}</section>
   </div>`;
-  if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? '💪 Wieder fit? Pause beenden' : '🤒 Fühlst du dich krank? Heute als Pause-Tag markieren'}</button>`;
+  if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? 'Pause beenden' : '🤒 Krank? Als Pause-Tag markieren'}</button>`;
   return h;
 }
 
 // Begrüßung oben auf „Heute“: Tageszeit, Datum und ein kurzer Satz zum Stand (nur Anzeige)
 function greetHTML(d, dp) {
-  const isT = d === today(), h = new Date().getHours();
-  const hi = !isT ? 'Rückblick' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Schönen Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht';
-  const left = Math.max(0, dp.all - dp.hit);
-  const line = dp.pause ? 'Heute steht Erholung an. Gute Besserung!'
-    : dp.perfect ? 'Alles geschafft – ein perfekter Tag. 🌟'
-    : !isT ? `${dp.hit} von ${dp.all} Zielen erreicht.`
-    : dp.hit === 0 ? `${dp.all} Ziele warten auf dich. Fang mit dem leichtesten an.`
-    : left === 1 ? 'Nur noch ein Ziel bis zum perfekten Tag!'
-    : `${dp.hit} von ${dp.all} geschafft – weiter so.`;
-  return `<div class="greet"><small>${esc(fmtD(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</small><h1>${hi}${isT && h < 22 ? ' 👋' : isT ? ' 🌙' : ''}</h1><p>${line}</p></div>`;
+  const line = dp.pause ? 'Pause-Tag' : dp.perfect ? '🌟 Perfekter Tag' : `${dp.hit} von ${dp.all} Zielen`;
+  return `<div class="greet"><h1>${d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long' }))}</h1><p>${esc(fmtD(d, { weekday: d === today() ? 'long' : undefined, day: 'numeric', month: 'long' }))} · ${line}</p></div>`;
 }
 /* ----- Dashboard-Kacheln ----- */
 // Ziel-Karte oben auf Heute: großer Countdown, Zeit-Fortschritt und was beim Gewicht noch fehlt (Details unter Fortschritt)
@@ -681,7 +672,7 @@ function dayStrip(d) {
   const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);
   const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur), nx = cur < 3 ? 3 - cur : cur < 7 ? 7 - cur : cur < 20 ? 20 - cur : 0;
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
-    <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Dein Weg'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? 'Diese Woche' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
+    <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Diese Woche'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? '' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
 </div>
     <div class="ws-row">${days.map(cell).join('')}</div>
@@ -743,7 +734,7 @@ function dayCard(d, dp, x, t, g) {
       <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag!' : all - hit === 1 ? 'Noch 1 Ziel bis perfekt' : `Noch ${all - hit} Ziele bis perfekt`}</div>
-        <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Winkt mit <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : 'So lief dieser Tag'}</div>
+        <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Perfekt = <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : ''}</div>
         <div class="sc-max">${d === today() ? 'Heute' : 'An dem Tag'} <b>${nf(dayEarned(d))}</b> von max. ${nf(dayMax(d))} XP</div>
         ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
       </div>
@@ -825,7 +816,7 @@ function closeCard() {
   if (h < 20 || x.pause || (startDate() || t) > t) return '';
   const n = openRows(t).length;
   return `<button class="card closecard" data-act="endday" data-d="${t}"><span class="cc-ic">🌙</span>
-    <div class="grow"><b>Beende deinen Tag</b><small>${n ? `Noch ${n} ${n === 1 ? 'Sache' : 'Sachen'} nachtragen, dann ist Feierabend` : 'Alles drin – jetzt nur noch abschließen'}</small></div><span class="cc-go">›</span></button>`;
+    <div class="grow"><b>Tag abschließen</b><small>${n ? `Noch ${n} offen` : 'Alles eingetragen'}</small></div><span class="cc-go">›</span></button>`;
 }
 function endDaySheet(d, shHead) {
   const rows = openRows(d), dp = dayPoints(d), isT = d === today();

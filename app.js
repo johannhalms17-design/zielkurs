@@ -375,19 +375,19 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 59;
+const APP_BUILD = 60;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
 const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
 // Farbdesigns, die mit dem Level freigeschaltet werden
 const THEMES = [
-  { id: 'standard', name: 'Standard', lvl: 1, acc: '#34d399', acc2: '#60a5fa' },
-  { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#4fd1ff', acc2: '#7b8cff' },
-  { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#ff9f5a', acc2: '#ff5ea8' },
-  { id: 'gold', name: 'Gold', lvl: 10, acc: '#ffcf4a', acc2: '#ffa63d' },
-  { id: 'neon', name: 'Neon', lvl: 15, acc: '#d4ff3a', acc2: '#ff3ad4' },
-  { id: 'legende', name: 'Legende', lvl: 20, acc: '#ff5a4d', acc2: '#ffcf4a' },
+  { id: 'standard', name: 'Standard', lvl: 1, acc: '#16A34A', acc2: '#2563EB' },
+  { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#0891B2', acc2: '#0369A1' },
+  { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#EA580C', acc2: '#BE123C' },
+  { id: 'gold', name: 'Gold', lvl: 10, acc: '#CA8A04', acc2: '#B45309' },
+  { id: 'neon', name: 'Neon', lvl: 15, acc: '#65A30D', acc2: '#0F172A' },
+  { id: 'legende', name: 'Legende', lvl: 20, acc: '#DC2626', acc2: '#991B1B' },
 ];
 function applyTheme() {
   const th = (UI.themePv && THEMES.find(z => z.id === UI.themePv)) || THEMES.find(z => z.id === S.theme && level(xp()).n >= z.lvl) || THEMES[0], st = document.documentElement.style;
@@ -729,7 +729,7 @@ function dayCard(d, dp, x, t, g) {
   const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i));
   const curse = clamp(wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length, 0, 3);
   const tierLbl = curse ? ['', 'Verflucht', 'Verdammt', 'Verloren'][curse] : RING_TIERS[ringTier()];
-  const head = dp.pause ? `<div class="hl"><b>🤒 Pause-Tag</b><span>deine Serien pausieren</span></div>` : `
+  const head = dp.pause ? `<div class="hl"><b>Pause-Tag</b><span>deine Serien pausieren</span></div>` : `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
       <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
@@ -739,17 +739,17 @@ function dayCard(d, dp, x, t, g) {
         ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
       </div>
     </div>`;
-  const its = [item('sheet:qwater', 'water', x.water / g.water, '#5ab8ff', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
-    item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? '#ff6b6b' : '#ffcf4a', '🔥', nf(t.kcal), 'Kalorien'),
-    item('sheet:steps', 'steps', s / g.steps, '#b48cff', '👟', s ? nf(s / 1000, 1) + 'k' : '–', 'Schritte'),
-    item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '#7c8cff', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
-    item('sheet:qsupps', 'supps', x.supps ? 1 : 0, '#ff6b9a', '💊', x.supps ? '✓' : 'offen', 'Supps'),
-    p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#ff8a3d', p.icon, st === 'done' ? '✓' : st === 'pause' ? 'Pause' : 'offen', p.label),
+  const its = [item('sheet:qwater', 'water', x.water / g.water, '#0EA5E9', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
+    item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? '#DC2626' : '#D97706', '🔥', nf(t.kcal), 'Kalorien'),
+    item('sheet:steps', 'steps', s / g.steps, '#0D9488', '👟', s ? nf(s / 1000, 1) + 'k' : '–', 'Schritte'),
+    item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '#475569', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
+    item('sheet:qsupps', 'supps', x.supps ? 1 : 0, '#DB2777', '💊', x.supps ? '✓' : 'offen', 'Supps'),
+    p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : st === 'pause' ? 'Pause' : 'offen', p.label),
     !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
-      return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#ffcf4a', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
-        + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#ffcf4a', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
-    p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#6ef0a0', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
-    item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#ff8a3d', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
+      return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#CA8A04', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
+        + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#CA8A04', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
+    p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#16A34A', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
+    item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#EA580C', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
   const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4;
   return `<div class="card daycard">${head}<div class="gl-row" style="--cols:${cols}">${its}</div></div>`;
@@ -794,13 +794,13 @@ function openRows(y) {
     rows.push({ icon: '💪', pts: P('train'), title: 'Training', info, ctl: `<button class="btn sm" data-act="ytrain">Zum Training</button>` });
   }
   if (x.gym && x.gym.ex.some(e => e.done) && !x.gym.treadmill)
-    rows.push({ icon: '⛰️', pts: 0, title: 'Laufband', info: `${S.treadmill.minutes} Min. gelaufen? Zählt +${nf(treadSteps())} Schritte`, ctl: `<button class="btn sm" data-act="ytread">✓ Gelaufen</button>`, bonus: true });
-  if (!x.supps) rows.push({ icon: '💊', pts: P('supps'), title: 'Supplements', info: isT ? 'Heute genommen?' : 'Gestern genommen?', ctl: `<button class="btn sm" data-act="ysupps">✓ Genommen</button>` });
+    rows.push({ icon: '⛰️', pts: 0, title: 'Laufband', info: `${S.treadmill.minutes} Min. gelaufen? Zählt +${nf(treadSteps())} Schritte`, ctl: `<button class="btn sm" data-act="ytread">Gelaufen</button>`, bonus: true });
+  if (!x.supps) rows.push({ icon: '💊', pts: P('supps'), title: 'Supplements', info: isT ? 'Heute genommen?' : 'Gestern genommen?', ctl: `<button class="btn sm" data-act="ysupps">Genommen</button>` });
   const wsY = weekStart(y);
   if (dow(y) === S.weighDay && !S.weights.some(w => w.date === y))
     rows.push({ icon: '⚖️', pts: P('weigh'), title: 'Wiegen', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag', ctl: `<input type="number" inputmode="decimal" step="0.1" placeholder="kg"><button class="btn sm" data-act="yweight">Speichern</button>` });
   if (dow(y) === S.weighDay && !(S.photoDays?.[y] > 0))
-    rows.push({ icon: '📸', pts: P('photo'), title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">📷 Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
+    rows.push({ icon: '📸', pts: P('photo'), title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
   return rows;
 }
 // Abend-Karte (ab 20 Uhr) bzw. Morgen-Rückfall für gestern: kompakt, öffnet den Abschluss
@@ -824,7 +824,7 @@ function endDaySheet(d, shHead) {
     + `<div class="ed-sum"><div class="ring" style="--p:${dp.all ? Math.min(1, dp.hit / dp.all) : 0}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
       <div>${rows.length ? `<b>Noch ${rows.length} offen</b><small>dann ist der Tag <b style="color:var(--gold)">🌟 perfekt</b></small>` : '<b class="good">Alles eingetragen ✓</b><small>Du kannst den Tag abschließen</small>'}</div></div>`
     + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
-    + `<button class="btn wide" data-act="yclose" style="margin-top:12px">✓ ${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
+    + `<button class="btn wide" data-act="yclose" style="margin-top:12px">${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
 }
 
 function yAfter() { if (UI.sheet?.kind === 'endday') renderSheet(); }
@@ -917,17 +917,17 @@ function weighTasks(d) {
   return `<div class="wtask"><div class="yhead"><span class="yic">⚖️</span><div class="grow"><b>Wiegen</b><div class="last" style="margin:0">${kg != null ? `✓ ${nf(kg, 1)} kg eingetragen` : 'Am besten morgens, nüchtern, nach dem Klo'}</div></div><span class="ypts">${kg != null ? '✓' : '⚖️'}</span></div>
       ${kg == null ? `<div class="inrow ybtns">${`<input type="number" inputmode="decimal" step="0.1" placeholder="Gewicht in kg" id="wkg"><button class="btn sm" data-act="addweight">Speichern</button>`}</div>` : ''}</div>
     <div class="wtask"><div class="yhead"><span class="yic">📸</span><div class="grow"><b>Fortschrittsfoto</b><div class="last" style="margin:0">${photo ? '✓ Foto gespeichert' : 'Gleiche Pose, gleiches Licht wie letzte Woche'}</div></div><span class="ypts">${photo ? '✓' : '📷'}</span></div>
-      ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">📷 Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`;
+      ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`;
 }
 function weightCard(d) {
   const ws = sortedW(), isDay = dow(d) === S.weighDay;
-  if (!ws.length) return `<div class="card weigh due"><div class="hl"><b>⚖️ Startgewicht</b></div>
+  if (!ws.length) return `<div class="card weigh due"><div class="hl"><b>Startgewicht</b></div>
     <p class="muted" style="margin:0 0 10px">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}</div>`;
   const last = ws.at(-1), first = ws[0], tg = targetAt(last.date), diff = last.kg - tg, lost = first.kg - last.kg;
   const doneToday = S.weights.some(w => w.date === d) && (S.photoDays?.[d] || 0) > 0;
   let nextIn = (S.weighDay - dow(today()) + 7) % 7; if (nextIn === 0 && !isDay) nextIn = 7;
   return `<div class="card weigh ${isDay && !doneToday ? 'due' : ''}">
-    <div class="hl"><b>⚖️ Aktuelles Gewicht</b><span>zuletzt ${esc(fmtD(last.date))}</span></div>
+    <div class="hl"><b>Aktuelles Gewicht</b><span>zuletzt ${esc(fmtD(last.date))}</span></div>
     <div class="wrow"><div><big>${nf(last.kg, 1)}</big> kg</div>
       <div class="wstat">${Math.abs(lost) < 0.05 ? '<span class="muted">±0,0 kg seit Start</span>' : `<span class="${lost >= 0 ? 'good' : 'bad'}">${lost >= 0 ? '−' : '+'}${nf(Math.abs(lost), 1)} kg seit Start</span>`}
       ${ws.length > 1 ? `<span class="${diff <= 0 ? 'good' : 'bad'}">${diff <= 0 ? '✓ ' + nf(-diff, 1) + ' kg vor Plan' : nf(diff, 1) + ' kg hinter Plan'}</span>` : ''}
@@ -947,24 +947,24 @@ function waterBar(ml, d) {
     <div class="wb-foot"><span>0</span><span>Tippen oder ziehen · 1 Strich = 250 ml</span><span>${nf(max / 1000, 1)} l</span></div>`;
 }
 function waterCard(x, g) {
-  return `<div class="card" id="sec-water"><div class="hl"><b>💧 Wasser</b><span>${x.water >= g.water ? '<span class="good">Ziel erreicht ✓</span>' : `noch ${nf((g.water - x.water) / 1000, 2)} l`}</span></div>
+  return `<div class="card" id="sec-water"><div class="hl"><b>Wasser</b><span>${x.water >= g.water ? '<span class="good">Ziel erreicht ✓</span>' : `noch ${nf((g.water - x.water) / 1000, 2)} l`}</span></div>
     ${waterBar(x.water, SEL)}</div>`;
 }
 function nutriCard(t, g) {
   const over = t.kcal > g.kcal;
-  return `<div class="card"><div class="hl"><b>🍽️ Ernährung</b><button class="link" data-act="tab" data-tab="essen">Details ›</button></div>
-    <div class="mrow"><div class="hl"><b>🔥 Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)} kcal · ${over ? `<span class="bad">${nf(t.kcal - g.kcal)} drüber</span>` : `noch ${nf(g.kcal - t.kcal)}`}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
-    <div class="mrow"><div class="hl"><b>🥩 Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
-    <button class="btn wide" data-act="addmeal">＋ Mahlzeit hinzufügen</button></div>`;
+  return `<div class="card"><div class="hl"><b>Ernährung</b><button class="link" data-act="tab" data-tab="essen">Details ›</button></div>
+    <div class="mrow"><div class="hl"><b>Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)} kcal · ${over ? `<span class="bad">${nf(t.kcal - g.kcal)} drüber</span>` : `noch ${nf(g.kcal - t.kcal)}`}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
+    <div class="mrow"><div class="hl"><b>Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
+    <button class="btn wide" data-act="addmeal">+ Mahlzeit hinzufügen</button></div>`;
 }
 function stepsCard(d, x, g) {
   const s = stepsOf(d), tr = x.gym?.treadmill ? treadSteps() : 0;
-  return `<div class="card"><div class="hl"><b>👟 Schritte</b><span>${nf(s)} / ${nf(g.steps)}</span></div>${bar(s, g.steps, 'purple')}
+  return `<div class="card"><div class="hl"><b>Schritte</b><span>${nf(s)} / ${nf(g.steps)}</span></div>${bar(s, g.steps, 'purple')}
     <div class="inrow" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="Schritte laut Handy/Uhr" data-chg="steps" value="${x.steps || ''}"></div>
     ${tr ? `<div class="last">inkl. ⛰️ +${nf(tr)} Laufband (${nf(S.treadmill.speed, 1)} km/h, ${S.treadmill.minutes} Min.)</div>` : ''}</div>`;
 }
 function sleepCard(x, g) {
-  return `<div class="card"><div class="hl"><b>🌙 Schlaf letzte Nacht</b><span>Ziel ${nf(g.sleep, 1)} h</span></div>
+  return `<div class="card"><div class="hl"><b>Schlaf letzte Nacht</b><span>Ziel ${nf(g.sleep, 1)} h</span></div>
     <div class="two"><label class="fld"><span>Stunden</span><input type="number" inputmode="decimal" step="0.25" placeholder="z. B. 7,5" data-chg="sleepH" value="${x.sleepH ?? ''}"></label>
     <div class="fld"><span>Qualität</span><div class="stars">${[1, 2, 3, 4, 5].map(i => `<button class="star ${i <= x.sleepQ ? 'on' : ''}" data-act="sleepq" data-n="${i}" aria-label="${i} Sterne">⭐</button>`).join('')}</div></div></div></div>`;
 }
@@ -987,7 +987,7 @@ function weekStrip(d) {
     const sub = p.type === 'gym' ? p.label : p.type === 'rad' ? 'Rad' : '';
     cells += `<button class="wd ${st} ${dd === today() ? 'today' : ''} ${dd === SEL ? 'sel' : ''}" data-act="goday" data-d="${dd}"><small>${WD[dow(dd)]}</small><span>${st === 'done' ? '✅' : st === 'pause' ? '🤒' : R(dd).extra?.done ? '➕' : p.icon}</span><small>${esc(sub)}</small></button>`;
   }
-  return `<div class="card"><div class="hl"><b>📅 Trainingswoche</b><span>${w.done} / ${w.planned} Einheiten</span></div>${bar(w.done, w.planned)}<div class="week">${cells}</div></div>`;
+  return `<div class="card"><div class="hl"><b>Trainingswoche</b><span>${w.done} / ${w.planned} Einheiten</span></div>${bar(w.done, w.planned)}<div class="week">${cells}</div></div>`;
 }
 
 /* ----- ESSEN ----- */
@@ -995,11 +995,11 @@ function vEssen(d) {
   const x = R(d), t = totals(x), g = S.goals, cg = carbGoal();
   const over = t.kcal > g.kcal;
   let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card"><div class="hl"><b>${d === today() ? 'Heute gegessen' : 'An dem Tag gegessen'}</b><span>${over ? `<span class="bad">${nf(t.kcal - g.kcal)} kcal über dem Ziel</span>` : `noch <b>${nf(g.kcal - t.kcal)} kcal</b> offen`}</span></div>
-    <div class="mrow"><div class="hl"><b>🔥 Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
-    <div class="mrow"><div class="hl"><b>🥩 Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
-    <div class="mrow"><div class="hl"><b>🥑 Fett</b><span>${nf(t.f)} / ${g.fatMin}–${g.fatMax} g</span></div>${bar(t.f, g.fatMax, t.f > g.fatMax ? 'over' : 'purple')}</div>
-    <div class="mrow"><div class="hl"><b>🍚 Kohlenhydrate</b><span>${nf(t.c)} / ~${nf(cg)} g</span></div>${bar(t.c, cg, 'blue')}</div>
-    <button class="btn wide" data-act="addmeal">＋ Mahlzeit hinzufügen</button></div>`;
+    <div class="mrow"><div class="hl"><b>Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
+    <div class="mrow"><div class="hl"><b>Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
+    <div class="mrow"><div class="hl"><b>Fett</b><span>${nf(t.f)} / ${g.fatMin}–${g.fatMax} g</span></div>${bar(t.f, g.fatMax, t.f > g.fatMax ? 'over' : 'purple')}</div>
+    <div class="mrow"><div class="hl"><b>Kohlenhydrate</b><span>${nf(t.c)} / ~${nf(cg)} g</span></div>${bar(t.c, cg, 'blue')}</div>
+    <button class="btn wide" data-act="addmeal">+ Mahlzeit hinzufügen</button></div>`;
   const std =(S.standardDay || []).map(id => S.mealTpls.find(t => t.id === id)).filter(Boolean);
   const src = copySource(d);
   if (src) {
@@ -1011,17 +1011,17 @@ function vEssen(d) {
   h += secHead('Mahlzeiten') + `<div class="card"><div class="hl"><b>Was du gegessen hast</b><span class="hl-r">${x.meals.length === 1 ? '1 Eintrag' : x.meals.length + ' Einträge'}${std.length ? `<button class="starbtn" data-act="stdday" title="Standard-Tag eintragen" aria-label="Standard-Tag eintragen">⭐</button>` : ''}</span></div>`;
   h += x.meals.length ? x.meals.map(m => `<div class="meal"><div class="grow"><div class="mn">${esc(m.name)}</div><div class="mm">${nf(m.p)} g E · ${nf(m.f)} g F · ${nf(m.c)} g KH</div></div>
       <div class="kc">${nf(m.kcal)} kcal</div><button class="mini" data-act="starmeal" data-id="${m.id}" title="Als Vorlage speichern">⭐</button><button class="mini" data-act="delmeal" data-id="${m.id}" title="Löschen">✕</button></div>`).join('')
-    : emptyState('🍽️', 'Dein Teller ist noch leer', 'Scan einen Strichcode, nimm eine Vorlage oder trag es schnell von Hand ein.', '<button class="btn sm" data-act="addmeal">＋ Mahlzeit hinzufügen</button>');
+    : emptyState('🍽️', 'Noch keine Mahlzeiten', 'Per Strichcode, aus einer Vorlage oder von Hand eintragen.', '<button class="btn sm" data-act="addmeal">+ Mahlzeit hinzufügen</button>');
   h += `</div>`;
   h += secHead('Trinken') + waterCard(x, g);
   return h;
 }
 // Lebensmittel, Gerichte & Standard-Tag verwalten (steht unter „Mehr“)
 function myListsCard() {
-  return `<div class="card grp ${UI.open.has('food') ? 'open' : ''}"><h3 data-act="grp" data-g="food" role="button" tabindex="0">🍽️ Meine Lebensmittel & Gerichte</h3>
-    <details><summary>🥗 Lebensmittel pro 100 g (${S.foods.length})</summary>${S.foods.map(f => `<div class="lrow"><span>${esc(f.name)}<br><small class="muted">${nf(f.kcal)} kcal · ${nf(f.p, 1)} E · ${nf(f.f, 1)} F · ${nf(f.c, 1)} KH</small></span><button class="mini" data-act="delfood" data-id="${f.id}">✕</button></div>`).join('') || '<div class="empty">Noch keine Lebensmittel gespeichert.</div>'}
+  return `<div class="card grp ${UI.open.has('food') ? 'open' : ''}"><h3 data-act="grp" data-g="food" role="button" tabindex="0">Meine Lebensmittel & Gerichte</h3>
+    <details><summary>Lebensmittel pro 100 g (${S.foods.length})</summary>${S.foods.map(f => `<div class="lrow"><span>${esc(f.name)}<br><small class="muted">${nf(f.kcal)} kcal · ${nf(f.p, 1)} E · ${nf(f.f, 1)} F · ${nf(f.c, 1)} KH</small></span><button class="mini" data-act="delfood" data-id="${f.id}">✕</button></div>`).join('') || '<div class="empty">Noch keine Lebensmittel gespeichert.</div>'}
     <p class="muted" style="font-size:12px">Die vorbelegten Werte sind Richtwerte – ein kurzer Blick auf die Packung lohnt sich.</p></details>
-    <details><summary>⭐ Gerichte / Vorlagen (${S.mealTpls.length})</summary>${S.mealTpls.map(f => {
+    <details><summary>Gerichte / Vorlagen (${S.mealTpls.length})</summary>${S.mealTpls.map(f => {
       const inStd = (S.standardDay || []).includes(f.id);
       return `<div class="lrow"><span>${esc(f.name)}<br><small class="muted">${nf(f.kcal)} kcal · ${nf(f.p)} E · ${nf(f.f)} F · ${nf(f.c)} KH</small>${f.items ? `<br><small class="muted">${esc(f.items)}</small>` : ''}</span>
         <span style="white-space:nowrap"><button class="mini" data-act="togstd" data-id="${f.id}" title="${inStd ? 'Aus Standard-Tag entfernen' : 'Zum Standard-Tag hinzufügen'}" style="font-size:16px">${inStd ? '⭐' : '☆'}</button><button class="mini" data-act="deltpl" data-id="${f.id}">✕</button></span></div>`;
@@ -1045,13 +1045,13 @@ function vTraining(d) {
   let h = secHead('Diese Woche') + weekStrip(d) + secHead(d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' })));
   h += `<div class="card dayplan"><div class="dp-l">
       <b>${p.icon} ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}</div>
-    <div class="dp-r">${x.plan ? `<button class="btn sm ghost" data-act="planreset">↺ Wie geplant</button>` : ''}<button class="btn sm ghost" data-act="sheet" data-k="move">↔ Verschieben</button></div></div>`;
+    <div class="dp-r">${x.plan ? `<button class="btn sm ghost" data-act="planreset">Wie geplant</button>` : ''}<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button></div></div>`;
   if (x.pause) h += `<div class="banner">🤒 Heute ist Pause. Trainier erst wieder, wenn du dich gesund fühlst – und steig dann mit etwa 60 % ein.</div>`;
 
   if (p.type === 'gym' && x.gym) {
     const done = x.gym.ex.filter(e => e.done).length, n = x.gym.ex.length;
     const tplHasAB = S.templates[p.tpl]?.ex.some(e => e.wk);
-    h += `<div class="card"><div class="hl"><b>🏋️ Gym ${esc(p.label)}${tplHasAB ? ` <span class="wkab">Woche ${weekAB(d)}</span>` : ''}</b><span>${done} / ${n} abgehakt</span></div>${bar(done, n)}
+    h += `<div class="card"><div class="hl"><b>Gym ${esc(p.label)}${tplHasAB ? ` <span class="wkab">Woche ${weekAB(d)}</span>` : ''}</b><span>${done} / ${n} abgehakt</span></div>${bar(done, n)}
       ${st === 'done' ? `<div class="donebig">✅ Einheit erledigt, zählt für diese Woche</div>` : `<div class="last">Hak alle Übungen ab, dann zählt die Einheit.</div>`}</div>`;
     x.gym.ex.forEach((e, i) => {
       const hist = exHistory(e.name, d), last = hist.at(-1);
@@ -1096,22 +1096,22 @@ function extraPicker(d) {
   return `<p class="muted" style="margin:0 0 10px;font-size:13px">Eine Zusatzeinheit bringt +${EXTRA_XP} XP. Sie nimmt einen offenen 💀 weg, sonst zählt sie als Bonus.</p>
     <div class="seg" style="margin-bottom:10px">${EX_TYPES.map(([v, l]) => `<button class="${pk.type === v ? 'on' : ''}" data-act="expick" data-t="${v}">${l}</button>`).join('')}</div>
     ${pk.type ? `<div class="seg ex-subs" style="margin-bottom:12px;flex-wrap:wrap">${subs.map(([v, l]) => `<button class="${pk.sub === v ? 'on' : ''}" data-act="expick" data-t="${pk.type}" data-s="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
-    <button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>✓ Zusatzeinheit erledigt</button>`;
+    <button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>Zusatzeinheit erledigt</button>`;
 }
 function extraCard(d) {
   const e = R(d).extra;
-  return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>➕ Zusatzeinheit</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `optional · +${EXTRA_XP} XP`}</span></div>
+  return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>Zusatzeinheit</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `optional · +${EXTRA_XP} XP`}</span></div>
     ${extraPicker(d)}</div>`;
 }
 function rideCard(x) {
   const r = x.ride || { mode: null };
   const mode = r.mode;
-  let h = `<div class="card"><div class="hl"><b>🚴 Radeinheit</b>${r.done ? '<span class="good">✅ erledigt</span>' : ''}</div>
+  let h = `<div class="card"><div class="hl"><b>Radeinheit</b>${r.done ? '<span class="good">✅ erledigt</span>' : ''}</div>
     <div class="seg"><button class="${mode === 'outdoor' ? 'on' : ''}" data-act="ridemode" data-m="outdoor">🌄 Draußen</button><button class="${mode === 'zwift' ? 'on' : ''}" data-act="ridemode" data-m="zwift">🖥️ Zwift</button></div>`;
   if (!mode) return h + `<div class="empty">Wo warst du unterwegs? Wähl oben aus.</div></div>`;
   const f = (lbl, key, step = '1') => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="ridef" data-k="${key}" value="${r[key] ?? ''}"></label>`;
   h += `<div class="grid3">${f('Dauer (Min.)', 'min')}${f('Strecke (km)', 'km', '0.1')}${mode === 'outdoor' ? f('Ø km/h', 'speed', '0.1') : f('Ø Watt', 'watt')}</div>`;
-  h += `<div class="btnrow">${r.done ? `<button class="btn ghost" data-act="rideundo">Doch nicht erledigt</button>` : `<button class="btn" data-act="ridedone">✓ Einheit abschließen</button>`}</div></div>`;
+  h += `<div class="btnrow">${r.done ? `<button class="btn ghost" data-act="rideundo">Doch nicht erledigt</button>` : `<button class="btn" data-act="ridedone">Einheit abschließen</button>`}</div></div>`;
   return h;
 }
 
@@ -1120,7 +1120,7 @@ function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
   let h = secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
-  h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>⚖️ Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
+  h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
     const from = ws[0].date;
@@ -1131,7 +1131,7 @@ function vFortschritt() {
       return `<tr><td>${e.icon} ${esc(e.name)}</td><td>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="r"><b>${nf(tg, 1)}</b></td><td class="r ${need != null && need > 1 ? 'bad' : ''}">${need == null ? '–' : need <= 0 ? '<span class="good">erreicht</span>' : nf(need, 2) + ' kg'}</td></tr>`;
     }).join('')}</table>`;
     h += `<details><summary>Alle Einträge (${ws.length})</summary>${ws.slice().reverse().map(w => `<div class="lrow"><span>${fmtD(w.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span><span><b>${nf(w.kg, 1)} kg</b> <button class="mini" data-act="delweight" data-d="${w.date}">✕</button></span></div>`).join('')}</details>`;
-  } else h += emptyState('⚖️', 'Noch kein Gewicht eingetragen', 'Stell dich einmal auf die Waage und trag den Wert oben ein – damit startet deine Zielkurve.');
+  } else h += emptyState('⚖️', 'Noch kein Gewicht eingetragen', 'Trag oben dein Startgewicht ein. Damit beginnt die Zielkurve.');
   h += `</div>`;
 
   // Schritte & Schlaf: Tagesbalken, Ø-Linie, Ziellinie, Zeitraum wählbar
@@ -1145,13 +1145,13 @@ function vFortschritt() {
   const sDays = span.map(d => ({ d, v: stepsOf(d) || null }));
   const fSteps = v => nf(Math.round(v));
   h += secHead('Aktivität & Erholung') + `<div class="bento2">`;
-  h += `<div class="card"><div class="hl"><b>👟 Schritte</b>${rngSel}</div>
+  h += `<div class="card"><div class="hl"><b>Schritte</b>${rngSel}</div>
     ${stat(sDays.map(x => x.v), S.goals.steps, fSteps)}
-    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#b48cff', colorLow: '#5c4a85', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#0D9488', colorLow: '#99F6E4', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø</div></div>`;
   const zDays = span.map(d => ({ d, v: R(d).sleepH ?? null }));
   const fSleep = v => nf(v, 1) + ' h';
-  h += `<div class="card"><div class="hl"><b>🌙 Schlaf</b>${rngSel}</div>
+  h += `<div class="card"><div class="hl"><b>Schlaf</b>${rngSel}</div>
     ${(() => {
       // Ø Schlafqualität aus den Sternen (1–5) im gewählten Zeitraum
       const q = span.map(d => R(d).sleepQ).filter(Boolean), aq = q.length ? q.reduce((a, x) => a + x, 0) / q.length : null;
@@ -1160,18 +1160,18 @@ function vFortschritt() {
         <small>${q.length ? `${q.length} ${q.length === 1 ? 'Nacht' : 'Nächte'} bewertet` : 'Sterne im Schlaf-Popup vergeben'}</small></div>`;
       return stat(zDays.map(x => x.v), S.goals.sleep, fSleep, extra);
     })()}
-    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#7c8cff', colorLow: '#3f477f', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#475569', colorLow: '#CBD5E1', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø</div></div>`;
   h += `</div>`;
 
 
-  h += secHead('Serien') + `<div class="card" id="sec-streaks"><div class="hl"><b>🔥 Serien</b><span>jede läuft für sich</span></div>
+  h += secHead('Serien') + `<div class="card" id="sec-streaks"><div class="hl"><b>Serien</b><span>jede läuft für sich</span></div>
     <div class="streaks">${streakList().map(([i, l, n]) => { const rec = l === 'Wochen' ? longestWeeks() : longest(l === 'Durchgezogen' ? durchTest : l === 'Perfekt' ? (d => dayPoints(d).perfect) : HT({ Wasser: 'water', Kalorien: 'kcal', Schritte: 'steps', Schlaf: 'sleep', Supplements: 'supps' }[l]));
       return `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small>${rec != null ? `<small class="${rec > 0 && n >= rec ? 'good' : 'muted'}">${rec > 0 && n >= rec ? '🏆 Rekord!' : `Rekord ${rec}`}</small>` : ''}</div>`; }).join('')}</div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">Die große Zahl ist deine aktuelle Serie, darunter dein Rekord. Verpasst du ein Ziel, startet nur diese eine Serie neu. Gestern gilt erst nach dem Abschließen als verpasst – du kannst also noch nachtragen. „Wochen“ zählt Wochen mit allen geplanten Einheiten. Krank-Tage unterbrechen nichts.</p></div>`;
-  h += secHead('Fotos') + `<div class="card"><div class="hl"><b>📸 Fortschrittsfotos</b><span>nur auf deinem Gerät gespeichert</span></div>
-    <label class="btn wide" style="text-align:center;margin-bottom:10px">📷 Foto für ${esc(fmtD(SEL, { day: '2-digit', month: '2-digit' }))} hinzufügen<input type="file" accept="image/*" hidden data-chg="photo"></label>
-    <div id="phbar"></div><div class="photos" id="photos"><div class="empty">Einen Moment, deine Fotos laden …</div></div></div>`;
+  h += secHead('Fotos') + `<div class="card"><div class="hl"><b>Fortschrittsfotos</b><span>nur auf deinem Gerät gespeichert</span></div>
+    <label class="btn wide" style="text-align:center;margin-bottom:10px">Foto für ${esc(fmtD(SEL, { day: '2-digit', month: '2-digit' }))} hinzufügen<input type="file" accept="image/*" hidden data-chg="photo"></label>
+    <div id="phbar"></div><div class="photos" id="photos"><div class="empty">Fotos werden geladen …</div></div></div>`;
   return h;
 }
 
@@ -1179,49 +1179,49 @@ function vFortschritt() {
 const fld = (label, path, val, attrs = '') => `<label class="fld"><span>${label}</span><input type="number" inputmode="decimal" data-set="${path}" value="${val ?? ''}" ${attrs}></label>`;
 function vMehr() {
   const g = S.goals, tm = S.treadmill;
-  let h = secHead('Deine Ziele', 'was jeden Tag zählt') + `<div class="card grp ${UI.open.has('g1') ? 'open' : ''}"><h3 data-act="grp" data-g="g1" role="button" tabindex="0">🎯 Tagesziele</h3><div class="formgrid">
+  let h = secHead('Deine Ziele', 'was jeden Tag zählt') + `<div class="card grp ${UI.open.has('g1') ? 'open' : ''}"><h3 data-act="grp" data-g="g1" role="button" tabindex="0">Tagesziele</h3><div class="formgrid">
     ${fld('Kalorien (kcal)', 'goals.kcal', g.kcal)}${fld('Eiweiß (g)', 'goals.protein', g.protein)}
     ${fld('Fett min (g)', 'goals.fatMin', g.fatMin)}${fld('Fett max (g)', 'goals.fatMax', g.fatMax)}
     ${fld('Wasser (ml)', 'goals.water', g.water, 'step="250"')}${fld('Schlaf (h)', 'goals.sleep', g.sleep, 'step="0.25"')}
     ${fld('Schritte', 'goals.steps', g.steps, 'step="500"')}${fld('FTP-Ziel (W)', 'ftpGoal', S.ftpGoal)}
   </div></div>`;
-  h += `<div class="card grp ${UI.open.has('g2') ? 'open' : ''}"><h3 data-act="grp" data-g="g2" role="button" tabindex="0">⚖️ Zielkurve & Wiegen</h3><div class="formgrid">
+  h += `<div class="card grp ${UI.open.has('g2') ? 'open' : ''}"><h3 data-act="grp" data-g="g2" role="button" tabindex="0">Zielkurve & Wiegen</h3><div class="formgrid">
     ${fld('Abnahme pro Woche (kg)', 'lossPerWeek', S.lossPerWeek, 'step="0.05"')}
     <label class="fld"><span>Wiegetag</span><select data-set="weighDay" data-num>${[1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}" ${S.weighDay === i ? 'selected' : ''}>${WD_LONG[i]}</option>`).join('')}</select></label>
   </div><p class="muted" style="font-size:12px;margin:4px 0 0">Die Kurve startet mit deinem ersten Gewicht. Sie dient zur Orientierung.</p></div>`;
-  h += `<div class="card grp ${UI.open.has('g3') ? 'open' : ''}"><h3 data-act="grp" data-g="g3" role="button" tabindex="0">📌 Deine Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
+  h += `<div class="card grp ${UI.open.has('g3') ? 'open' : ''}"><h3 data-act="grp" data-g="g3" role="button" tabindex="0">Deine Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
     <div class="fld full evhead"><select data-set="events.${i}.icon" aria-label="Symbol">${[...new Set([e.icon, ...EV_ICONS])].map(ic => `<option ${ic === e.icon ? 'selected' : ''}>${ic}</option>`).join('')}</select>
       <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
-    <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">🖼️ ${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${EVIMG[e.id] ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
+    <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${EVIMG[e.id] ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
     <label class="fld"><span>Datum</span><input type="date" data-set="events.${i}.date" value="${e.date}"></label>
     ${e.isGoal ? `<label class="fld"><span>Zielgewicht (leer = laut Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
   </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}
-    <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">＋ Neues Ziel hinzufügen</button></div>`;
-  h += secHead('Training') + `<div class="card grp ${UI.open.has('g4') ? 'open' : ''}"><h3 data-act="grp" data-g="g4" role="button" tabindex="0">📅 Wochenplan</h3><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
-    <details><summary>🏋️ Trainingstage verwalten</summary>${Object.entries(S.templates).map(([k, t]) => `<div class="lrow"><span><b>${esc(t.name)}</b><br><small class="muted">${t.ex.map(e => `${esc(e.name)}${e.wk ? ` (Wo. ${e.wk})` : ''} ${e.sets}×${e.reps} ${nf(e.kg, 1)} kg`).join(' · ') || 'noch keine Übungen'}</small></span><button class="mini" data-act="delgymtpl" data-k="${k}">✕</button></div>`).join('')}
+    <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">+ Neues Ziel hinzufügen</button></div>`;
+  h += secHead('Training') + `<div class="card grp ${UI.open.has('g4') ? 'open' : ''}"><h3 data-act="grp" data-g="g4" role="button" tabindex="0">Wochenplan</h3><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
+    <details><summary>Trainingstage verwalten</summary>${Object.entries(S.templates).map(([k, t]) => `<div class="lrow"><span><b>${esc(t.name)}</b><br><small class="muted">${t.ex.map(e => `${esc(e.name)}${e.wk ? ` (Wo. ${e.wk})` : ''} ${e.sets}×${e.reps} ${nf(e.kg, 1)} kg`).join(' · ') || 'noch keine Übungen'}</small></span><button class="mini" data-act="delgymtpl" data-k="${k}">✕</button></div>`).join('')}
     <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
     <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt beim Training – die App merkt sich alles fürs nächste Mal.</p></details></div>`;
   { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
-    h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">🎯 Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
+    h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
       <div class="lrow"><span>📚 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Min. spazieren</span></div>
       <div class="lrow"><span>🧹 Aufräumen (Mo–Sa) · 🧽 Putzaufgabe direkt erledigen (So)</span></div></div>`;
-    h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">🎨 Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
+    h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
       const pv = UI.themePv === th.id;
       return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">Mit jedem neuen Level kommen weitere Designs dazu.</p></div>`; }
-  h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">🔔 Abend-Erinnerung</h3>
+  h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Abend-Erinnerung</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Erinnerung „Beende deinen Tag“</span>
       <input type="time" data-set="remind.time" value="${esc(S.remind?.time || '22:00')}" style="max-width:110px">
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
     <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
-  h += `<div class="card grp ${UI.open.has('g8') ? 'open' : ''}"><h3 data-act="grp" data-g="g8" role="button" tabindex="0">⛰️ Laufband</h3><div class="formgrid">
+  h += `<div class="card grp ${UI.open.has('g8') ? 'open' : ''}"><h3 data-act="grp" data-g="g8" role="button" tabindex="0">Laufband</h3><div class="formgrid">
     ${fld('Tempo (km/h)', 'treadmill.speed', tm.speed, 'step="0.1"')}${fld('Steigung (%)', 'treadmill.incline', tm.incline)}
     ${fld('Dauer (Min.)', 'treadmill.minutes', tm.minutes)}${fld('Schrittlänge (m)', 'treadmill.stride', tm.stride, 'step="0.01"')}
   </div><div class="last">= ca. ${nf(treadSteps())} Schritte pro Einheit</div></div>`;
-  h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">💾 Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
-    <div class="btnrow"><button class="btn blue" data-act="export">⬇️ Backup speichern</button><label class="btn ghost" style="text-align:center">⬆️ Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
+  h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
+    <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
     <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}</p>`;
   return h;
@@ -1247,13 +1247,13 @@ function drawBars(el, c) {
   const n = days.length, slot = (Wd - L - Rr) / n, bw = Math.max(2, Math.min(26, slot - (n > 40 ? 1 : 2)));
   const X = i => L + i * slot + (slot - bw) / 2, Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
   let g = '';
-  for (let v = 0; v <= y1 + 1e-9; v += st) g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1e232c"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#8b93a3">${c.fmtAxis ? c.fmtAxis(v) : nf(v)}</text>`;
+  for (let v = 0; v <= y1 + 1e-9; v += st) g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E5E7EB"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#6B7280">${c.fmtAxis ? c.fmtAxis(v) : nf(v)}</text>`;
   const every = Math.ceil(n / 7);
-  const xl = days.map((d, i) => (i % every === 0 || i === n - 1) && !(i !== n - 1 && n - 1 - i < every) ? `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#8b93a3">${n <= 7 ? WD[dow(d.d)] : fmtD(d.d, { day: '2-digit', month: '2-digit' })}</text>` : '').join('');
-  const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#262f47"/>`
+  const xl = days.map((d, i) => (i % every === 0 || i === n - 1) && !(i !== n - 1 && n - 1 - i < every) ? `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#6B7280">${n <= 7 ? WD[dow(d.d)] : fmtD(d.d, { day: '2-digit', month: '2-digit' })}</text>` : '').join('');
+  const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#E5E7EB"/>`
     : `<path d="M${X(i)},${Y(0)} V${Y(d.v) + Math.min(4, (Y(0) - Y(d.v)) / 2)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${Y(0)} Z" fill="${c.goal && d.v >= c.goal ? c.color : c.colorLow}"/>`).join('');
-  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#ffcf4a" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#ffcf4a">Ziel</text>` : '';
-  const av = `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#e9edf6" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#e9edf6">Ø ${c.fmt(avg)}</text>`;
+  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#B45309" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#B45309">Ziel</text>` : '';
+  const av = `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#111827" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#111827">Ø ${c.fmt(avg)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="${esc(c.label || '')}">${g}${xl}${bars}${goal}${av}<rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
   const move = ev => {
@@ -1286,18 +1286,18 @@ function drawChart(el, c) {
   const st = niceStep((y1 - y0) / 4);
   let g = '';
   for (let v = Math.ceil(y0 / st) * st; v <= y1; v += st) {
-    g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1e232c" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#8b93a3">${nf(v, st < 1 ? 1 : 0)}</text>`;
+    g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E5E7EB" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#6B7280">${nf(v, st < 1 ? 1 : 0)}</text>`;
   }
-  const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#8b93a3">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
+  const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#6B7280">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
   let ref = '';
-  if (refAt) ref = `<line x1="${X(x0)}" y1="${Y(refAt(x0))}" x2="${X(x1)}" y2="${Y(refAt(x1))}" stroke="#8a94ad" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#8b93a3">${esc(c.refLabel || 'Ziel')}</text>`;
-  if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#ffcf4a" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#ffcf4a">${esc(c.goalLabel || 'Ziel')}</text>`;
+  if (refAt) ref = `<line x1="${X(x0)}" y1="${Y(refAt(x0))}" x2="${X(x1)}" y2="${Y(refAt(x1))}" stroke="#9CA3AF" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#6B7280">${esc(c.refLabel || 'Ziel')}</text>`;
+  if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#B45309" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#B45309">${esc(c.goalLabel || 'Ziel')}</text>`;
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(ms(p.d)).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
-  const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="4" style="fill:var(--acc)" stroke="#11141a" stroke-width="2"/>`).join('') : '';
+  const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="4" style="fill:var(--acc)" stroke="#FFFFFF" stroke-width="2"/>`).join('') : '';
   const lp = pts.at(-1);
-  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#e9edf6">${nf(lp.y, c.dec)}</text>`;
+  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">${nf(lp.y, c.dec)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(c.unit)}">${g}${xl}${ref}<path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lastLbl}
-    <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#e9edf6" stroke-opacity=".35" stroke-width="1" style="display:none"/>
+    <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#111827" stroke-opacity=".35" stroke-width="1" style="display:none"/>
     <rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent" class="hit"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cx = el.querySelector('.cx');
   const move = ev => {
@@ -1329,7 +1329,7 @@ function foodListHTML() {
   const q = (UI.sheet.q || '').toLowerCase();
   const list = S.foods.filter(f => f.name.toLowerCase().includes(q));
   return list.map(f => `<button class="pick ${UI.sheet.food === f.id ? 'on' : ''}" data-act="pickfood" data-id="${f.id}"><span>${esc(f.name)}</span><small>${nf(f.kcal)} kcal · ${nf(f.p, 1)} g E /100 g</small></button>`).join('')
-    || `<div class="empty">Dazu habe ich nichts gefunden. Unter „Neu“ legst du es in ein paar Sekunden selbst an.</div>`;
+    || `<div class="empty">Nichts gefunden. Unter „Neu“ kannst du es selbst anlegen.</div>`;
 }
 function renderSheet() {
   const el = $('#sheet');
@@ -1341,12 +1341,12 @@ function renderSheet() {
   const dx = R(SEL), dlabel = SEL === today() ? 'heute' : esc(fmtD(SEL));
   if (s.kind === 'steps') {
     const tr = dx.gym?.treadmill ? treadSteps() : 0;
-    body = shHead(`👟 Schritte · ${dlabel}`) + `
+    body = shHead(`Schritte · ${dlabel}`) + `
       <div class="big-in"><input id="stepsIn" type="number" inputmode="numeric" placeholder="0" value="${dx.steps || ''}"><span>Schritte</span></div>
       <div class="last" style="text-align:center">Den Wert findest du auf deinem Handy oder deiner Uhr${tr ? ` · Laufband +${nf(tr)} kommt automatisch dazu` : ''}</div>
       <div class="btnrow"><button class="btn wide" data-act="savesteps">Speichern</button></div>`;
   } else if (s.kind === 'sleep') {
-    body = shHead(`🌙 Schlaf letzte Nacht · ${dlabel}`) + `
+    body = shHead(`Schlaf letzte Nacht · ${dlabel}`) + `
       <div class="quick">${[6, 6.5, 7, 7.5, 8, 8.5, 9].map(v => `<button class="${dx.sleepH === v ? 'on' : ''}" data-act="sleepset" data-n="${v}">${nf(v, v % 1 ? 1 : 0)} h</button>`).join('')}</div>
       <div class="big-in"><input id="sleepIn" type="number" inputmode="decimal" step="0.25" placeholder="0" value="${dx.sleepH ?? ''}"><span>Stunden</span></div>
       <div class="fld" style="align-items:center;margin:8px 0"><span>Wie gut hast du geschlafen?</span><div class="stars">${[1, 2, 3, 4, 5].map(i => `<button class="star ${i <= dx.sleepQ ? 'on' : ''}" data-act="sleepq" data-n="${i}" aria-label="${i} Sterne">⭐</button>`).join('')}</div></div>
@@ -1356,26 +1356,26 @@ function renderSheet() {
     body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
-    body = shHead(`🎯 Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓' : 'offen')}</b></div>`).join('')
+    body = shHead(`Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓' : 'offen')}</b></div>`).join('')
       + (() => { const xi = xpInfo(), px = xi.per[SEL]; return `<div class="xpbox">${px ? `🌟 Perfekter Tag: <b>+${nf(px.xp)} XP</b>${px.mult > 1 ? ` (🔥 Serie ×${mtxt(px.mult)})` : ''}` : `XP gibt es nur für einen <b>perfekten Tag</b>: ${PERFECT_XP} XP${R(SEL).gym ? ` + ${BONUS_XP} Laufband` : ''}, mal Serien-Multiplikator (ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3).`}</div>`; })();
   } else if (s.kind === 'streaks') {
-    body = shHead('🔥 Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
+    body = shHead('Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
   } else if (s.kind === 'qwater') {
-    body = shHead(`💧 Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
+    body = shHead(`Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
       + `<button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
   } else if (s.kind === 'qfood') {
     const g = S.goals, t = totals(dx), y = addDays(SEL, -1), yMeals = R(y).meals.length, std = (S.standardDay || []).length;
     const ok = dx.meals.length > 0 && t.kcal <= g.kcal && t.kcal >= g.kcal * 0.6;
-    body = shHead(`🔥 Essen · ${dlabel}`) + `<div class="qbig ${t.kcal > g.kcal ? 'bad' : ''}">${nf(t.kcal)} <small>/ ${nf(g.kcal)} kcal</small>${ok ? ' <span class="good" style="font-size:16px">✓ im Rahmen</span>' : ''}</div>
+    body = shHead(`Essen · ${dlabel}`) + `<div class="qbig ${t.kcal > g.kcal ? 'bad' : ''}">${nf(t.kcal)} <small>/ ${nf(g.kcal)} kcal</small>${ok ? ' <span class="good" style="font-size:16px">✓ im Rahmen</span>' : ''}</div>
       <div class="last" style="text-align:center;margin-top:0">Eiweiß ${nf(t.p)} g · Fett ${nf(t.f)} g · KH ${nf(t.c)} g</div>
-      ${dx.meals.length ? dx.meals.map(m => `<div class="lrow"><span>${esc(m.name)}</span><span><b>${nf(m.kcal)}</b> kcal <button class="mini" data-act="delmeal" data-id="${m.id}">✕</button></span></div>`).join('') : '<div class="empty" style="padding:8px">Noch nichts eingetragen – was gab’s denn?</div>'}
-      <div class="btnrow" style="margin-top:10px">${std ? `<button class="btn sm" data-act="stdday">⭐ Standard-Tag</button>` : ''}${yMeals ? `<button class="btn sm ghost" data-act="copyday" data-d="${y}">📋 Wie ${SEL === today() ? 'gestern' : 'Vortag'}</button>` : ''}</div>
-      ${S.mealTpls.length ? `<div class="last">Schnell hinzufügen</div><div class="quick" style="justify-content:flex-start">${S.mealTpls.map(m => `<button data-act="qtpl" data-id="${m.id}">＋ ${esc(m.name.replace(/^[^:]+:\s*/, ''))} · ${nf(m.kcal)}</button>`).join('')}</div>` : ''}
-      <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" data-act="addmeal">＋ Andere Mahlzeit oder scannen</button><button class="btn sm" data-act="sheetclose">Fertig</button></div>`;
+      ${dx.meals.length ? dx.meals.map(m => `<div class="lrow"><span>${esc(m.name)}</span><span><b>${nf(m.kcal)}</b> kcal <button class="mini" data-act="delmeal" data-id="${m.id}">✕</button></span></div>`).join('') : '<div class="empty" style="padding:8px">Noch keine Mahlzeit eingetragen.</div>'}
+      <div class="btnrow" style="margin-top:10px">${std ? `<button class="btn sm" data-act="stdday">Standard-Tag</button>` : ''}${yMeals ? `<button class="btn sm ghost" data-act="copyday" data-d="${y}">Wie ${SEL === today() ? 'gestern' : 'Vortag'}</button>` : ''}</div>
+      ${S.mealTpls.length ? `<div class="last">Schnell hinzufügen</div><div class="quick" style="justify-content:flex-start">${S.mealTpls.map(m => `<button data-act="qtpl" data-id="${m.id}">+ ${esc(m.name.replace(/^[^:]+:\s*/, ''))} · ${nf(m.kcal)}</button>`).join('')}</div>` : ''}
+      <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" data-act="addmeal">+ Andere Mahlzeit oder scannen</button><button class="btn sm" data-act="sheetclose">Fertig</button></div>`;
   } else if (s.kind === 'qsupps') {
-    body = shHead(`💊 Supplements · ${dlabel}`) + `<p class="muted" style="margin-top:0">Hast du deine Supplements genommen?</p>
-      <div class="btnrow"><button class="btn ${dx.supps ? '' : 'ghost'}" data-act="qsupps" data-v="1">✓ Ja, genommen</button><button class="btn sm ghost" data-act="qsupps" data-v="0">Noch nicht</button></div>`;
+    body = shHead(`Supplements · ${dlabel}`) + `<p class="muted" style="margin-top:0">Hast du deine Supplements genommen?</p>
+      <div class="btnrow"><button class="btn ${dx.supps ? '' : 'ghost'}" data-act="qsupps" data-v="1">Ja, genommen</button><button class="btn sm ghost" data-act="qsupps" data-v="0">Noch nicht</button></div>`;
   } else if (s.kind === 'qtrain') {
     const st = trainStatus(SEL), p = planInfo(planOf(SEL));
     let inner = '';
@@ -1393,24 +1393,24 @@ function renderSheet() {
       inner = r.done ? `<div class="note">✅ Radeinheit erledigt${sum ? ` · ${sum}` : ''}</div><button class="btn sm ghost" data-act="rideundo">Rückgängig</button>`
         : `<div class="seg" style="margin-bottom:10px">${[['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']].map(([m, l]) => `<button class="${mode === m ? 'on' : ''}" data-act="ridemode" data-m="${m}">${l}</button>`).join('')}</div>
           <div class="grid3">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>
-          <button class="btn wide" data-act="ridedone" style="margin-top:10px">✓ Erledigt</button>`;
+          <button class="btn wide" data-act="ridedone" style="margin-top:10px">Erledigt</button>`;
     } else inner = `<div class="empty">Für heute ist nichts geplant.</div>`;
     body = shHead(`${st === 'rest' ? '😴' : p.icon} ${esc(p.label)} · ${dlabel}`) + inner + (st !== 'rest' && p.type !== 'rad' ? `<button class="btn wide" data-act="sheetclose" style="margin-top:10px">Fertig</button>` : '');
   } else if (s.kind === 'qextra') {
-    body = shHead(`➕ Zusatzeinheit · ${dlabel}`) + extraPicker(SEL);
+    body = shHead(`Zusatzeinheit · ${dlabel}`) + extraPicker(SEL);
   } else if (s.kind === 'qtread') {
     const gx = R(SEL).gym, tm = S.treadmill;
-    body = shHead(`⛰️ Laufband · ${dlabel}`) + (gx
+    body = shHead(`Laufband · ${dlabel}`) + (gx
       ? `<p class="muted" style="margin-top:0">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % → +${BONUS_XP} Bonus-XP und +${nf(treadSteps())} Schritte fürs Schrittziel</p>
-        <div class="btnrow"><button class="btn ${gx.treadmill ? '' : 'ghost'}" data-act="qtread" data-v="1">✓ Gelaufen</button><button class="btn sm ghost" data-act="qtread" data-v="0">Heute nicht</button></div>`
+        <div class="btnrow"><button class="btn ${gx.treadmill ? '' : 'ghost'}" data-act="qtread" data-v="1">Gelaufen</button><button class="btn sm ghost" data-act="qtread" data-v="0">Heute nicht</button></div>`
       : `<div class="empty">Das Laufband gibt es als Bonus an Gym-Tagen.</div>`);
   } else if (s.kind === 'move') {
     const pf = planInfo(planOf(SEL)), t0 = today();
     // Nur innerhalb derselben Woche (Mo–So) – die Woche muss trotzdem komplett werden
     const wsS = weekStart(SEL), days = Array.from({ length: 7 }, (_, i) => addDays(wsS, i)).filter(dd => dd !== SEL);
-    body = shHead(`↔ ${pf.icon} ${esc(pf.label)} verschieben`) + `<p class="muted" style="margin-top:0">Nur innerhalb dieser Woche (${esc(fmtD(wsS, { day: '2-digit', month: '2-digit' }))} – ${esc(fmtD(addDays(wsS, 6), { day: '2-digit', month: '2-digit' }))}). Der gewählte Tag tauscht mit ${esc(fmtD(SEL))}.</p>
+    body = shHead(`${pf.icon} ${esc(pf.label)} verschieben`) + `<p class="muted" style="margin-top:0">Nur innerhalb dieser Woche (${esc(fmtD(wsS, { day: '2-digit', month: '2-digit' }))} – ${esc(fmtD(addDays(wsS, 6), { day: '2-digit', month: '2-digit' }))}). Der gewählte Tag tauscht mit ${esc(fmtD(SEL))}.</p>
       <div class="movelist">${days.map(dd => { const q = planInfo(planOf(dd)); return `<button class="mv ${dd === t0 ? 'today' : ''}" data-act="moveto" data-d="${dd}"><small>${esc(fmtD(dd))}</small><span>${q.icon}</span><em>${esc(q.label)}</em></button>`; }).join('')}</div>
-      ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">✕ Diese Woche ausfallen lassen (dann ist die Woche nicht komplett)</button>` : ''}`;
+      ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">Diese Woche ausfallen lassen (dann ist die Woche nicht komplett)</button>` : ''}`;
   } else if (s.kind === 'levels') {
     // Alle Level mit Titel, nötigen XP und wie viele perfekte Tage (mit 2 Quests, Serie läuft weiter) das ungefähr sind
     const run0 = xpInfo().run, daysFor = miss => { let n = 0, r = run0, sum = 0; while (sum < miss && n < 5000) { r++; n++; sum += PERFECT_XP * multOf(r) + QUEST_MAX * QUEST_XP; } return n; };
@@ -1424,7 +1424,7 @@ function renderSheet() {
           ${cur ? `<div class="xpbar" style="height:6px;margin-top:4px"><i style="width:${lv.pct * 100}%"></i></div>` : ''}</div>
         <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
     }
-    body = shHead(`🏅 Level ${lv.n} · ${esc(lv.title)}`)
+    body = shHead(`Level ${lv.n} · ${esc(lv.title)}`)
       + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP (bezahlt zum Wochenende), jede Zusatzeinheit (an jedem Tag möglich) bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
@@ -1433,7 +1433,7 @@ function renderSheet() {
       <div class="cmp">${s.items.map(p => `<div><img src="${p.url}" alt=""><div>${fmtD(p.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</div></div>`).join('')}</div>`;
   } else {
     body = `<div class="sh-h"><h3>Mahlzeit · ${s.date && s.date !== today() ? (s.date === addDays(today(), -1) ? 'gestern, ' : '') + esc(fmtD(s.date)) : esc(fmtD(SEL))}</h3><button class="mini" data-act="sheetclose" style="font-size:22px">✕</button></div>
-      <div class="seg seg4"><button class="${s.tab === 'scan' ? 'on' : ''}" data-act="sheettab" data-t="scan">📷 Scan</button><button class="${s.tab === 'food' ? 'on' : ''}" data-act="sheettab" data-t="food">🥗 Lebensm.</button><button class="${s.tab === 'tpl' ? 'on' : ''}" data-act="sheettab" data-t="tpl">⭐ Vorlagen</button><button class="${s.tab === 'new' ? 'on' : ''}" data-act="sheettab" data-t="new">＋ Neu</button></div>`;
+      <div class="seg seg4"><button class="${s.tab === 'scan' ? 'on' : ''}" data-act="sheettab" data-t="scan">📷 Scan</button><button class="${s.tab === 'food' ? 'on' : ''}" data-act="sheettab" data-t="food">🥗 Lebensm.</button><button class="${s.tab === 'tpl' ? 'on' : ''}" data-act="sheettab" data-t="tpl">⭐ Vorlagen</button><button class="${s.tab === 'new' ? 'on' : ''}" data-act="sheettab" data-t="new">+ Neu</button></div>`;
     if (s.tab === 'scan') {
       body += scanHTML(s);
     } else if (s.tab === 'food') {
@@ -1479,12 +1479,12 @@ function scanHTML(s) {
   const manual = `<div class="inrow" style="margin-top:10px"><input id="scanEan" type="text" inputmode="numeric" placeholder="oder Nummer unterm Strichcode eintippen" value="${esc(s.ean || '')}"><button class="btn sm" data-act="scanlookup">Suchen</button></div>`;
   if (st === 'cam' || st === 'idle') {
     if (!canScan()) return `<div class="note">Kamera-Scan wird in diesem Browser nicht unterstützt (auf Android mit Chrome klappt es). Du kannst die Nummer unter dem Strichcode eintippen.</div>${manual}`;
-    if (s.camErr) return `<div class="note">${esc(s.camErr)}. Erlaube den Kamerazugriff in den Browser-Einstellungen oder tippe die Nummer ein.</div><button class="btn wide" data-act="scanstart">📷 Nochmal versuchen</button>${manual}`;
-    if (st === 'idle') return `<button class="btn wide" data-act="scanstart">📷 Kamera einschalten</button>${manual}`;
+    if (s.camErr) return `<div class="note">${esc(s.camErr)}. Erlaube den Kamerazugriff in den Browser-Einstellungen oder tippe die Nummer ein.</div><button class="btn wide" data-act="scanstart">Nochmal versuchen</button>${manual}`;
+    if (st === 'idle') return `<button class="btn wide" data-act="scanstart">Kamera einschalten</button>${manual}`;
     return `<div class="scanbox"><video id="scanVid" playsinline muted autoplay></video><div class="scanline"></div></div>
       <div class="last" style="text-align:center">Halt den Strichcode ins Bild, die App erkennt ihn automatisch</div>${manual}`;
   }
-  if (st === 'loading') return `<div class="empty">🔎 Einen Moment, ich suche das Produkt …</div>`;
+  if (st === 'loading') return `<div class="empty">Produkt wird gesucht …</div>`;
   if (st === 'error') return `<div class="note">Gerade komme ich nicht an die Produkt-Datenbank. Check kurz dein Internet und versuch es nochmal – oder trag die Werte unter „Neu“ selbst ein.</div>
     <div class="btnrow"><button class="btn" data-act="scanlookup" data-ean="${esc(s.ean)}">Nochmal suchen</button><button class="btn ghost" data-act="scanstart">Neu scannen</button></div>`;
   const p = s.prod || {}, found = st === 'found';
@@ -1590,7 +1590,7 @@ async function loadPhotos() {
   if (!$('#photos')) return;
   el.innerHTML = PHOTOS.length ? PHOTOS.map(p => `<figure class="ph ${UI.cmp.includes(p.id) ? 'sel' : ''}" data-act="phsel" data-id="${p.id}"><img src="${p.url}" alt="Foto ${p.date}" loading="lazy"><figcaption>${fmtD(p.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</figcaption></figure>`).join('')
     : `<div style="grid-column:1/-1">${emptyState('📸', 'Noch keine Fotos', 'Mach ein Startfoto – in ein paar Wochen wirst du froh drüber sein.')}</div>`;
-  barEl.innerHTML = UI.cmp.length ? `<div class="btnrow" style="margin:0 0 10px">${UI.cmp.length === 2 ? '<button class="btn blue" data-act="phcmp">↔️ Vergleichen</button>' : '<span class="muted" style="align-self:center;font-size:13px">Zweites Foto antippen zum Vergleichen</span>'}<button class="btn danger sm" data-act="phdel">🗑️ Löschen (${UI.cmp.length})</button></div>` : (PHOTOS.length > 1 ? '<div class="last" style="margin:0 0 8px">Tipp: zwei Fotos antippen → vergleichen</div>' : '');
+  barEl.innerHTML = UI.cmp.length ? `<div class="btnrow" style="margin:0 0 10px">${UI.cmp.length === 2 ? '<button class="btn blue" data-act="phcmp">Vergleichen</button>' : '<span class="muted" style="align-self:center;font-size:13px">Zweites Foto antippen zum Vergleichen</span>'}<button class="btn danger sm" data-act="phdel">Löschen (${UI.cmp.length})</button></div>` : (PHOTOS.length > 1 ? '<div class="last" style="margin:0 0 8px">Tipp: zwei Fotos antippen → vergleichen</div>' : '');
 }
 async function addPhoto(file, date = SEL) {
   if (!file) return;
@@ -1607,7 +1607,7 @@ async function addPhoto(file, date = SEL) {
     S.photoDays = S.photoDays || {}; S.photoDays[date] = (S.photoDays[date] || 0) + 1; save();
     toast('📸 Foto gespeichert', 'pts');
     if (date === addDays(today(), -1)) yAfter(); render();
-  } catch (e) { toast('Das Foto ließ sich leider nicht speichern. Versuch es nochmal.'); }
+  } catch (e) { toast('Das Foto konnte nicht gespeichert werden. Bitte erneut versuchen.'); }
 }
 
 /* =========================================================
@@ -1774,7 +1774,7 @@ const ACT = {
   scanadd: () => {
     const s = UI.sheet, name = $('#sN').value.trim(), g = num($('#sG').value);
     const v = { kcal: num($('#sK').value), p: num($('#sP').value) || 0, f: num($('#sF').value) || 0, c: num($('#sC').value) || 0 };
-    if (!name || v.kcal == null) return toast('Name und Kalorien brauche ich mindestens.');
+    if (!name || v.kcal == null) return toast('Bitte mindestens Name und Kalorien angeben.');
     if (!g) return toast('Wie viel Gramm waren es?');
     let food = S.foods.find(f => f.ean === s.ean);
     if (food) Object.assign(food, { name, ...v }); else { food = { id: uid(), ean: s.ean, name, ...v }; S.foods.push(food); }
@@ -1796,7 +1796,7 @@ const ACT = {
   },
   savenew: b => {
     const name = $('#nName').value.trim(), v = { kcal: num($('#nK').value) || 0, p: num($('#nP').value) || 0, f: num($('#nF').value) || 0, c: num($('#nC').value) || 0 };
-    if (!name || !v.kcal) return toast('Name und Kalorien brauche ich mindestens.');
+    if (!name || !v.kcal) return toast('Bitte mindestens Name und Kalorien angeben.');
     const item = { id: uid(), name, ...v };
     if (UI.sheet.newType === 'tpl') {
       S.mealTpls.push(item); save();
@@ -1906,8 +1906,8 @@ const CHG = {
       const obj = JSON.parse(await f.text());
       if (!obj || typeof obj !== 'object' || !obj.days) throw new Error();
       if (!confirm('Backup laden? Deine aktuellen Daten werden dabei ersetzt.')) return;
-      localStorage.setItem(KEY, JSON.stringify(obj)); S = load(); render(); toast('✓ Backup geladen – alles wieder da', 'pts');
-    } catch (e) { toast('Mit dieser Datei kann ich nichts anfangen – ist es das richtige Backup?'); }
+      localStorage.setItem(KEY, JSON.stringify(obj)); S = load(); render(); toast('Backup geladen', 'pts');
+    } catch (e) { toast('Diese Datei ist kein gültiges Backup.'); }
   },
 };
 function setSetting(t) {
@@ -1977,7 +1977,7 @@ function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = $('#confetti'), ctx = cv.getContext('2d'), dpr = devicePixelRatio || 1;
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.scale(dpr, dpr);
-  const cols = ['#6ef0a0', '#5ab8ff', '#ffcf4a', '#b48cff', '#ff8a3d'];
+  const cols = ['#16A34A', '#2563EB', '#CA8A04', '#0EA5E9', '#EA580C'];
   const ps = Array.from({ length: 130 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 80, y: innerHeight * .3, vx: (Math.random() - .5) * 12, vy: -Math.random() * 12 - 4, s: Math.random() * 6 + 4, c: cols[Math.floor(Math.random() * cols.length)], r: Math.random() * 6, vr: (Math.random() - .5) * .4 }));
   const t0 = performance.now();
   (function frame(t) {
@@ -2052,7 +2052,7 @@ async function enableReminder(on) {
   if (on) {
     if (!('Notification' in window)) { S.remind.on = false; save(); render(); return toast('Dein Gerät kann leider keine Benachrichtigungen anzeigen.'); }
     const p = await Notification.requestPermission();
-    if (p !== 'granted') { S.remind.on = false; save(); render(); return toast('Ohne Erlaubnis kann ich dich nicht erinnern – du kannst es in den Einstellungen nachholen.'); }
+    if (p !== 'granted') { S.remind.on = false; save(); render(); return toast('Ohne Erlaubnis für Benachrichtigungen gibt es keine Erinnerung. Du kannst sie in den Einstellungen erteilen.'); }
     try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) await reg.periodicSync.register('zk-endday', { minInterval: 60 * 60 * 1000 }); } catch (e) { }
     toast(`🔔 Erinnerung um ${S.remind.time} Uhr aktiv`, 'pts');
   }

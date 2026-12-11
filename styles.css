@@ -994,3 +994,134 @@ table th{border-color:var(--line)} table td{border-color:var(--line)}
 /* Wochenstreifen: nur grün oder grau */
 .ws-sp.on{background:var(--acc)}
 .btn:disabled{opacity:.4;filter:grayscale(.6);cursor:not-allowed}
+
+/* =====================================================================
+   V3 – Redesign (nur Optik): ruhige Slate-Flächen, weniger Leuchten,
+   klare Typo-Hierarchie, mehr Luft, sanfte Übergänge
+   ===================================================================== */
+:root{
+  --bg:#0b0d11; --card:#12151b; --card2:#181c24; --line:rgba(148,163,184,.10); --line2:rgba(148,163,184,.18);
+  --text:#e7eaf0; --muted:#8a93a5; --r:20px; --r-sm:12px;
+  --sh:0 1px 0 rgba(255,255,255,.03) inset,0 1px 2px rgba(0,0,0,.3),0 12px 32px -20px rgba(0,0,0,.85);
+  --sh-hover:0 1px 0 rgba(255,255,255,.04) inset,0 2px 4px rgba(0,0,0,.3),0 22px 40px -22px rgba(0,0,0,.95);
+}
+html,body{font-size:15px;letter-spacing:-.003em}
+body{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 6%,transparent) 0,transparent 320px),var(--bg);background-attachment:scroll}
+#view{padding:8px 16px 12px}
+
+/* Begrüßung */
+.greet{padding:14px 4px 6px;margin-bottom:12px}
+.greet small{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.greet h1{margin:4px 0 2px;font-size:28px;line-height:1.15;font-weight:750;letter-spacing:-.03em}
+.greet p{margin:0;font-size:14.5px;color:var(--muted)}
+#view.anim .greet{animation:pop .4s var(--ease) both}
+
+/* Abschnitts-Überschriften mit feiner Linie */
+.sec{align-items:center;margin:26px 4px 12px}
+.sec h2{font-size:12px;letter-spacing:.09em;white-space:nowrap}
+.sec::after{content:"";flex:1;height:1px;background:var(--line);order:1}
+.sec span{order:2;font-size:12px;white-space:nowrap}
+.bento>section>.sec:first-child,.greet+.sec{margin-top:8px}
+
+/* Karten: ruhig, feine Linie, weicher Schatten */
+.card,.tile,.jr{border-color:var(--line);box-shadow:var(--sh);border-radius:var(--r)}
+.card{padding:18px;margin-bottom:12px}
+.card .hl{align-items:center;margin-bottom:14px}
+.card .hl b{font-size:15px;font-weight:650}
+.card .hl>span{font-size:12.5px}
+.daycard{background:var(--card)}
+.quest,.quest.done{background:var(--card)}
+.quest.done{border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
+.goals{background:var(--card)}
+@media (hover:hover){
+  button.card:hover,.tile:hover,.closecard:hover,.cdown:hover{box-shadow:var(--sh-hover)}
+}
+
+/* Tageskarte: weniger Neon, mehr Klarheit */
+.ring{box-shadow:none}
+.ring.big{width:116px;height:116px}
+.ring.big>div{width:96px;height:96px;background:var(--card)}
+.ring.t2,.ring.t3,.ring.t4,.ring.t5{box-shadow:0 0 18px -4px color-mix(in srgb,var(--acc) 35%,transparent)}
+.ring.t4::before,.ring.t5::before{opacity:.35;filter:blur(10px)}
+.dc-head{gap:18px}
+.dc-head.perfect .ring.big{box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 18%,transparent)}
+.sc-t{font-size:19px;font-weight:700;letter-spacing:-.02em}
+.daycard .gl-row{gap:16px 6px;padding-top:18px}
+.gl-i.hit .mring{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent)}
+.gl-i small{font-size:11.5px}
+.gl-ok{box-shadow:0 0 0 2px var(--card);width:17px;height:17px;font-size:10px}
+.gl-i:active{transform:scale(.95)}
+
+/* Wochenstreifen */
+.wstrip{padding:14px 10px 12px}
+.ws-d{border-radius:14px;padding:6px 0 7px}
+.ws-d.sel{border-color:transparent;background:color-mix(in srgb,var(--acc2) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc2) 40%,transparent)}
+.ws-sp,.ws-sp.on{box-shadow:none}
+.ws-f{padding:10px 6px 0;margin-top:10px;border-top:1px solid var(--line);font-size:12px}
+
+/* Quests: klare Checkliste */
+.q-top{margin-bottom:12px}
+.q-tag{color:var(--muted);letter-spacing:.04em;font-size:11.5px}
+.q-xp{background:color-mix(in srgb,var(--gold) 12%,transparent);border-radius:999px;padding:3px 10px}
+.q-row{padding:12px 14px;border-radius:14px;margin-bottom:8px;transition:background .2s,border-color .2s,transform .15s var(--ease)}
+.q-row:active{transform:scale(.98)}
+.q-row .q-chk{width:26px;height:26px;border-color:var(--line2);transition:background .2s,border-color .2s,transform .25s var(--ease)}
+.q-row.on{background:color-mix(in srgb,var(--acc) 8%,var(--card2));border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+.q-row.on .q-chk{transform:scale(1.05)}
+.q-hint{margin-top:10px;text-align:center}
+
+/* Kopfzeile: Glas, kompakt */
+#top{background:rgba(11,13,17,.78);border-bottom-color:var(--line)}
+.lvl .xpbar i{box-shadow:none}
+.lvl-badge{box-shadow:0 0 0 1px var(--line2)}
+.ws-streak,.ws-streak.m15,.ws-streak.m2,.ws-streak.m3{box-shadow:none}
+
+/* Ziel-Karte oben */
+.cdown{border-radius:22px;box-shadow:var(--sh);border-color:var(--line2)}
+.cdown .cd-n>b{filter:none}
+.cdown .cd-bar i{box-shadow:none}
+
+/* Abend- und Gestern-Karte */
+.card.closecard{background:var(--card);border-color:color-mix(in srgb,var(--purple) 35%,transparent);box-shadow:var(--sh),inset 3px 0 0 var(--purple)}
+.closecard.warn{border-color:color-mix(in srgb,var(--warn) 35%,transparent);box-shadow:var(--sh),inset 3px 0 0 var(--warn)}
+.cc-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:22px;background:var(--card2);border:1px solid var(--line);flex:none}
+.closedline{padding:8px 0 4px}
+.pastbar{background:var(--card);border-color:color-mix(in srgb,var(--warn) 35%,transparent);box-shadow:var(--sh)}
+.banner{border-radius:var(--r)}
+
+/* Knöpfe */
+.btn{min-height:44px;border-radius:12px;font-weight:650}
+.btn.sm{min-height:36px;border-radius:10px}
+.btn.wide{margin-top:4px}
+.pauselink{display:block;margin:18px auto 4px;font-size:13px}
+
+/* Listen & Kacheln */
+.lrow{padding:10px 4px;border-radius:8px}
+.tile.glow,.tile.glow:hover{box-shadow:var(--sh),0 0 0 3px color-mix(in srgb,var(--gold) 12%,transparent)}
+.stk.hot{box-shadow:none}
+.stk.hot span{animation:none}
+.bdg.on span{filter:none}
+.chk.on,.ex.done .chk{animation:boing .35s var(--ease)}
+.ex{padding:14px}
+.ex.done{background:color-mix(in srgb,var(--acc) 6%,var(--card2))}
+.wbar.hit{box-shadow:none}
+.gl.full{box-shadow:none}
+
+/* Leere Zustände */
+.es{padding:26px 14px 20px}
+.es-ic{width:60px;height:60px;border-radius:20px;font-size:28px;background:var(--card2)}
+.empty{border:1px dashed var(--line2);border-radius:14px;margin:4px 0}
+
+/* Navigation */
+#tabs{background:rgba(18,21,27,.86);border-color:var(--line2)}
+#tabs button{position:relative}
+#tabs button.on::after{content:"";position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--acc)}
+
+/* Popups */
+.sh{background:#13161c}
+.sh-h h3{font-size:18px;font-weight:700;letter-spacing:-.02em}
+
+/* Fußzeile */
+.foot{text-align:center;font-size:12px;line-height:1.6;margin:18px 0 8px;opacity:.8}
+
+@media (min-width:860px){.greet h1{font-size:32px}}

@@ -166,7 +166,8 @@ function save() {
 let BOOTED = false;
 
 let SEL = today();
-let TAB = 'heute';
+// Aktueller Reiter bleibt beim Neuladen erhalten (nur für diesen Browser-Tab/diese App-Sitzung)
+let TAB = (() => { try { const t = sessionStorage.getItem('zk-tab'); return ['heute', 'essen', 'training', 'fortschritt', 'mehr'].includes(t) ? t : 'heute'; } catch (e) { return 'heute'; } })();
 const UI = { sheet: null, exSel: null, cmp: [], open: new Set() };
 let CHARTS = {};
 let DIRTY = false;
@@ -403,7 +404,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 91;
+const APP_BUILD = 92;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -575,6 +576,7 @@ function render() {
   $('#top').innerHTML = headerHTML();
   const pastBar = SEL !== today() && TAB !== 'mehr'
     ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
+  try { sessionStorage.setItem('zk-tab', TAB); } catch (e) { }
   const view = $('#view'), vk = TAB + SEL;
   view.classList.toggle('anim', vk !== UI.lastView); UI.lastView = vk; // Einblenden nur beim Wechsel, nicht bei jedem Haken
   const sy = window.scrollY, same = vk === UI.lastViewK, RSEL = '.mring,.ring';

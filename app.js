@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 100;
+const APP_BUILD = 101;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1156,7 +1156,7 @@ function vTraining(d) {
     b: '' };
   else if (p.type === 'rest') dc = { k: 'pause', ic: MOON, t: 'Erholungspause',
     tx: '',
-    b: reset + `<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button>` };
+    b: reset };
   else { const g = p.type === 'gym' ? (x.gym?.tpl === p.tpl ? x.gym : null) : null, st = trainStatus(d);
     dc = { k: p.type, ic: `<span class="dc-e">${p.icon}</span>`, t: p.type === 'gym' ? `Trainingstag · Gym ${esc(p.label)}` : 'Trainingstag · Rad',
       tx: st === 'done' ? 'Erledigt – stark! Erholung und Essen machen jetzt den Rest.' : p.type === 'gym' ? `${g ? `${g.ex.length} Übungen${S.templates[p.tpl]?.ex.some(e => e.wk) ? ` · Woche ${g.wk}` : ''}. ` : ''}Abgehakt wird auf „Heute“ über den Sport-Kreis.` : 'Zwift oder draußen – Dauer und Strecke trägst du auf „Heute“ ein.',

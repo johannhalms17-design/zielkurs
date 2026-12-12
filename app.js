@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 65;
+const APP_BUILD = 66;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -592,7 +592,6 @@ function vHeute(d) {
   const x = R(d), g = S.goals, t = totals(x), dp = dayPoints(d);
   let h = '';
   h += greetHTML(d, dp);
-  if (x.pause) h += `<div class="banner">🤒 Pause-Tag: Sport und Schritte fallen weg.</div>`;
   if (d === today()) h += closeCard();
   h += countdownBar();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
@@ -734,7 +733,7 @@ function dayCard(d, dp, x, t, g) {
   const tierLbl = curse ? ['', 'Verflucht', 'Verdammt', 'Verloren'][curse] : RING_TIERS[ringTier()];
   const head = `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
+      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}${dp.pause ? '<span class="ring-plaster" aria-hidden="true"></span>' : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag' : dp.pause ? `🤒 Pause-Tag · noch ${all - hit}` : all - hit === 1 ? 'Noch 1 Ziel bis perfekt' : `Noch ${all - hit} Ziele bis perfekt`}</div>
         <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Perfekt = <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : ''}</div>

@@ -615,3 +615,7 @@ td.r,th.r{text-align:right}
 .gl-sep::before,.gl-sep::after{content:"";flex:1;height:1px;background:var(--line)}
 .gl-sep+.gl-row{border-top:0;padding-top:10px}
 .gl-sep+.gl-row .gl-i{opacity:.7}
+/* Pause-Tag: Pflaster schräg (45°) über dem großen Ring, schneidet den Rand */
+.ring-plaster{position:absolute;right:-14px;top:8px;width:54px;height:18px;transform:rotate(45deg);z-index:3;pointer-events:none;border-radius:5px;
+  background:linear-gradient(90deg,transparent 34%,#D9B48F 34%,#D9B48F 66%,transparent 66%),radial-gradient(circle,#B08968 .9px,transparent 1.3px) 0 0/4px 4px,#E7C9A9;
+  border:1px solid #C9A27E;box-shadow:0 1px 2px rgba(17,24,39,.15)}

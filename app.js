@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 73;
+const APP_BUILD = 74;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -660,7 +660,7 @@ function dayStrip(d) {
     const fut = x > t, dp = fut ? null : dayPoints(x), r = R(x);
     const p = dp && dp.all ? Math.min(1, dp.hit / dp.all) : 0;
     const before = st ? x < st : true, empty = !fut && !hasInput(r) && !r.pause;
-    // Pause-Tag (krank): kleines Pflaster schräg über dem Ring (wie am großen Tagesring)
+    // Pause-Tag (krank): rotes Verletzungs-Kreuz am Ring (wie am großen Tagesring)
     const sick = !fut && !!r.pause;
     const mark = !fut && dp.perfect ? '🌟' : '';
     // Balken = Tagesergebnis: grün perfekt, gelb nicht perfekt (ab 50 %), rot unter 50 %; heute läuft noch
@@ -668,7 +668,7 @@ function dayStrip(d) {
     const sc = !fut && (trainStatus(x, true) === 'done' || r.extra?.done) ? 'on' : '';
     const col = !fut && dp.perfect ? 'var(--acc)' : 'var(--acc2)';
     return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'today' : ''} ${fut ? 'fut' : ''} ${before && !fut && empty ? 'pre' : ''} ${sick ? 'sick' : ''}" title="${sick ? 'Pause-Tag (krank)' : ''}" ${fut ? 'disabled' : `data-act="pickday" data-d="${x}"`}>
-      <small>${WD[dow(x)]}</small><span class="ws-r">${ring(p, col, mark, 34)}${sick ? '<i class="ws-pl" aria-label="Pause-Tag"></i>' : ''}</span><em>${+x.slice(8)}.</em><i class="ws-sp ${sc}"></i></button>`;
+      <small>${WD[dow(x)]}</small><span class="ws-r">${ring(p, col, mark, 34)}${sick ? '<i class="inj" aria-label="Pause-Tag"></i>' : ''}</span><em>${+x.slice(8)}.</em><i class="ws-sp ${sc}"></i></button>`;
   };
   // Kopf: Woche X deines Wegs + Durchgezogen-Serie; Zeile darunter: Einheiten der Woche
   const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);
@@ -733,7 +733,7 @@ function dayCard(d, dp, x, t, g) {
   const tierLbl = curse ? ['', 'Verflucht', 'Verdammt', 'Verloren'][curse] : RING_TIERS[ringTier()];
   const head = `
     <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}${dp.pause ? '<span class="ring-plaster" aria-hidden="true"></span><span class="ring-plaster x" aria-hidden="true"></span>' : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
+      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}${dp.pause ? '<span class="inj big" aria-hidden="true"></span>' : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
       <div class="grow">
         <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag' : dp.pause ? `🤒 Pause-Tag · noch ${all - hit}` : all - hit === 1 ? 'Noch 1 Ziel bis perfekt' : `Noch ${all - hit} Ziele bis perfekt`}</div>
         <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Perfekt = <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : ''}</div>
@@ -1160,7 +1160,7 @@ function vFortschritt() {
   h += `<div class="card"><div class="hl"><b>Schritte</b>${rngSel}</div>
     ${stat(sDays.map(x => x.v), S.goals.steps, fSteps)}
     ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#0D9488', colorLow: '#99F6E4', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
-    <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø · Pflaster = Pause-Tag</div></div>`;
+    <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   const zDays = span.map(d => ({ d, v: R(d).sleepH ?? null, pause: !!R(d).pause }));
   const fSleep = v => nf(v, 1) + ' h';
   h += `<div class="card"><div class="hl"><b>Schlaf</b>${rngSel}</div>
@@ -1173,7 +1173,7 @@ function vFortschritt() {
       return stat(zDays.map(x => x.v), S.goals.sleep, fSleep, extra);
     })()}
     ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#475569', colorLow: '#CBD5E1', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
-    <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø · Pflaster = Pause-Tag</div></div>`;
+    <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   h += `</div>`;
 
 
@@ -1264,8 +1264,8 @@ function drawBars(el, c) {
   const xl = days.map((d, i) => (i % every === 0 || i === n - 1) && !(i !== n - 1 && n - 1 - i < every) ? `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#6B7280">${n <= 7 ? WD[dow(d.d)] : fmtD(d.d, { day: '2-digit', month: '2-digit' })}</text>` : '').join('');
   const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#E5E7EB"/>`
     : `<path d="M${X(i)},${Y(0)} V${Y(d.v) + Math.min(4, (Y(0) - Y(d.v)) / 2)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${Y(0)} Z" fill="${c.goal && d.v >= c.goal ? c.color : c.colorLow}"/>`).join('')
-    + days.map((d, i) => { if (!d.pause) return ''; const k = Math.min(1, Math.max(.5, bw / 20)), pl = r => `<rect x="-7" y="-2.5" width="14" height="5" rx="2" fill="#E7C9A9" stroke="#C9A27E" transform="rotate(${r})"/>`;
-      return `<g transform="translate(${X(i) + bw / 2},${Y(d.v || 0) - 9}) scale(${k})">${pl(45)}${pl(-45)}</g>`; }).join('');
+    + days.map((d, i) => { if (!d.pause) return ''; const k = Math.min(1, Math.max(.55, bw / 22));
+      return `<g transform="translate(${X(i) + bw / 2},${Y(d.v || 0) - 11}) scale(${k})"><rect x="-8" y="-8" width="16" height="16" rx="4" fill="#991B1B"/><circle r="5.6" fill="#fff"/><path d="M-1.2,-3.6h2.4v2.4h2.4v2.4h-2.4v2.4h-2.4v-2.4h-2.4v-2.4h2.4z" fill="#B91C1C"/></g>`; }).join('');
   const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#B45309" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#B45309">Ziel</text>` : '';
   const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#111827" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#111827">Ø ${c.fmt(avg)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="${esc(c.label || '')}">${g}${xl}${bars}${goal}${av}<rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent"/></svg><div class="tip"></div>`;

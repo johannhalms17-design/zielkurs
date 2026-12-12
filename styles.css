@@ -603,22 +603,13 @@ td.r,th.r{text-align:right}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
-/* Pause-Tag (krank) im Wochenstreifen: gekreuztes Pflaster */
+/* Pause-Tag (krank) im Wochenstreifen */
 .ws-d.sick em,.ws-d.sick small{color:var(--muted)}
 /* Pause-Tag: Sport-Ringe abgetrennt */
 .gl-sep{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-size:11.5px;color:var(--muted)}
 .gl-sep::before,.gl-sep::after{content:"";flex:1;height:1px;background:var(--line)}
 .gl-sep+.gl-row{border-top:0;padding-top:10px}
 .gl-sep+.gl-row .gl-i{opacity:.7}
-/* Pause-Tag: Pflaster schräg (45°) über dem großen Ring, schneidet den Rand */
-.ring-plaster{position:absolute;right:-14px;top:8px;width:54px;height:18px;transform:rotate(45deg);z-index:3;pointer-events:none;border-radius:5px;
-  background:linear-gradient(90deg,transparent 34%,#D9B48F 34%,#D9B48F 66%,transparent 66%),radial-gradient(circle,#B08968 .9px,transparent 1.3px) 0 0/4px 4px,#E7C9A9;
-  border:1px solid #C9A27E;box-shadow:0 1px 2px rgba(17,24,39,.15)}
-/* Pause-Tag im Wochenstreifen: kleines Pflaster schräg am Ringrand */
-.ws-r{position:relative;display:block}
-.ws-pl{position:absolute;right:-7px;top:1px;width:22px;height:8px;transform:rotate(45deg);border-radius:3px;pointer-events:none;
-  background:linear-gradient(90deg,transparent 33%,#D9B48F 33%,#D9B48F 67%,transparent 67%),radial-gradient(circle,#B08968 .7px,transparent 1px) 0 0/3px 3px,#E7C9A9;
-  border:1px solid #C9A27E;box-shadow:0 1px 1px rgba(17,24,39,.12)}
 /* „Tag abschließen“: dunkler Anthrazit-Akzent */
 .card.closecard{background:#1F2937;border-color:#1F2937;color:#F9FAFB}
 .card.closecard:hover{background:#111827}
@@ -626,4 +617,11 @@ td.r,th.r{text-align:right}
 .closecard .cc-ic{background:rgba(255,255,255,.1)}
 .btn.dark{background:#1F2937;border-color:#1F2937;color:#fff}
 .btn.dark:hover{background:#111827}
-.ring-plaster.x{transform:rotate(-45deg)}
+/* Pause-Tag: rotes Verletzungs-Kreuz (weißer Kreis mit rotem Kreuz auf dunkelrotem Feld) */
+.ws-r{position:relative;display:block}
+.inj{position:absolute;right:-5px;top:-3px;width:15px;height:15px;border-radius:4px;background:#991B1B;pointer-events:none;z-index:3;box-shadow:0 0 0 2px var(--card)}
+.inj::before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:#fff}
+.inj::after{content:"";position:absolute;inset:4.5px;background:linear-gradient(#B91C1C,#B91C1C) center/100% 34% no-repeat,linear-gradient(#B91C1C,#B91C1C) center/34% 100% no-repeat}
+.inj.big{right:2px;top:2px;width:32px;height:32px;border-radius:8px}
+.inj.big::before{inset:5px}
+.inj.big::after{inset:9.5px}

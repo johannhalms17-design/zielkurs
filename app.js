@@ -200,8 +200,8 @@ function exHistory(name, before) {
   const out = [], n = name.toLowerCase();
   for (const d of Object.keys(S.days).sort()) {
     if (before && d >= before) continue;
-    const g = S.days[d].gym; if (!g) continue;
-    for (const e of g.ex) if (e.done && e.name.toLowerCase() === n) out.push({ d, kg: e.kg, sets: e.sets, reps: e.reps });
+    for (const g of [S.days[d].gym, S.days[d].xgym]) { if (!g) continue;
+      for (const e of g.ex) if (e.done && e.name.toLowerCase() === n) out.push({ d, kg: e.kg, sets: e.sets, reps: e.reps }); }
   }
   return out;
 }
@@ -219,25 +219,45 @@ function monthAgoHTML(e, d) {
   const m = monthAgo(e.name, d); if (!m) return '';
   return `<div class="mago">📅 Vor einem Monat (${fmtD(m.d, { day: '2-digit', month: '2-digit' })}): <b>${m.sets}×${m.reps} · ${nf(m.kg, 1)} kg</b> → heute ${deltaHTML(e.kg, m.kg)}</div>`;
 }
-function syncTpl(d, e) {
-  const t = S.templates[R(d).gym?.tpl]; if (!t) return;
+function syncTpl(d, e, g = R(d).gym) {
+  const t = S.templates[g?.tpl]; if (!t) return;
   // Nur übernehmen, wenn es keine spätere Einheit mit dieser Übung gibt
   const n = e.name.toLowerCase();
-  const later = Object.keys(S.days).some(k => k > d && S.days[k].gym?.ex.some(z => z.name.toLowerCase() === n));
+  const later = Object.keys(S.days).some(k => k > d && [S.days[k].gym, S.days[k].xgym].some(g => g?.ex.some(z => z.name.toLowerCase() === n)));
   if (later) return;
   const te = t.ex.find(z => z.name.toLowerCase() === n);
   if (te) { te.sets = e.sets; te.reps = e.reps; te.kg = e.kg; }
 }
+// Vorlage im Sport-Reiter geändert: noch nicht begonnene Einheiten werden beim nächsten Öffnen neu aufgebaut
+function tplChanged() { S.tplRev = (S.tplRev || 0) + 1; save(); render(); }
 function ensureGym(d) {
   const p = planInfo(planOf(d));
   if (p.type !== 'gym') return;
   const x = R(d);
-  if (x.gym && x.gym.tpl === p.tpl) return;
   if (x.gym && x.gym.ex.some(e => e.done)) return;
+  if (x.gym && x.gym.tpl === p.tpl && (x.gym.rev || 0) === (S.tplRev || 0)) return;
   const t = S.templates[p.tpl]; if (!t) return;
   const wk = weekAB(d);
-  W(d).gym = { tpl: p.tpl, wk, ex: t.ex.filter(e => !e.wk || e.wk === wk).map(e => ({ ...e, done: false })), treadmill: false };
+  W(d).gym = { tpl: p.tpl, wk, rev: S.tplRev || 0, ex: t.ex.filter(e => !e.wk || e.wk === wk).map(e => ({ ...e, done: false })), treadmill: !!x.gym?.treadmill };
   save();
+}
+// Gym-Zusatzeinheit: gleiche Übungen wie der Trainingstag. Bei A/B-Übungen gilt die Woche,
+// die bei diesem Trainingstag zuletzt dran war – so bleibt der Rhythmus der normalen Einheiten unberührt.
+function lastWk(tpl, d) {
+  for (const k of Object.keys(S.days).filter(k => k <= d).sort().reverse())
+    for (const g of [S.days[k].xgym, S.days[k].gym]) if (g?.tpl === tpl && g.wk && g.ex.some(e => e.done)) return g.wk;
+  return weekAB(d);
+}
+function startXGym(d, tpl) {
+  const t = S.templates[tpl]; if (!t) return;
+  const wk = lastWk(tpl, d);
+  W(d).xgym = { tpl, wk, ex: t.ex.filter(e => !e.wk || e.wk === wk).map(e => ({ ...e, done: false })) };
+}
+// Alle Übungen der Zusatzeinheit abgehakt → Zusatzeinheit zählt (und umgekehrt)
+function syncXGym(d) {
+  const x = W(d), g = x.xgym; if (!g) return;
+  const all = g.ex.length > 0 && g.ex.every(e => e.done);
+  x.extra = all ? { type: 'gym', sub: g.tpl, done: true } : null;
 }
 // Wochenwechsel A/B: Woche A beginnt am Mo, 14.12.2026, danach immer im Wechsel
 const AB_ANCHOR = '2026-12-14';
@@ -311,7 +331,7 @@ function allDates() {
   return [...s].filter(d => d <= today()).sort();
 }
 // Echte Eingabe an einem Tag (nicht nur angesehen)
-const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.gym?.treadmill || x.extra?.done || x.gym?.ex.some(e => e.done));
+const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.gym?.treadmill || x.extra?.done || x.gym?.ex.some(e => e.done) || x.xgym?.ex.some(e => e.done));
 // Erster Tag = Tag des Startgewichts. Davor ist nichts sichtbar.
 // Ohne Startgewicht gibt es noch keinen Tag 1 – dann wird nichts ausgeblendet
 const minDay = () => { const s = sortedW()[0]?.date; return !s ? '2000-01-01' : s < today() ? s : today(); };
@@ -383,7 +403,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 88;
+const APP_BUILD = 90;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1016,7 +1036,7 @@ function trainCard(d) {
   else if (p.type === 'gym' && x.gym) info = `${x.gym.ex.filter(e => e.done).length} / ${x.gym.ex.length} Übungen abgehakt`;
   else info = st === 'missed' ? '<span class="bad">Nicht erledigt</span>' : 'Noch offen';
   return `<div class="card"><div class="hl"><b>${p.icon} Training: ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b></div>
-    <div class="inrow"><div class="grow">${info}</div><button class="btn sm" data-act="tab" data-tab="training">${st === 'done' || st === 'rest' ? 'Ansehen' : 'Öffnen'} ›</button></div></div>`;
+    <div class="inrow"><div class="grow">${info}</div><button class="btn sm" data-act="sheet" data-k="qtrain">${st === 'done' || st === 'rest' ? 'Ansehen' : 'Öffnen'} ›</button></div></div>`;
 }
 function weekStrip(d) {
   const ws = weekStart(d), w = weekInfo(ws);
@@ -1076,52 +1096,79 @@ function copySource(d) {
 }
 
 /* ----- TRAINING ----- */
-function vTraining(d) {
-  ensureGym(d);
-  const x = R(d), p = planInfo(planOf(d)), st = trainStatus(d);
-  // Kein freies Auswählen: es gilt der Wochenplan. Ausnahmen nur über „Verschieben“.
-  const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
-  let h = secHead('Diese Woche') + weekStrip(d) + secHead(d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' })));
-  h += `<div class="card dayplan"><div class="dp-l">
-      <b>${p.icon} ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}</div>
-    <div class="dp-r">${x.plan ? `<button class="btn sm ghost" data-act="planreset">Wie geplant</button>` : ''}<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button></div></div>`;
-  if (x.pause) h += `<div class="banner">🤒 Heute ist Pause. Trainier erst wieder, wenn du dich gesund fühlst – und steig dann mit etwa 60 % ein.</div>`;
-
-  if (p.type === 'gym' && x.gym) {
-    const done = x.gym.ex.filter(e => e.done).length, n = x.gym.ex.length;
-    const tplHasAB = S.templates[p.tpl]?.ex.some(e => e.wk);
-    h += `<div class="card"><div class="hl"><b>Gym ${esc(p.label)}${tplHasAB ? ` <span class="wkab">Woche ${weekAB(d)}</span>` : ''}</b><span>${done} / ${n} abgehakt</span></div>${bar(done, n)}
-      ${st === 'done' ? `<div class="donebig">✅ Einheit erledigt, zählt für diese Woche</div>` : `<div class="last">Hak alle Übungen ab, dann zählt die Einheit.</div>`}</div>`;
-    x.gym.ex.forEach((e, i) => {
+// Abhak-Liste einer Gym-Einheit (normal: tag '', Zusatzeinheit: tag 'x')
+function exList(d, g, tag) {
+  let h = '';
+  g.ex.forEach((e, i) => {
       const hist = exHistory(e.name, d), last = hist.at(-1);
       h += `<div class="ex ${e.done ? 'done' : ''}">
-        <button class="chk" data-act="exdone" data-i="${i}" aria-label="Abhaken">${e.done ? '✓' : ''}</button>
-        <div class="grow"><div class="exn"><span>${esc(e.name)}</span><span><button class="mini" data-act="exren" data-i="${i}" title="Umbenennen">✏️</button><button class="mini" data-act="exdel" data-i="${i}" title="Entfernen">✕</button></span></div>
+        <button class="chk" data-act="exdone" data-i="${i}" data-g="${tag}" aria-label="Abhaken">${e.done ? '✓' : ''}</button>
+        <div class="grow"><div class="exn"><span>${esc(e.name)}</span><span><button class="mini" data-act="exren" data-i="${i}" data-g="${tag}" title="Umbenennen">✏️</button><button class="mini" data-act="exdel" data-i="${i}" data-g="${tag}" title="Entfernen">✕</button></span></div>
           <div class="exf">
-            <div class="stp"><small>Sätze</small><div class="sv"><button data-act="exstep" data-i="${i}" data-f="sets" data-n="-1">−</button><b>${e.sets}</b><button data-act="exstep" data-i="${i}" data-f="sets" data-n="1">+</button></div></div>
-            <div class="stp"><small>Wdh.</small><div class="sv"><button data-act="exstep" data-i="${i}" data-f="reps" data-n="-1">−</button><b>${e.reps}</b><button data-act="exstep" data-i="${i}" data-f="reps" data-n="1">+</button></div></div>
-            <div class="stp"><small>kg</small><div class="sv"><button data-act="exstep" data-i="${i}" data-f="kg" data-n="-2.5">−</button><input type="number" inputmode="decimal" step="0.5" value="${e.kg}" data-chg="exkg" data-i="${i}" aria-label="Gewicht"><button data-act="exstep" data-i="${i}" data-f="kg" data-n="2.5">+</button></div></div>
+            <div class="stp"><small>Sätze</small><div class="sv"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="sets" data-n="-1">−</button><b>${e.sets}</b><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="sets" data-n="1">+</button></div></div>
+            <div class="stp"><small>Wdh.</small><div class="sv"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="reps" data-n="-1">−</button><b>${e.reps}</b><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="reps" data-n="1">+</button></div></div>
+            <div class="stp"><small>kg</small><div class="sv"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="kg" data-n="-2.5">−</button><input type="number" inputmode="decimal" step="0.5" value="${e.kg}" data-chg="exkg" data-i="${i}" data-g="${tag}" aria-label="Gewicht"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="kg" data-n="2.5">+</button></div></div>
           </div>
           <div class="last">${last ? `Letztes Mal (${fmtD(last.d, { day: '2-digit', month: '2-digit' })}): ${last.sets}×${last.reps} · ${nf(last.kg, 1)} kg` : 'Zum ersten Mal dabei – leg einen Startwert fest'}</div>
           ${monthAgoHTML(e, d)}
         </div></div>`;
     });
-    h += `<button class="btn ghost wide" data-act="exadd" style="margin-bottom:12px">+ Übung hinzufügen</button>`;
-    const tm = S.treadmill;
-    h += `<div class="tread ${x.gym.treadmill ? 'on' : ''}"><button class="chk ${x.gym.treadmill ? 'on' : ''}" data-act="tread" aria-label="Laufband abhaken">${x.gym.treadmill ? '✓' : ''}</button>
-      <div class="grow"><b>⛰️ Laufband-Bonus</b><div class="last">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % Steigung · +${BONUS_XP} XP am perfekten Tag und +${nf(treadSteps())} Schritte</div></div></div>`;
-  } else if (p.type === 'rad') {
-    h += rideCard(x);
-  } else if (p.type === 'rest') {
-    h += `<div class="card">${emptyState('😴', 'Heute ist Ruhetag', 'Willst du doch trainieren? Tausch die Einheit oben über „Verschieben“.')}</div>`;
-  }
-  h += extraCard(d);
   return h;
+}
+
+function vTraining(d) {
+  // Sport-Reiter = Planung („Datenbank“): Regelwoche, Trainingstage mit Übungen, diese Woche verschieben.
+  // Trainiert und abgehakt wird auf „Heute“ über den Sport-Kreis.
+  const x = R(d), p = planInfo(planOf(d));
+  const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
+  let h = secHead('Diese Woche') + weekStrip(d) + secHead(d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' })));
+  h += `<div class="card dayplan"><div class="dp-l">
+      <b>${p.icon} ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}</div>
+    <div class="dp-r">${x.plan ? `<button class="btn sm ghost" data-act="planreset">Wie geplant</button>` : ''}<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button></div></div>
+    ${p.type !== 'rest' && d >= addDays(today(), -1) && d <= today() ? `<button class="btn wide" data-act="trainhome" style="margin:-4px 0 12px">Training öffnen (auf „Heute“)</button>` : ''}`;
+  h += planSection();
+  return h;
+}
+// Planung: Regelwoche, Trainingstage (Übungen austauschen, Sätze/Wdh./kg, Woche A/B), Laufband
+function planSection() {
+  let h = secHead('Regelwoche') + `<div class="card"><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="last">Gilt für jede Woche. Einzelne Tage tauschst du oben über „Verschieben“.</div></div>`;
+  h += secHead('Trainingstage');
+  for (const [k, t] of Object.entries(S.templates)) {
+    const g = 'tp' + k, ab = t.ex.some(e => e.wk);
+    h += `<div class="card grp ${UI.open.has(g) ? 'open' : ''}"><h3 data-act="grp" data-g="${g}" role="button" tabindex="0">🏋️ ${esc(t.name)} <small class="muted" style="font-weight:400">· ${t.ex.length} Übungen${ab ? ' · A/B' : ''}</small></h3>
+      <label class="fld"><span>Name</span><input type="text" data-set="templates.${k}.name" value="${esc(t.name)}"></label>
+      ${t.ex.map((e, i) => `<div class="tpx">
+        <div class="tpx-h"><input type="text" data-set="templates.${k}.ex.${i}.name" value="${esc(e.name)}" aria-label="Übung"><button class="mini" data-act="tplexmv" data-k="${k}" data-i="${i}" data-n="-1" title="Nach oben" ${i ? '' : 'disabled'}>↑</button><button class="mini" data-act="tplexdel" data-k="${k}" data-i="${i}" title="Entfernen">✕</button></div>
+        <div class="tpx-f">
+          <label><small>Sätze</small><input type="number" inputmode="numeric" data-set="templates.${k}.ex.${i}.sets" value="${e.sets}"></label>
+          <label><small>Wdh.</small><input type="number" inputmode="numeric" data-set="templates.${k}.ex.${i}.reps" value="${e.reps}"></label>
+          <label><small>kg</small><input type="number" inputmode="decimal" step="0.5" data-set="templates.${k}.ex.${i}.kg" value="${e.kg}"></label>
+          <label><small>Woche</small><select data-set="templates.${k}.ex.${i}.wk">${[['', 'jede'], ['A', 'A'], ['B', 'B']].map(([v, l]) => `<option value="${v}" ${(e.wk || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div></div>`).join('') || '<div class="empty">Noch keine Übungen.</div>'}
+      <div class="btnrow" style="margin-top:10px"><button class="btn ghost" data-act="tplexadd" data-k="${k}">+ Übung</button><button class="btn sm ghost" data-act="delgymtpl" data-k="${k}">Trainingstag löschen</button></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Übung austauschen: Namen überschreiben. Der Verlauf („Letztes Mal“) hängt am Namen und startet beim neuen Namen frisch. Kilos, die du beim Training änderst, landen automatisch hier.</p></div>`;
+  }
+  h += `<button class="btn ghost wide" data-act="addgymtpl" style="margin-bottom:12px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>`;
+  const tm = S.treadmill;
+  h += secHead('Laufband') + `<div class="card"><div class="formgrid">
+    ${fld('Tempo (km/h)', 'treadmill.speed', tm.speed, 'step="0.1"')}${fld('Steigung (%)', 'treadmill.incline', tm.incline)}
+    ${fld('Dauer (Min.)', 'treadmill.minutes', tm.minutes)}${fld('Schrittlänge (m)', 'treadmill.stride', tm.stride, 'step="0.01"')}
+  </div><div class="last">= ca. ${nf(treadSteps())} Schritte pro Einheit</div></div>`;
+  return h;
+}
+// Laufband-Zeile im Trainingsfenster (Bonus an Gym-Tagen)
+function treadRow(x) {
+  const tm = S.treadmill;
+  return `<div class="tread ${x.gym.treadmill ? 'on' : ''}"><button class="chk ${x.gym.treadmill ? 'on' : ''}" data-act="tread" aria-label="Laufband abhaken">${x.gym.treadmill ? '✓' : ''}</button>
+      <div class="grow"><b>⛰️ Laufband-Bonus</b><div class="last">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % Steigung · +${BONUS_XP} XP am perfekten Tag und +${nf(treadSteps())} Schritte</div></div></div>`;
 }
 // Optionale Zusatzeinheit am Samstag/Sonntag: zählt für die Woche (gegen den 💀) und bringt XP
 // Zusatzeinheit: erst Gym oder Rad, dann welches Training bzw. Draußen/Zwift
 const EX_TYPES = [['gym', '🏋️ Gym'], ['rad', '🚴 Rad']];
 const exSubs = type => type === 'rad' ? [['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']] : Object.entries(S.templates).map(([k, t]) => [k, t.name]);
+// Welche Gym-Einheit ein Button meint: data-g="x" = Zusatzeinheit, sonst die normale
+const gSess = el => el.dataset.g === 'x' ? R(SEL).xgym : R(SEL).gym;
 function extraLabel(e) {
   if (!e) return '';
   const ty = EX_TYPES.find(z => z[0] === e.type)?.[1] || '🏃 Einheit', sub = e.sub ? exSubs(e.type).find(z => z[0] === e.sub)?.[1] : '';
@@ -1130,20 +1177,31 @@ function extraLabel(e) {
 // Werte einer Rad-Zusatzeinheit kurz zusammengefasst (wie bei der normalen Radeinheit)
 const exRideSum = e => e?.type !== 'rad' ? '' : [e.min ? `${nf(e.min)} Min.` : '', e.km ? `${nf(e.km, 1)} km` : '', e.sub === 'outdoor' ? (e.speed ? `Ø ${nf(e.speed, 1)} km/h` : '') : (e.watt ? `Ø ${nf(e.watt)} W` : '')].filter(Boolean).join(' · ');
 function extraPicker(d) {
-  const e = R(d).extra;
+  const e = R(d).extra, xg = R(d).xgym;
+  if (xg) { const done = xg.ex.filter(z => z.done).length, ab = S.templates[xg.tpl]?.ex.some(z => z.wk);
+    return `<p class="muted" style="margin:0 0 8px;font-size:13px"><b>🏋️ Gym · ${esc(S.templates[xg.tpl]?.name || xg.tpl)}</b>${ab ? ` · <span class="wkab">Woche ${xg.wk}</span>` : ''} · ${done} / ${xg.ex.length} abgehakt${e?.done ? ` · <b class="good">+${EXTRA_XP} XP</b>` : ` · alle abgehakt = +${EXTRA_XP} XP`}</p>${bar(done, xg.ex.length)}`
+      + exList(d, xg, 'x')
+      + `<div class="btnrow" style="margin-bottom:4px"><button class="btn ghost" data-act="exadd" data-g="x">+ Übung hinzufügen</button><button class="btn sm ghost" data-act="xgymdel">Verwerfen</button></div>`; }
   if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px"><b>${extraLabel(e)}</b>${exRideSum(e) ? ` · ${exRideSum(e)}` : ''} zählt für diese Woche und bringt <b class="good">+${EXTRA_XP} XP</b>.</p>
     <button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>`;
   const pk = UI.exPick || {}, subs = pk.type ? exSubs(pk.type) : [];
-  return `<p class="muted" style="margin:0 0 10px;font-size:13px">Eine Zusatzeinheit bringt +${EXTRA_XP} XP. Sie nimmt einen offenen 💀 weg, sonst zählt sie als Bonus.</p>
+  return `<p class="muted" style="margin:0 0 10px;font-size:13px">Eine Zusatzeinheit bringt +${EXTRA_XP} XP. Sie nimmt einen offenen 💀 weg, sonst zählt sie als Bonus. Gym läuft wie ein normales Training mit Abhaken.</p>
     <div class="seg" style="margin-bottom:10px">${EX_TYPES.map(([v, l]) => `<button class="${pk.type === v ? 'on' : ''}" data-act="expick" data-t="${v}">${l}</button>`).join('')}</div>
     ${pk.type ? `<div class="seg ex-subs" style="margin-bottom:12px;flex-wrap:wrap">${subs.map(([v, l]) => `<button class="${pk.sub === v ? 'on' : ''}" data-act="expick" data-t="${pk.type}" data-s="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
     ${pk.type === 'rad' && pk.sub ? (() => { const out = pk.sub === 'outdoor', v = pk.vals || {};
       const f = (lbl, key, step, ph) => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="exf" data-k="${key}" placeholder="${ph}" value="${v[key] ?? ''}"></label>`;
       return `<div class="grid3" style="margin-bottom:12px">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>`; })() : ''}
-    <button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>Zusatzeinheit erledigt</button>`;
+    ${pk.type === 'gym' ? `<button class="btn wide" data-act="xgymstart" data-s="${pk.sub || ''}" ${pk.sub ? '' : 'disabled'}>Training starten</button>` : `<button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>Zusatzeinheit erledigt</button>`}`;
 }
 function extraCard(d) {
-  const e = R(d).extra;
+  const e = R(d).extra, xg = R(d).xgym;
+  if (xg) {
+    const done = xg.ex.filter(z => z.done).length, n = xg.ex.length, ab = S.templates[xg.tpl]?.ex.some(z => z.wk);
+    return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>Zusatzeinheit · Gym ${esc(S.templates[xg.tpl]?.name || xg.tpl)}${ab ? ` <span class="wkab">Woche ${xg.wk}</span>` : ''}</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `${done} / ${n} abgehakt`}</span></div>${bar(done, n)}
+      <div class="last">${e?.done ? 'Alle Übungen erledigt, die Zusatzeinheit zählt.' : `Hak alle Übungen ab, dann zählt die Zusatzeinheit (+${EXTRA_XP} XP).`}</div></div>`
+      + exList(d, xg, 'x')
+      + `<div class="btnrow" style="margin-bottom:12px"><button class="btn ghost" data-act="exadd" data-g="x">+ Übung hinzufügen</button><button class="btn sm ghost" data-act="xgymdel">Verwerfen</button></div>`;
+  }
   return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>Zusatzeinheit</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `optional · +${EXTRA_XP} XP`}</span></div>
     ${extraPicker(d)}</div>`;
 }
@@ -1243,10 +1301,6 @@ function vMehr() {
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
   </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}
     <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">+ Neues Ziel hinzufügen</button></div>`;
-  h += secHead('Training') + `<div class="card grp ${UI.open.has('g4') ? 'open' : ''}"><h3 data-act="grp" data-g="g4" role="button" tabindex="0">Wochenplan</h3><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
-    <details><summary>Trainingstage verwalten</summary>${Object.entries(S.templates).map(([k, t]) => `<div class="lrow"><span><b>${esc(t.name)}</b><br><small class="muted">${t.ex.map(e => `${esc(e.name)}${e.wk ? ` (Wo. ${e.wk})` : ''} ${e.sets}×${e.reps} ${nf(e.kg, 1)} kg`).join(' · ') || 'noch keine Übungen'}</small></span><button class="mini" data-act="delgymtpl" data-k="${k}">✕</button></div>`).join('')}
-    <button class="btn ghost wide" data-act="addgymtpl" style="margin-top:8px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>
-    <p class="muted" style="font-size:12px">Übungen und Gewichte änderst du direkt beim Training – die App merkt sich alles fürs nächste Mal.</p></details></div>`;
   { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
     h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
       <div class="lrow"><span>📚 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Min. spazieren</span></div>
@@ -1264,10 +1318,6 @@ function vMehr() {
       `<div class="inrow" style="align-items:center;margin-top:8px"><span class="grow">${t}<br><small class="muted">${sub}</small></span><input type="time" data-set="${k}" value="${esc(v)}" style="max-width:110px"></div>`).join('')}
     <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
-  h += `<div class="card grp ${UI.open.has('g8') ? 'open' : ''}"><h3 data-act="grp" data-g="g8" role="button" tabindex="0">Laufband</h3><div class="formgrid">
-    ${fld('Tempo (km/h)', 'treadmill.speed', tm.speed, 'step="0.1"')}${fld('Steigung (%)', 'treadmill.incline', tm.incline)}
-    ${fld('Dauer (Min.)', 'treadmill.minutes', tm.minutes)}${fld('Schrittlänge (m)', 'treadmill.stride', tm.stride, 'step="0.01"')}
-  </div><div class="last">= ca. ${nf(treadSteps())} Schritte pro Einheit</div></div>`;
   h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
     <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
@@ -1432,9 +1482,10 @@ function renderSheet() {
     if (st === 'rest') inner = `<div class="empty">😴 Ruhetag – heute darfst du die Füße hochlegen.</div>`;
     else if (p.type === 'gym') {
       ensureGym(SEL); const gx = R(SEL).gym;
-      inner = gx && gx.ex.length ? gx.ex.map((e, i) => `<button class="qex ${e.done ? 'on' : ''}" data-act="exdone" data-i="${i}"><span class="chk ${e.done ? 'on' : ''}">${e.done ? '✓' : ''}</span><span class="grow"><b>${esc(e.name)}</b><small>${e.sets}×${e.reps} · ${nf(e.kg, 1)} kg</small></span></button>`).join('')
-        + `<div class="last">Gewichte änderst du im Bereich Sport. Sind alle Übungen abgehakt, zählt das Training.</div>`
-        : `<div class="empty">Für diesen Tag sind noch keine Übungen angelegt.</div>`;
+      const ab = S.templates[gx?.tpl]?.ex.some(e => e.wk), dn = gx ? gx.ex.filter(e => e.done).length : 0;
+      inner = gx && gx.ex.length ? `<div class="last" style="margin-top:0">${ab ? `<span class="wkab">Woche ${gx.wk}</span> · ` : ''}${dn} / ${gx.ex.length} abgehakt · sind alle abgehakt, zählt das Training.</div>${bar(dn, gx.ex.length)}`
+          + exList(SEL, gx, '') + `<button class="btn ghost wide" data-act="exadd" data-g="" style="margin-bottom:12px">+ Übung hinzufügen</button>` + treadRow(R(SEL))
+        : `<div class="empty">Für diesen Tag sind noch keine Übungen angelegt. Das machst du im Sport-Reiter unter „Trainingstage“.</div>`;
     } else if (p.type === 'rad') {
       // Alle drei Werte wie im Sport-Reiter: Dauer, Strecke und je nach Art Ø Watt (Zwift) bzw. Ø km/h (draußen)
       const r = dx.ride || {}, mode = r.mode || 'zwift', out = mode === 'outdoor';
@@ -1678,7 +1729,8 @@ const ACT = {
   pause: () => commit(() => { const x = W(SEL); x.pause = !x.pause; }),
   ywater: b => { const y = cdate(); commit(() => { const x = W(y); x.water = Math.max(0, x.water + +b.dataset.n); }, true, y); yAfter(); },
   ymeal: () => openSheet({ kind: 'meal', fromEnd: true, date: cdate(), tab: S.mealTpls.length ? 'tpl' : 'food', q: '', food: null, grams: 100, tpl: null, portion: 1, newType: 'food' }),
-  ytrain: () => { SEL = cdate(); UI.sheet = null; TAB = 'training'; render(); scrollTo(0, 0); },
+  ytrain: () => { SEL = cdate(); TAB = 'heute'; openSheet({ kind: 'qtrain' }); },
+  trainhome: () => { TAB = 'heute'; openSheet({ kind: 'qtrain' }); },
   supps: () => commit(() => { const x = W(SEL); x.supps = !x.supps; }),
   ysupps: () => { const y = cdate(); commit(() => { W(y).supps = true; }, true, y); yAfter(); },
   ytread: () => { const y = cdate(); commit(() => { W(y).gym.treadmill = true; }, true, y); yAfter(); },
@@ -1782,37 +1834,46 @@ const ACT = {
     });
     closeSheet(); toast(`↔ ${planInfo(pf).label} jetzt am ${fmtD(to)}`, 'pts');
   },
+  // Gym-Zusatzeinheit starten bzw. öffnen: ab ins Abhak-Menü im Sport-Reiter
+  xgymstart: b => {
+    const tpl = b.dataset.s;
+    if (tpl && !R(SEL).xgym) { startXGym(SEL, tpl); save(); }
+    UI.exPick = null; render(); // bleibt im Fenster „Zusatzeinheit“ – dort wird abgehakt
+  },
+  xgymdel: () => { if (!confirm('Gym-Zusatzeinheit verwerfen? Abgehakte Übungen gehen dabei verloren.')) return;
+    commit(() => { const x = W(SEL); x.xgym = null; if (x.extra?.type === 'gym') x.extra = null; }); },
   moveskip: () => { commit(() => { const x = W(SEL); x.plan = 'rest'; x.moved = 'skip'; if (x.gym && !x.gym.ex.some(e => e.done)) x.gym = null; }); closeSheet(); },
   exdone: b => {
-    const e = R(SEL).gym.ex[+b.dataset.i];
+    const isX = b.dataset.g === 'x', g = isX ? R(SEL).xgym : R(SEL).gym, e = g.ex[+b.dataset.i], had = !!R(SEL).extra?.done;
     const hist = exHistory(e.name, SEL), best = hist.length ? Math.max(...hist.map(h => h.kg)) : null;
-    commit(() => { e.done = !e.done; });
+    commit(() => { e.done = !e.done; if (isX) syncXGym(SEL); });
+    if (isX && !had && R(SEL).extra?.done) toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl');
     if (e.done && best != null && e.kg > best && e.prShown !== e.kg) { e.prShown = e.kg; save(); toast(`🏆 Neuer Rekord: ${esc(e.name)} ${nf(e.kg, 1)} kg`, 'lvl'); confetti(); }
   },
   exstep: b => commit(() => {
-    const e = R(SEL).gym.ex[+b.dataset.i], f = b.dataset.f, n = +b.dataset.n;
+    const g = gSess(b), e = g.ex[+b.dataset.i], f = b.dataset.f, n = +b.dataset.n;
     e[f] = f === 'kg' ? Math.max(0, r1(e[f] + n)) : Math.max(1, e[f] + n);
-    syncTpl(SEL, e);
+    syncTpl(SEL, e, g);
   }),
-  exadd: () => {
+  exadd: b => {
     const name = (prompt('Name der Übung (wird auch für künftige Einheiten gespeichert):') || '').trim(); if (!name) return;
     commit(() => {
-      const ex = { name, sets: 3, reps: 10, kg: 20 };
-      W(SEL).gym.ex.push({ ...ex, done: false });
-      const t = S.templates[R(SEL).gym.tpl];
+      const ex = { name, sets: 3, reps: 10, kg: 20 }, g = gSess(b);
+      g.ex.push({ ...ex, done: false }); if (b.dataset.g === 'x') syncXGym(SEL);
+      const t = S.templates[g.tpl];
       if (t && !t.ex.some(z => z.name.toLowerCase() === name.toLowerCase())) t.ex.push(ex);
     });
   },
   exren: b => {
-    const e = R(SEL).gym.ex[+b.dataset.i], old = e.name;
+    const g = gSess(b), e = g.ex[+b.dataset.i], old = e.name;
     const name = (prompt('Neuer Name:', old) || '').trim(); if (!name || name === old) return;
-    commit(() => { e.name = name; const t = S.templates[R(SEL).gym.tpl]; const te = t?.ex.find(z => z.name === old); if (te) te.name = name; });
+    commit(() => { e.name = name; const t = S.templates[g.tpl]; const te = t?.ex.find(z => z.name === old); if (te) te.name = name; });
   },
   exdel: b => {
-    const i = +b.dataset.i, e = R(SEL).gym.ex[i];
+    const g = gSess(b), i = +b.dataset.i, e = g.ex[i];
     if (!confirm(`„${e.name}“ aus dieser Einheit entfernen?`)) return;
     const alsoTpl = confirm('Auch dauerhaft aus dem Trainingstag entfernen?');
-    commit(() => { R(SEL).gym.ex.splice(i, 1); if (alsoTpl) { const t = S.templates[R(SEL).gym.tpl]; if (t) t.ex = t.ex.filter(z => z.name !== e.name); } });
+    commit(() => { g.ex.splice(i, 1); if (b.dataset.g === 'x') syncXGym(SEL); if (alsoTpl) { const t = S.templates[g.tpl]; if (t) t.ex = t.ex.filter(z => z.name !== e.name); } });
   },
   tread: () => commit(() => { const g = W(SEL).gym; g.treadmill = !g.treadmill; }),
   ridemode: b => commit(() => { const x = W(SEL); x.ride = { ...(x.ride || {}), mode: b.dataset.m }; }),
@@ -1903,6 +1964,12 @@ const ACT = {
     }
     S.photoCount = Math.max(0, (S.photoCount || 0) - UI.cmp.length); UI.cmp = []; save(); loadPhotos();
   },
+  tplexadd: b => { const k = b.dataset.k, name = (prompt('Name der Übung:') || '').trim(); if (!name) return;
+    S.templates[k].ex.push({ name, sets: 3, reps: 10, kg: 20 }); tplChanged(); },
+  tplexdel: b => { const t = S.templates[b.dataset.k], e = t.ex[+b.dataset.i]; if (!confirm(`„${e.name}“ aus „${t.name}“ entfernen?`)) return;
+    t.ex.splice(+b.dataset.i, 1); tplChanged(); },
+  tplexmv: b => { const t = S.templates[b.dataset.k], i = +b.dataset.i, j = i + +b.dataset.n; if (j < 0 || j >= t.ex.length) return;
+    [t.ex[i], t.ex[j]] = [t.ex[j], t.ex[i]]; tplChanged(); },
   addgymtpl: () => {
     const name = (prompt('Name des Trainingstags (z. B. Ganzkörper):') || '').trim(); if (!name) return;
     S.templates['t' + uid()] = { name, ex: [] }; save(); render(); toast('Angelegt. Du findest den Trainingstag jetzt im Wochenplan.', 'pts');
@@ -1952,7 +2019,7 @@ const CHG = {
     if (x.gym && x.gym.ex.some(e => e.done) && !confirm('Für diesen Tag sind schon Übungen abgehakt. Trotzdem wechseln? (Die Häkchen gehen verloren.)')) { render(); return; }
     commit(() => { const w = W(SEL); w.plan = t.value === S.weekPlan[dow(SEL)] ? null : t.value; w.gym = null; });
   },
-  exkg: t => commit(() => { const e = R(SEL).gym.ex[+t.dataset.i], v = num(t.value); if (v != null) { e.kg = Math.max(0, v); syncTpl(SEL, e); } }, false),
+  exkg: t => commit(() => { const g = gSess(t), e = g.ex[+t.dataset.i], v = num(t.value); if (v != null) { e.kg = Math.max(0, v); syncTpl(SEL, e, g); } }, false),
   exf: t => { UI.exPick = UI.exPick || {}; (UI.exPick.vals ||= {})[t.dataset.k] = num(t.value); },
   ridef: t => commit(() => { const x = W(SEL); x.ride = x.ride || { mode: 'zwift' }; x.ride[t.dataset.k] = num(t.value); }, false),
   exsel: t => { UI.exSel = t.value; render(); },
@@ -1978,12 +2045,12 @@ function setSetting(t) {
     v = v === '' ? null : num(v);
     if (v == null && !('nullable' in t.dataset)) return;
   } else if ((t.type === 'date' || t.type === 'time') && !v) return;
-  o[k] = v; save();
+  o[k] = v; if (path[0] === 'templates') S.tplRev = (S.tplRev || 0) + 1; save();
   t.tagName === 'SELECT' ? render() : scheduleRender();
 }
 
 // Vergangene Tage sind zu. Ausnahme: gestern (noch nicht abgeschlossen) Wasser und Schritte.
-const DAY_ACT = new Set(['water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
+const DAY_ACT = new Set(['xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
   'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exstep', 'exadd', 'exren', 'exdel', 'tread',
   'ridemode', 'ridedone', 'rideundo', 'addmeal', 'pickfood', 'picktpl', 'savenew', 'stdday', 'copyday', 'delmeal']);
 const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 'ridef', 'photo', 'yphoto']);

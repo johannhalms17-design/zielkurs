@@ -1,6 +1,6 @@
 // Offline-Cache: immer zuerst die neueste Version laden, ohne Netz aus dem Cache
-const CACHE = 'zielkurs-v74';
-const FILES = ['./', 'index.html', 'styles.css?v=74', 'app.js?v=74', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp'];
+const CACHE = 'zielkurs-v75';
+const FILES = ['./', 'index.html', 'styles.css?v=75', 'app.js?v=75', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -26,18 +26,31 @@ self.addEventListener('fetch', e => {
 /* ---------- Abend-Erinnerung ---------- */
 const pad = n => String(n).padStart(2, '0');
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-// Periodic Sync (installierte App auf Android): ab der eingestellten Uhrzeit einmal pro Tag erinnern
+// Periodic Sync (installierte App auf Android): abends „Beende deinen Tag“, morgens „Gestern abschließen“,
+// ab der Sperrzeit „Gestern ist verfallen“ – jeweils einmal pro Tag und nur, solange der Tag offen ist
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hmin = v => { const [a, b] = String(v).split(':').map(Number); return a * 60 + (b || 0); };
 self.addEventListener('periodicsync', e => {
   if (e.tag !== 'zk-endday') return;
   e.waitUntil((async () => {
     const c = await caches.open('zielkurs-state'), r = await c.match('zk-reminder.json');
     if (!r) return;
-    const info = await r.json(), t = todayStr();
-    if (!info.on || info.closed === t || info.notified === t) return;
-    const [hh, mm] = (info.time || '22:00').split(':').map(Number), now = new Date();
-    if (now.getHours() * 60 + now.getMinutes() < hh * 60 + mm) return;
-    await self.registration.showNotification('🌙 Beende deinen Tag', { body: 'Schritte, Wasser & Co. final eintragen und abschließen.', tag: 'endday', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './#abschluss' } });
-    await c.put('zk-reminder.json', new Response(JSON.stringify({ ...info, notified: t }), { headers: { 'Content-Type': 'application/json' } }));
+    const info = await r.json(), now = new Date(), t = ymd(now), yd = new Date(now); yd.setDate(yd.getDate() - 1);
+    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), until = (info.until ?? 10) * 60;
+    if (!info.on) return;
+    const sent = info.sent || {}, open = d => !(info.closedDays || []).includes(d) && info.start && info.start <= d;
+    const list = [
+      { k: 'eve', from: hmin(info.time || '22:00'), to: 24 * 60, d: t, title: '🌙 Beende deinen Tag', body: 'Schritte, Wasser & Co. eintragen und abschließen.', url: './#abschluss', tag: 'endday' },
+      { k: 'morn', from: hmin(info.morning || '06:00'), to: until, d: y, title: '🌅 Gestern abschließen', body: `Bis ${until / 60} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.`, url: './#abschluss', tag: 'endday' },
+      { k: 'lapse', from: until, to: until + 4 * 60, d: y, title: '🔒 Gestern ist verfallen', body: 'Gestern wurde nicht abgeschlossen. Die Eingaben bleiben so und lassen sich nicht mehr ändern.', url: './', tag: 'lapse' },
+    ];
+    let changed = false;
+    for (const n of list) {
+      if (mins < n.from || mins >= n.to || sent[n.k] === t || !open(n.d)) continue;
+      await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: n.url } });
+      sent[n.k] = t; changed = true;
+    }
+    if (changed) await c.put('zk-reminder.json', new Response(JSON.stringify({ ...info, sent }), { headers: { 'Content-Type': 'application/json' } }));
   })());
 });
 // Antippen der Benachrichtigung: App öffnen (oder nach vorne holen) und den Abschluss zeigen
@@ -46,7 +59,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const w = all[0];
-    if (w) { await w.focus(); w.postMessage('abschluss'); return; }
+    if (w) { await w.focus(); w.postMessage((e.notification.data?.url || '').includes('abschluss') ? 'abschluss' : 'open'); return; }
     await self.clients.openWindow(e.notification.data?.url || './#abschluss');
   })());
 });

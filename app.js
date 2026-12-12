@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 74;
+const APP_BUILD = 75;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1222,10 +1222,11 @@ function vMehr() {
       const pv = UI.themePv === th.id;
       return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">Mit jedem neuen Level kommen weitere Designs dazu.</p></div>`; }
-  h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Abend-Erinnerung</h3>
-    <div class="inrow" style="align-items:center"><span class="grow">Erinnerung „Beende deinen Tag“</span>
+  h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Erinnerungen</h3>
+    <div class="inrow" style="align-items:center"><span class="grow">„Beende deinen Tag“ um</span>
       <input type="time" data-set="remind.time" value="${esc(S.remind?.time || '22:00')}" style="max-width:110px">
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Dazu morgens: 6 Uhr „Gestern abschließen“, ${Y_UNTIL} Uhr „Gestern ist verfallen“ (nur wenn gestern offen ist).</p>
     <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
   h += `<div class="card grp ${UI.open.has('g8') ? 'open' : ''}"><h3 data-act="grp" data-g="g8" role="button" tabindex="0">Laufband</h3><div class="formgrid">
@@ -2039,27 +2040,45 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // Die App merkt dem Service Worker (über den Cache) Uhrzeit + ob heute schon abgeschlossen ist.
 // Bei offener/im Hintergrund laufender App feuert ein Timer; zusätzlich prüft Periodic Sync (Android-Chrome, installierte App).
 const REM_URL = 'zk-reminder.json';
+// Drei Erinnerungen: abends „Beende deinen Tag“ (einstellbar, Standard 22:00),
+// 6:00 „Gestern abschließen“, 10:00 „Gestern ist verfallen“ (danach nicht mehr änderbar)
+const REM_MORNING = '06:00', hm = v => { const [a, b] = v.split(':').map(Number); return a * 60 + b; };
+const remKinds = () => [
+  { k: 'eve', at: S.remind?.time || '22:00', d: today(), title: '🌙 Beende deinen Tag', url: './#abschluss',
+    body: d => { const n = openRows(d).length; return n ? `${n} Aufgaben offen. Schritte, Wasser & Co. eintragen und abschließen.` : 'Alles eingetragen. Nur noch abschließen.'; } },
+  { k: 'morn', at: REM_MORNING, d: addDays(today(), -1), title: '🌅 Gestern abschließen', url: './#abschluss',
+    body: () => `Bis ${Y_UNTIL} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.` },
+  { k: 'lapse', at: `${String(Y_UNTIL).padStart(2, '0')}:00`, d: addDays(today(), -1), title: '🔒 Gestern ist verfallen', url: './',
+    body: () => 'Gestern wurde nicht abgeschlossen. Die Eingaben bleiben so und lassen sich nicht mehr ändern.' },
+];
+async function remCache() { try { const c = await caches.open('zielkurs-state'); return { c, old: await (await c.match(REM_URL))?.json().catch(() => null) }; } catch (e) { return null; } }
 async function syncReminder() {
   if (!('caches' in window)) return;
-  const t = today(), info = { on: !!S.remind?.on, time: S.remind?.time || '22:00', closed: R(t).closed ? t : null };
-  try { const c = await caches.open('zielkurs-state'), old = await (await c.match(REM_URL))?.json().catch(() => null);
-    if (old?.notified === t) info.notified = t; // „heute schon erinnert“ nicht überschreiben
-    await c.put(REM_URL, new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { }
+  const t = today(), st = startDate(), rc = await remCache(); if (!rc) return;
+  const closedDays = [-2, -1, 0].map(i => addDays(t, i)).filter(d => R(d).closed);
+  const sent = { ...(rc.old?.sent || {}), ...(S.remind?.sent || {}) };
+  const info = { on: !!S.remind?.on, time: S.remind?.time || '22:00', morning: REM_MORNING, until: Y_UNTIL, start: st || null, closedDays, sent };
+  try { await rc.c.put(REM_URL, new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { }
 }
-let remTimer = null;
+let remTimers = [];
 function planReminder() {
-  clearTimeout(remTimer); syncReminder();
+  remTimers.forEach(clearTimeout); remTimers = []; syncReminder();
   if (!S.remind?.on || !('Notification' in window) || Notification.permission !== 'granted') return;
-  const [hh, mm] = (S.remind.time || '22:00').split(':').map(Number), at = new Date(); at.setHours(hh, mm, 0, 0);
-  const ms = at - Date.now(); if (ms < 0) return;
-  remTimer = setTimeout(fireReminder, Math.min(ms, 2147483000));
+  const now = new Date();
+  for (const r of remKinds()) {
+    const ms = (hm(r.at) - (now.getHours() * 60 + now.getMinutes())) * 60000 - now.getSeconds() * 1000;
+    if (ms >= 0) remTimers.push(setTimeout(() => fireReminder(r.k), Math.min(ms, 2147483000)));
+  }
 }
-async function fireReminder() {
-  const t = today(); if (R(t).closed || S.remind?.last === t) return;
-  S.remind.last = t; save();
+async function fireReminder(k) {
+  const r = remKinds().find(z => z.k === k), t = today(), st = startDate();
+  if (!r || R(r.d).closed || !st || st > r.d) return;
+  const rc = await remCache(), sent = { ...(rc?.old?.sent || {}), ...(S.remind.sent || {}) };
+  if (sent[k] === t) return;
+  S.remind.sent = { ...sent, [k]: t }; save();
   const reg = await navigator.serviceWorker?.getRegistration();
-  const n = openRows(t).length, opts = { body: n ? `${n} Aufgaben offen – Schritte, Wasser & Co. final eintragen.` : 'Alles drin – nur noch abschließen.', tag: 'endday', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './#abschluss' } };
-  if (reg) reg.showNotification('🌙 Beende deinen Tag', opts); else new Notification('🌙 Beende deinen Tag', opts);
+  const opts = { body: r.body(r.d), tag: k === 'lapse' ? 'lapse' : 'endday', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: r.url } };
+  if (reg) reg.showNotification(r.title, opts); else new Notification(r.title, opts);
 }
 async function enableReminder(on) {
   S.remind = { ...(S.remind || { time: '22:00' }), on };
@@ -2068,7 +2087,7 @@ async function enableReminder(on) {
     const p = await Notification.requestPermission();
     if (p !== 'granted') { S.remind.on = false; save(); render(); return toast('Ohne Erlaubnis für Benachrichtigungen gibt es keine Erinnerung. Du kannst sie in den Einstellungen erteilen.'); }
     try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) await reg.periodicSync.register('zk-endday', { minInterval: 60 * 60 * 1000 }); } catch (e) { }
-    toast(`🔔 Erinnerung um ${S.remind.time} Uhr aktiv`, 'pts');
+    toast(`🔔 Erinnerungen aktiv: ${S.remind.time} Uhr, morgens 6 und ${Y_UNTIL} Uhr`, 'pts');
   }
   save(); planReminder(); render();
 }
@@ -2076,11 +2095,11 @@ async function enableReminder(on) {
 function openFromHash() {
   if (location.hash !== '#abschluss') return;
   history.replaceState(null, '', location.pathname);
-  const t = today(), y = addDays(t, -1), d = new Date().getHours() < 5 && !R(y).closed ? y : t;
+  const t = today(), yo = yesterdayOpen(), d = yo ? yo.y : t;
   TAB = 'heute'; SEL = t; render(); openSheet({ kind: 'endday', date: d });
 }
 window.addEventListener('hashchange', openFromHash);
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'abschluss') { location.hash = 'abschluss'; openFromHash(); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'abschluss') { location.hash = 'abschluss'; openFromHash(); } else if (e.data === 'open') { TAB = 'heute'; SEL = today(); render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) planReminder(); });
 // Level-30-Test zurückgenommen: falls der Bonus schon angekommen ist, wieder entfernen
 if ('xpBoost' in S || 'boost30' in S) { delete S.xpBoost; delete S.boost30; save(); }

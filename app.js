@@ -353,6 +353,11 @@ function questCard(d) {
 }
 // Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
 const EXTRA_XP = 100;
+// Pause-Tag (krank): Sport und Schritte zählen nicht als Ziel – schafft man sie trotzdem, gibt es je +50 XP Bonus
+const SICK_XP = 50;
+const sickTrain = d => R(d).pause && trainStatus(d, true) === 'done';
+const sickSteps = d => R(d).pause && stepsOf(d) >= S.goals.steps;
+const sickBonus = d => (sickTrain(d) ? SICK_XP : 0) + (sickSteps(d) ? SICK_XP : 0);
 // 💀 Totenkopf: jeder Trainingstag ohne Einheit – bezahlt wird am Wochenende-Ende (Nacht auf Montag) mit XP (nie unter 0)
 const SKULL_XP = 100;
 const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
@@ -361,7 +366,7 @@ function xpInfo() {
   const days = allDates(), t = today(), per = {};
   let total = 0, run = 0, best = 0;
   if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
-    total += questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0);
+    total += questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0) + sickBonus(d);
     if (dow(d) === 1) { const k = weekSkulls(addDays(d, -7)); if (k) total = Math.max(0, total - k * SKULL_XP); } // Wochenabrechnung
     const p = dayPoints(d);
     if (R(d).pause && !p.perfect) continue; // Pause-Tag: perfekt zählt, sonst bleibt die Serie stehen
@@ -378,7 +383,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 85;
+const APP_BUILD = 86;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -488,7 +493,7 @@ function weekStreak() {
 
 /* ---------- Mutationen mit Feedback ---------- */
 function commit(fn, immediate = true, d = SEL) {
-  const before = dayPoints(d), lvB = level(xp()).n;
+  const before = dayPoints(d), lvB = level(xp()).n, sbB = sickBonus(d);
   const sfx = d === addDays(today(), -1) && SEL !== d ? ' (gestern)' : '';
   fn(); save();
   const after = dayPoints(d);
@@ -505,6 +510,7 @@ function commit(fn, immediate = true, d = SEL) {
     if (i.key === 'perfect') confetti();
   }
   if (marked) save();
+  if (sickBonus(d) > sbB) toast(`🤒 Trotz Pause-Tag · <b>+${SICK_XP} XP</b> Bonus`, 'pts');
   checkSkulls();
   const lv = level(xp());
   if (lv.n > lvB && lv.n > (S.maxLevel || 1)) {
@@ -578,9 +584,10 @@ function growRings(els, oldP = []) {
 const openSkulls = (d = today()) => { const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)); return Math.max(0, wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length); };
 // XP eines Tages: verdient (perfekter Tag + Quests + Zusatzeinheit) und maximal möglich
 // Max = perfekter Tag (+ Laufband an Gym-Tagen, mit Serien-Multiplikator) + alle Quests + Zusatzeinheit nur Sa/So
-const dayEarned = d => { const xi = xpInfo(); return (xi.per[d]?.xp || 0) + questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0); };
+const dayEarned = d => { const xi = xpInfo(); return (xi.per[d]?.xp || 0) + questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0) + sickBonus(d); };
 const dayMax = d => { const xi = xpInfo(), m = xi.per[d]?.mult || (d === today() ? xi.mult : 1);
-  return Math.round((PERFECT_XP + (planInfo(planOf(d)).type === 'gym' && !R(d).pause ? BONUS_XP : 0)) * m) + QUEST_MAX * QUEST_XP + ([0, 6].includes(dow(d)) ? EXTRA_XP : 0); };
+  return Math.round((PERFECT_XP + (planInfo(planOf(d)).type === 'gym' && !R(d).pause ? BONUS_XP : 0)) * m) + QUEST_MAX * QUEST_XP + ([0, 6].includes(dow(d)) ? EXTRA_XP : 0)
+    + (R(d).pause ? SICK_XP + (planInfo(planOf(d)).type !== 'rest' ? SICK_XP : 0) : 0); };
 // Serie perfekter Tage + Rekord: oben in der Kopfzeile neben den XP
 function streakBtn() {
   const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur);
@@ -764,10 +771,10 @@ function dayCard(d, dp, x, t, g) {
     </div>`;
   const water = item('sheet:qwater', 'water', x.water / g.water, '#0EA5E9', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
     kcal = item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? '#DC2626' : '#D97706', '🔥', nf(t.kcal), 'Kalorien'),
-    steps = item('sheet:steps', 'steps', s / g.steps, '#0D9488', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte · frei' : 'Schritte', dp.pause),
+    steps = item('sheet:steps', 'steps', s / g.steps, '#0D9488', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte' : 'Schritte', dp.pause, `+${SICK_XP} XP`),
     sleep = item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '#475569', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
     supps = item('sheet:qsupps', 'supps', x.supps ? 1 : 0, '#DB2777', '💊', x.supps ? '✓' : 'offen', 'Supps'),
-    train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : st === 'pause' ? 'Pause' : 'offen', p.label, dp.pause),
+    train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', dp.pause ? (sickTrain(d) ? 1 : Math.min(.99, trainP)) : trainP, '#EA580C', p.icon, st === 'done' || sickTrain(d) ? '✓' : dp.pause ? 'Bonus' : 'offen', p.label, dp.pause, `+${SICK_XP} XP`),
     weigh = !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#CA8A04', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
         + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#CA8A04', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
@@ -776,7 +783,7 @@ function dayCard(d, dp, x, t, g) {
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
   const row = its => { const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4; return `<div class="gl-row" style="--cols:${cols}">${its}</div>`; };
   // Pause-Tag: Sport-Ringe (Schritte, Training, Laufband, Extra) unter einem Trennstrich, zählen heute nicht als Ziel
-  if (dp.pause) return `<div class="card daycard">${head}${row(water + kcal + sleep + supps + weigh)}<div class="gl-sep"><span>Sport · fällt heute weg</span></div>${row(steps + train + treadI + extra)}</div>`;
+  if (dp.pause) return `<div class="card daycard">${head}${row(water + kcal + sleep + supps + weigh)}<div class="gl-sep"><span>Sport · freiwillig, je +${SICK_XP} XP</span></div>${row(steps + train + treadI + extra)}</div>`;
   return `<div class="card daycard">${head}${row([water, kcal, steps, sleep, supps, p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : 'offen', p.label), weigh, treadI, extra].join(''))}</div>`;
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */

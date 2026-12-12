@@ -362,14 +362,32 @@ td.r,th.r{text-align:right}
 
 /* Training */
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
-.wd{border:1px solid var(--line);background:#fff;border-radius:var(--r-sm);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;color:inherit;font:inherit}
-.wd small{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.wd span{font-size:17px}
-.wd.done{background:#F0FDF4;border-color:#BBF7D0}
-.wd.missed{background:#FEF2F2;border-color:#FECACA}
-.wd.rest{opacity:.6}
-.wd.today{border-color:var(--acc2)}
-.wd.sel{box-shadow:inset 0 -2px 0 var(--acc2)}
+/* Trainingswoche: Kachel je Tag mit farbigem Kreis */
+.wk-card .week{gap:6px;margin-top:14px}
+.wd{position:relative;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;color:inherit;font:inherit;box-shadow:0 1px 2px rgba(17,24,39,.04)}
+.wd-d{font-size:12px;font-weight:700;color:var(--text)}
+.wd-ic{position:relative;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;margin:2px 0;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,#fff 50%,var(--c)) 0,var(--c) 55%,color-mix(in srgb,#000 22%,var(--c)) 100%);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,#fff),0 4px 8px -3px color-mix(in srgb,var(--c) 60%,transparent),inset 0 -2px 4px rgba(0,0,0,.18),inset 0 2px 2px rgba(255,255,255,.4)}
+.wd-ic>span{font-size:16px;line-height:1;filter:brightness(0) invert(1) drop-shadow(0 1px 1px rgba(0,0,0,.2))}
+.wd-x{position:absolute;right:-6px;top:-6px;width:15px;height:15px;border-radius:50%;background:linear-gradient(#FDE68A,#F59E0B);color:#78350F;font-style:normal;font-size:11px;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+.wd-ok{font-style:normal;font-weight:800;font-size:13px;color:#16A34A;height:15px;line-height:15px}
+.wd-ok.bad{color:#DC2626}
+.wd small{font-size:9.5px;color:var(--muted);max-width:100%;line-height:1.2;text-align:center;overflow-wrap:anywhere;hyphens:auto}
+.wd small.wd-sub{margin-top:-2px}
+.wd.st-rest .wd-ic{background:#F3F4F6;box-shadow:0 0 0 3px #F9FAFB}
+.wd.st-rest .wd-ic>span{filter:grayscale(1);opacity:.55}
+.wd.fut{border-style:dashed;background:#FCFCFD;box-shadow:none}
+.wd.fut .wd-ic{background:color-mix(in srgb,var(--c) 14%,#fff);box-shadow:none}
+.wd.fut .wd-ic>span{filter:none;opacity:.85}
+.wd.fut .wd-d{color:var(--muted)}
+.wd.st-missed{background:#FEF2F2;border-color:#FECACA}
+.wd.st-pause small{color:var(--text);font-weight:600}
+.wd.today{border:2px solid color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 7%,#fff);box-shadow:0 4px 12px -6px color-mix(in srgb,var(--c) 60%,transparent)}
+.wd.sel:not(.today){border-color:var(--acc2)}
+.wd-tag{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-style:normal;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#fff;color:color-mix(in srgb,var(--c) 85%,#000);border:1px solid color-mix(in srgb,var(--c) 45%,#fff);white-space:nowrap}
+.bar.wkbar{height:8px}
+.bar.wkbar i{background:linear-gradient(90deg,#2563EB,#2DD4BF)}
 .dayplan{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dp-l{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dp-l b{font-size:17px}
@@ -664,3 +682,15 @@ td.r,th.r{text-align:right}
 .manual{margin-top:12px;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;background:var(--card2)}
 .manual summary{cursor:pointer;font-weight:600;font-size:14px}
 .grid4{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+/* Sport-Reiter: aufklappbare Bereiche */
+.fold{margin:0 0 12px}
+.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary b{font-size:15px}
+.fold>summary span{margin-left:auto;font-size:12.5px;color:var(--muted)}
+.fold>summary::after{content:"›";font-size:20px;color:var(--muted);transition:transform .2s;margin-left:6px}
+.fold[open]>summary::after{transform:rotate(90deg)}
+.fold[open]>summary{border-radius:var(--r) var(--r) 0 0;border-bottom-color:transparent}
+.fold-in{padding-top:10px}
+.fold-in>.card:first-child{margin-top:0}
+.wd small.wd-sub{white-space:nowrap;font-size:9px}

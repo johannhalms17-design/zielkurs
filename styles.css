@@ -720,11 +720,15 @@ td.r,th.r{text-align:right}
 /* Erholungspause/Krankheitspause: Amber-Schild, ohne Grau-Stil */
 .wd.st-rest .wd-ic{background:radial-gradient(circle at 34% 28%,color-mix(in srgb,#fff 50%,var(--c)) 0,var(--c) 55%,color-mix(in srgb,#000 22%,var(--c)) 100%);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,#fff),inset 0 -2px 4px rgba(0,0,0,.18)}
 .wd-ic>span svg,.wd-ic>svg{display:block}
-.wd-ic>span:has(svg){filter:none}
-.wd.fut .wd-ic>span:has(svg) svg{stroke:color-mix(in srgb,var(--c) 85%,#000)}
-.wd.fut .wd-ic>span:has(svg) svg path[fill]{fill:color-mix(in srgb,var(--c) 85%,#000)}
+.wd-ic>span:has(> svg){filter:none}
+.wd.fut .wd-ic>span:has(> svg) svg{stroke:color-mix(in srgb,var(--c) 85%,#000)}
+.wd.fut .wd-ic>span:has(> svg) svg path[fill]{fill:color-mix(in srgb,var(--c) 85%,#000)}
 .daycard.dc-pause .dc-top{align-items:center}
 .daycard.dc-slim{padding:10px 14px}
 .daycard.dc-slim .dc-ic{width:38px;height:38px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,#fff),inset 0 -2px 4px rgba(0,0,0,.18)}
 .daycard.dc-slim .dc-ic svg{width:20px;height:20px}
 .daycard.dc-slim .dc-top{align-items:center}
+/* Phosphor-Icons statt Emojis */
+i.ph,i.ph.ph{display:inline-flex!important;font-style:normal;vertical-align:-0.14em;line-height:0;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;width:auto!important;height:auto!important;position:static!important;border-radius:0!important;transform:none!important;opacity:1;animation:none!important}
+i.ph>svg.phi{width:1.05em;height:1.05em;display:block}
+#tabs button>span i.ph>svg.phi{width:24px;height:24px}

@@ -732,3 +732,5 @@ td.r,th.r{text-align:right}
 i.ph,i.ph.ph{display:inline-flex!important;font-style:normal;vertical-align:-0.14em;line-height:0;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;width:auto!important;height:auto!important;position:static!important;border-radius:0!important;transform:none!important;opacity:1;animation:none!important}
 i.ph>svg.phi{width:1.05em;height:1.05em;display:block}
 #tabs button>span i.ph>svg.phi{width:24px;height:24px}
+.ph-solo{line-height:0!important}
+.ph-solo>i.ph{vertical-align:top!important;align-self:center!important;justify-self:center!important;align-items:center!important;justify-content:center!important}

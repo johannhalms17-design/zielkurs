@@ -20,6 +20,8 @@
       last = m.index + m[0].length;
     }
     if (last < v.length) frag.appendChild(document.createTextNode(v.slice(last)));
+    // Steht das Icon allein (z. B. in einem Kreis), exakt mittig statt auf der Text-Grundlinie
+    if (!v.replace(RX, '').trim() && par.childNodes.length === 1) par.classList.add('ph-solo');
     par.replaceChild(frag, t);
   }
   function scan(root) {

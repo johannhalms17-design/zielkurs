@@ -703,3 +703,17 @@ td.r,th.r{text-align:right}
 .dp-t{display:flex;align-items:center;gap:8px}
 .dp-t .sym{width:30px;height:30px}.dp-t .sym>span{font-size:15px}
 .grp h3 .sym{width:22px;height:22px;margin-right:4px}.grp h3 .sym>span{font-size:11px}
+/* Sport-Reiter: Tageskarte (Training / Ruhetag / Krankheitspause) */
+.daycard{padding:14px}
+.dc-top{display:flex;gap:12px;align-items:flex-start}
+.dc-ic{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,#fff 50%,var(--c)) 0,var(--c) 55%,color-mix(in srgb,#000 22%,var(--c)) 100%);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,#fff),0 6px 12px -5px color-mix(in srgb,var(--c) 70%,transparent),inset 0 -3px 5px rgba(0,0,0,.18),inset 0 3px 3px rgba(255,255,255,.4)}
+.dc-e{font-size:24px;filter:brightness(0) invert(1)}
+.dc-txt{min-width:0}
+.dc-txt b{display:block;font-size:15.5px;line-height:1.3}
+.dc-txt p{margin:4px 0 0;font-size:13px;color:var(--muted);line-height:1.4}
+.dc-btns{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+.dc-btns:empty{display:none}
+.daycard.dc-pause{background:linear-gradient(135deg,#FFFBEB,#fff 60%)}
+.daycard.dc-rest .dc-ic{--c:#64748B}

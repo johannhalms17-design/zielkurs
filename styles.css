@@ -602,3 +602,12 @@ td.r,th.r{text-align:right}
   .datenav button:not(:disabled):hover{background:var(--card2)}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Pause-Tag (krank) im Wochenstreifen: gekreuztes Pflaster */
+.ws-d.sick .mring{--c:var(--line2)!important}
+.plaster{position:relative;display:block;width:22px;height:22px}
+.plaster::before,.plaster::after{content:"";position:absolute;left:50%;top:50%;width:24px;height:8px;margin:-4px 0 0 -12px;border-radius:3px;
+  background:radial-gradient(circle,#B08968 .8px,transparent 1.2px) 0 0/4px 4px,#E7C9A9;border:1px solid #C9A27E}
+.plaster::before{transform:rotate(45deg)}
+.plaster::after{transform:rotate(-45deg)}
+.ws-d.sick em,.ws-d.sick small{color:var(--muted)}

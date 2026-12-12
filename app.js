@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 66;
+const APP_BUILD = 67;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -660,15 +660,15 @@ function dayStrip(d) {
     const fut = x > t, dp = fut ? null : dayPoints(x), r = R(x);
     const p = dp && dp.all ? Math.min(1, dp.hit / dp.all) : 0;
     const before = st ? x < st : true, empty = !fut && !hasInput(r) && !r.pause;
-    // Pause-Tag (krank): gekreuztes Pflaster statt Stern, zählt nicht fürs Ziel
+    // Pause-Tag (krank): kleines Pflaster schräg über dem Ring (wie am großen Tagesring)
     const sick = !fut && !!r.pause;
-    const mark = sick ? '<i class="plaster" aria-label="Pause-Tag"></i>' : !fut && dp.perfect ? '🌟' : '';
+    const mark = !fut && dp.perfect ? '🌟' : '';
     // Balken = Tagesergebnis: grün perfekt, gelb nicht perfekt (ab 50 %), rot unter 50 %; heute läuft noch
     // Balken grün = Sporteinheit erledigt (auch Zusatzeinheit), sonst grau; Ring immer blau, grün mit 🌟 nur am perfekten Tag
     const sc = !fut && (trainStatus(x, true) === 'done' || r.extra?.done) ? 'on' : '';
     const col = !fut && dp.perfect ? 'var(--acc)' : 'var(--acc2)';
     return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'today' : ''} ${fut ? 'fut' : ''} ${before && !fut && empty ? 'pre' : ''} ${sick ? 'sick' : ''}" title="${sick ? 'Pause-Tag (krank)' : ''}" ${fut ? 'disabled' : `data-act="pickday" data-d="${x}"`}>
-      <small>${WD[dow(x)]}</small>${ring(p, col, mark, 34)}<em>${+x.slice(8)}.</em><i class="ws-sp ${sc}"></i></button>`;
+      <small>${WD[dow(x)]}</small><span class="ws-r">${ring(p, col, mark, 34)}${sick ? '<i class="ws-pl" aria-label="Pause-Tag"></i>' : ''}</span><em>${+x.slice(8)}.</em><i class="ws-sp ${sc}"></i></button>`;
   };
   // Kopf: Woche X deines Wegs + Durchgezogen-Serie; Zeile darunter: Einheiten der Woche
   const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);

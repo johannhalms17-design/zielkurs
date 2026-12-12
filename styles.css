@@ -604,11 +604,6 @@ td.r,th.r{text-align:right}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* Pause-Tag (krank) im Wochenstreifen: gekreuztes Pflaster */
-.plaster{position:relative;display:block;width:22px;height:22px}
-.plaster::before,.plaster::after{content:"";position:absolute;left:50%;top:50%;width:24px;height:8px;margin:-4px 0 0 -12px;border-radius:3px;
-  background:radial-gradient(circle,#B08968 .8px,transparent 1.2px) 0 0/4px 4px,#E7C9A9;border:1px solid #C9A27E}
-.plaster::before{transform:rotate(45deg)}
-.plaster::after{transform:rotate(-45deg)}
 .ws-d.sick em,.ws-d.sick small{color:var(--muted)}
 /* Pause-Tag: Sport-Ringe abgetrennt */
 .gl-sep{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-size:11.5px;color:var(--muted)}
@@ -619,3 +614,8 @@ td.r,th.r{text-align:right}
 .ring-plaster{position:absolute;right:-14px;top:8px;width:54px;height:18px;transform:rotate(45deg);z-index:3;pointer-events:none;border-radius:5px;
   background:linear-gradient(90deg,transparent 34%,#D9B48F 34%,#D9B48F 66%,transparent 66%),radial-gradient(circle,#B08968 .9px,transparent 1.3px) 0 0/4px 4px,#E7C9A9;
   border:1px solid #C9A27E;box-shadow:0 1px 2px rgba(17,24,39,.15)}
+/* Pause-Tag im Wochenstreifen: kleines Pflaster schräg am Ringrand */
+.ws-r{position:relative;display:block}
+.ws-pl{position:absolute;right:-7px;top:1px;width:22px;height:8px;transform:rotate(45deg);border-radius:3px;pointer-events:none;
+  background:linear-gradient(90deg,transparent 33%,#D9B48F 33%,#D9B48F 67%,transparent 67%),radial-gradient(circle,#B08968 .7px,transparent 1px) 0 0/3px 3px,#E7C9A9;
+  border:1px solid #C9A27E;box-shadow:0 1px 1px rgba(17,24,39,.12)}

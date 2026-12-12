@@ -629,10 +629,14 @@ td.r,th.r{text-align:right}
 .inj.big::after{inset:9.5px}
 /* Erreichte Ziele: Kreis füllt sich mit der Ringfarbe, leichter Schein; offene bleiben weiß und gedämpft */
 .gl-i .mring>span{transition:background .25s ease}
-.gl-i.hit .mring{background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.gl-i.hit .mring{background:radial-gradient(circle at 32% 26%,color-mix(in srgb,#fff 45%,var(--c)) 0,var(--c) 55%,color-mix(in srgb,#000 22%,var(--c)) 100%);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 16%,transparent),0 6px 14px -4px color-mix(in srgb,var(--c) 60%,transparent),inset 0 -3px 6px rgba(0,0,0,.18),inset 0 2px 3px rgba(255,255,255,.35);transform:translateY(-1px)}
+.gl-i.hit .mring>span{text-shadow:0 1px 1px rgba(0,0,0,.25)}
 .gl-i.hit .mring>span{background:transparent;opacity:1;filter:brightness(0) invert(1)}
 .gl-i.hit b{color:var(--text)}
 .gl-i.hit small{color:var(--text);font-weight:600}
-.gl-i:not(.hit) .mring>span{opacity:1;filter:grayscale(.35)}
+.gl-i:not(.hit) .mring>span{opacity:1;filter:grayscale(.7);position:relative}
+.gl-i:not(.hit) .mring>span::after{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.5)}
+.gl-i:not(.hit) small{color:#9CA3AF}
 .gl-i:not(.hit) b{color:var(--muted)}
 .mring,.ring{transition:--p .9s cubic-bezier(.22,.8,.24,1)}

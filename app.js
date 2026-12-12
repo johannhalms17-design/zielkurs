@@ -383,7 +383,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 86;
+const APP_BUILD = 87;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -747,7 +747,7 @@ function dayCard(d, dp, x, t, g) {
   const item = (target, key, pr, col, icon, val, lbl, bonus, xpTxt = '+XP') => {
     const hit = bonus ? pr >= 1 : hitOf(key), on = hit || pr > 0;
     const cls = `gl-i ${hit ? 'hit' : ''} ${on ? 'on' : ''} ${bonus ? 'bonus' : ''} ${BIN_KEYS.has(key) ? 'bin' : ''} ${key === 'steps' || key === 'sleep' ? 'seg' : ''}`;
-    const badge = hit ? (bonus ? `<i class="gl-ok">✓</i><i class="gl-xp">★ ${xpTxt}</i>` : '<i class="gl-ok">✓</i>') : '';
+    const badge = hit ? (bonus ? `<i class="gl-ok">✓</i><i class="gl-xp">${xpTxt}</i>` : '<i class="gl-ok">✓</i>') : '';
     return `<button class="${cls}" data-act="goto" data-to="${target}"><span class="gl-r">${ring(pr, col, icon, 64)}${badge}</span><b>${val}</b><small>${hit && !bonus ? '<em class="gl-tick">✓</em>' : ''}${lbl}</small></button>`;
   };
   const s = stepsOf(d), tread = !!x.gym?.treadmill;

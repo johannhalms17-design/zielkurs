@@ -1,3 +1,5 @@
+/* Kreise füllen sich animiert (--p als Zahl registriert, damit es übergehen kann) */
+@property --p{syntax:"<number>";inherits:true;initial-value:0}
 /* =====================================================================
    Life-Cockpit – helles, flaches Design
    Hintergrund #F9FAFB · Text #111827 · Rahmen #E5E7EB · Akzent Blau #2563EB
@@ -633,3 +635,4 @@ td.r,th.r{text-align:right}
 .gl-i.hit small{color:var(--text);font-weight:600}
 .gl-i:not(.hit) .mring>span{opacity:1;filter:grayscale(.35)}
 .gl-i:not(.hit) b{color:var(--muted)}
+.mring,.ring{transition:--p .9s cubic-bezier(.22,.8,.24,1)}

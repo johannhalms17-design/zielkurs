@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 78;
+const APP_BUILD = 79;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -549,16 +549,27 @@ function render() {
     ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
   const view = $('#view'), vk = TAB + SEL;
   view.classList.toggle('anim', vk !== UI.lastView); UI.lastView = vk; // Einblenden nur beim Wechsel, nicht bei jedem Haken
-  const sy = window.scrollY;
+  const sy = window.scrollY, same = vk === UI.lastViewK, RSEL = '.mring,.ring';
+  // Kreise bauen sich auf: beim Öffnen von 0, nach einer Eingabe vom alten Stand zum neuen
+  const oldP = same ? [...view.querySelectorAll(RSEL)].map(e => e.style.getPropertyValue('--p')) : [];
   view.innerHTML = pastBar + VIEWS[TAB](SEL);
-  if (vk === UI.lastViewK) window.scrollTo(0, sy); // gleiche Ansicht: Position halten
+  if (same) window.scrollTo(0, sy); // gleiche Ansicht: Position halten
   UI.lastViewK = vk;
+  growRings(view.querySelectorAll(RSEL), oldP);
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   drawCharts();
   if (TAB === 'fortschritt') loadPhotos();
   renderSheet();
 }
 
+function growRings(els, oldP = []) {
+  const todo = [];
+  els.forEach((e, i) => { const to = e.style.getPropertyValue('--p'); if (to === '') return;
+    const from = oldP[i] ?? '0'; if (from === to) return;
+    e.style.setProperty('--p', from); todo.push([e, to]); });
+  if (!todo.length) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => todo.forEach(([e, to]) => e.style.setProperty('--p', to))));
+}
 // Offene Totenköpfe der laufenden Woche (verpasst minus Zusatzeinheiten) – ab Montag wieder 0
 const openSkulls = (d = today()) => { const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)); return Math.max(0, wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length); };
 // XP eines Tages: verdient (perfekter Tag + Quests + Zusatzeinheit) und maximal möglich

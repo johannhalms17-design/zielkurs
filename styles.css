@@ -717,3 +717,10 @@ td.r,th.r{text-align:right}
 .dc-btns:empty{display:none}
 .daycard.dc-pause{background:linear-gradient(135deg,#FFFBEB,#fff 60%)}
 .daycard.dc-rest .dc-ic{--c:#64748B}
+/* Erholungspause/Krankheitspause: Amber-Schild, ohne Grau-Stil */
+.wd.st-rest .wd-ic{background:radial-gradient(circle at 34% 28%,color-mix(in srgb,#fff 50%,var(--c)) 0,var(--c) 55%,color-mix(in srgb,#000 22%,var(--c)) 100%);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,#fff),inset 0 -2px 4px rgba(0,0,0,.18)}
+.wd-ic>span svg,.wd-ic>svg{display:block}
+.wd-ic>span:has(svg){filter:none}
+.wd.fut .wd-ic>span:has(svg) svg{stroke:color-mix(in srgb,var(--c) 85%,#000)}
+.wd.fut .wd-ic>span:has(svg) svg path[fill]{fill:color-mix(in srgb,var(--c) 85%,#000)}
+.daycard.dc-pause .dc-top{align-items:center}

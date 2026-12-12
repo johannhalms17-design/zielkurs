@@ -197,8 +197,9 @@ function trainStatus(d, ignorePause = false) {
 // Neue Symbole (Sport-Reiter): farbiger Kreis mit weißem Zeichen, wie in der Trainingswoche
 const SYM_COL = { gym: '#7C3AED', rad: '#0891B2', rest: '#9CA3AF', pause: '#F59E0B', week: '#2563EB', plan: '#0EA5E9', tread: '#10B981' };
 const sym = (kind, ch) => `<span class="sym" style="--c:${SYM_COL[kind] || SYM_COL.rest}"><span>${ch}</span></span>`;
-const MOON_S = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
-const pSym = p => p.type === 'rest' ? `<span class="sym" style="--c:#64748B">${MOON_S}</span>` : sym(p.type, p.icon);
+const SHIELD_X = (w = 14) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7 3v5.5c0 4.3-3 7.8-7 9.5-4-1.7-7-5.2-7-9.5V6z"/><path d="M12 9v6M9 12h6"/></svg>`;
+const SHIELD_H = (w = 14) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7 3v5.5c0 4.3-3 7.8-7 9.5-4-1.7-7-5.2-7-9.5V6z"/><path d="M12 16.2l-2.9-2.8a1.8 1.8 0 0 1 2.9-2.1 1.8 1.8 0 0 1 2.9 2.1z" fill="#fff" stroke-width="1.2"/></svg>`;
+const pSym = p => p.type === 'rest' ? `<span class="sym" style="--c:#F59E0B">${SHIELD_H()}</span>` : sym(p.type, p.icon);
 function planOptions() {
   return [...Object.entries(S.templates).map(([k, t]) => [`gym:${k}`, `Gym ${t.name}`]), ['rad', 'Rad'], ['rest', 'Ruhetag']];
 }
@@ -409,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 97;
+const APP_BUILD = 98;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1052,10 +1053,10 @@ function weekStrip(d) {
   let cells = '';
   for (let i = 0; i < 7; i++) {
     const dd = addDays(ws, i), p = planInfo(planOf(dd)), st = trainStatus(dd), x = R(dd), fut = dd > t;
-    const kind = st === 'pause' ? 'pause' : p.type;
-    const icon = st === 'pause' ? '✚' : p.icon;
-    const name = st === 'pause' ? 'Pause' : p.type === 'gym' ? p.label : p.type === 'rad' ? 'Rad' : 'Ruhetag';
-    const sub = st === 'pause' ? 'krank' : fut && p.type !== 'rest' ? 'geplant' : '';
+    const kind = st === 'pause' || p.type === 'rest' ? 'pause' : p.type;
+    const icon = st === 'pause' ? SHIELD_X(18) : p.type === 'rest' ? SHIELD_H(18) : p.icon;
+    const name = st === 'pause' ? 'Krank' : p.type === 'gym' ? p.label : p.type === 'rad' ? 'Rad' : 'Pause';
+    const sub = st === 'pause' ? '' : fut && p.type !== 'rest' ? 'geplant' : '';
     const mark = st === 'done' ? '<i class="wd-ok">✓</i>' : st === 'missed' ? '<i class="wd-ok bad">✗</i>' : '<i class="wd-ok"></i>';
     cells += `<button class="wd st-${st} ${fut ? 'fut' : ''} ${dd === t ? 'today' : ''} ${dd === SEL ? 'sel' : ''}" data-act="goday" data-d="${dd}" style="--c:${COL[kind] || COL.rest}">
       ${dd === t ? '<i class="wd-tag">Heute</i>' : ''}<b class="wd-d">${WD[dow(dd)]}</b>
@@ -1146,23 +1147,23 @@ function vTraining(d) {
   const wkF = weekStrip(d);
   let h = '';
   // Tageskarte: Symbol, Titel, Erklärung, Buttons (eigene Variante für Krankheitstag und Ruhetag)
-  const SHIELD = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7 3v5.5c0 4.3-3 7.8-7 9.5-4-1.7-7-5.2-7-9.5V6z"/><path d="M12 9v6M9 12h6"/></svg>';
-  const MOON = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
+  const SHIELD = SHIELD_X(28);
+  const MOON = SHIELD_H(28);
   const live = d >= addDays(today(), -1) && d <= today(), mv = `<button class="btn sm ghost" data-act="sheet" data-k="move">Einheit verschieben</button>`;
   const reset = x.plan ? `<button class="btn sm ghost" data-act="planreset">Wie geplant</button>` : '';
   let dc;
-  if (x.pause) dc = { k: 'pause', ic: SHIELD, t: 'Erholungstag · Krankheitspause',
-    tx: 'Trainier erst wieder, wenn du dich gesund fühlst – und steig dann mit etwa 60 % ein. Sport und Schritte sind heute freiwillig (je +50 XP).',
+  if (x.pause) dc = { k: 'pause', ic: SHIELD, t: 'Krankheitspause',
+    tx: '',
     b: (p.type !== 'rest' ? mv : '') + `<button class="btn sm ghost" data-act="pause">Wieder fit melden</button>` };
-  else if (p.type === 'rest') dc = { k: 'rest', ic: MOON, t: 'Ruhetag · Regeneration',
-    tx: 'Heute ist keine Einheit geplant. In der Pause wachsen die Muskeln – Schritte und lockere Bewegung tun trotzdem gut.',
+  else if (p.type === 'rest') dc = { k: 'pause', ic: MOON, t: 'Erholungspause',
+    tx: '',
     b: reset + `<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button>` };
   else { const g = p.type === 'gym' ? (x.gym?.tpl === p.tpl ? x.gym : null) : null, st = trainStatus(d);
     dc = { k: p.type, ic: `<span class="dc-e">${p.icon}</span>`, t: p.type === 'gym' ? `Trainingstag · Gym ${esc(p.label)}` : 'Trainingstag · Rad',
       tx: st === 'done' ? 'Erledigt – stark! Erholung und Essen machen jetzt den Rest.' : p.type === 'gym' ? `${g ? `${g.ex.length} Übungen${S.templates[p.tpl]?.ex.some(e => e.wk) ? ` · Woche ${g.wk}` : ''}. ` : ''}Abgehakt wird auf „Heute“ über den Sport-Kreis.` : 'Zwift oder draußen – Dauer und Strecke trägst du auf „Heute“ ein.',
       b: reset + mv + (live && st !== 'done' ? `<button class="btn sm" data-act="trainhome">Training öffnen</button>` : '') }; }
   const td = `<div class="card daycard dc-${dc.k}" style="--c:${SYM_COL[dc.k] || SYM_COL.rest}"><div class="dc-top"><span class="dc-ic">${dc.ic}</span>
-      <div class="dc-txt"><b>${dc.t}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}<p>${dc.tx}</p></div></div>
+      <div class="dc-txt"><b>${dc.t}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}${dc.tx ? `<p>${dc.tx}</p>` : ''}</div></div>
     <div class="dc-btns">${dc.b}</div></div>`;
   h += secHead(d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' }))) + td + wkF;
   h += planSection();

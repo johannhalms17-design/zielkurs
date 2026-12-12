@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 80;
+const APP_BUILD = 81;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -562,9 +562,11 @@ function render() {
   renderSheet();
 }
 
+// Ja/Nein-Ziele (Supps, Sport, Wiegen, Foto) haben keinen Verlauf – dort keine Aufbau-Animation
+const BIN_KEYS = new Set(['supps', 'train', 'tread', 'extra', 'weigh', 'photo']);
 function growRings(els, oldP = []) {
   const todo = [];
-  els.forEach((e, i) => { const to = e.style.getPropertyValue('--p'); if (to === '') return;
+  els.forEach((e, i) => { const to = e.style.getPropertyValue('--p'); if (to === '' || e.closest('.bin')) return;
     const from = oldP[i] ?? '0'; if (from === to) return;
     e.style.setProperty('--p', from); todo.push([e, to]); });
   if (!todo.length) return;
@@ -735,7 +737,7 @@ function dayCard(d, dp, x, t, g) {
   const trainP = st === 'done' ? 1 : p.type === 'gym' && x.gym ? x.gym.ex.filter(e => e.done).length / Math.max(1, x.gym.ex.length) : 0;
   const item = (target, key, pr, col, icon, val, lbl, bonus) => {
     const hit = bonus ? pr >= 1 : hitOf(key);
-    return `<button class="gl-i ${hit ? 'hit' : ''} ${bonus ? 'bonus' : ''}" data-act="goto" data-to="${target}">${ring(pr, col, icon, 54)}<b>${val}</b><small>${lbl}</small></button>`;
+    return `<button class="gl-i ${hit ? 'hit' : ''} ${bonus ? 'bonus' : ''} ${BIN_KEYS.has(key) ? 'bin' : ''}" data-act="goto" data-to="${target}">${ring(pr, col, icon, 54)}<b>${val}</b><small>${lbl}</small></button>`;
   };
   const s = stepsOf(d), tread = !!x.gym?.treadmill;
   const goals = dp.items.filter(i => !i.bonus), hit = goals.filter(i => i.hit).length, all = goals.length;

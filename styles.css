@@ -640,3 +640,4 @@ td.r,th.r{text-align:right}
 .gl-i:not(.hit) small{color:#9CA3AF}
 .gl-i:not(.hit) b{color:var(--muted)}
 .mring,.ring{transition:--p .9s cubic-bezier(.22,.8,.24,1)}
+.gl-i.bin .mring{transition:none}

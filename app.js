@@ -410,14 +410,14 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 103;
+const APP_BUILD = 104;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
 const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
 // Farbdesigns, die mit dem Level freigeschaltet werden
 const THEMES = [
-  { id: 'standard', name: 'Standard', lvl: 1, acc: '#16A34A', acc2: '#2563EB' },
+  { id: 'standard', name: 'Etappe', lvl: 1, acc: '#1E9A5A', acc2: '#1B6FD1' },
   { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#0891B2', acc2: '#0369A1' },
   { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#EA580C', acc2: '#BE123C' },
   { id: 'gold', name: 'Gold', lvl: 10, acc: '#CA8A04', acc2: '#B45309' },
@@ -678,9 +678,23 @@ function countdownBar() {
     ${img ? `<span class="cd-bg" style="background-image:url('${img}')" aria-hidden="true"></span>` : `<span class="cd-wm" aria-hidden="true">${nx.icon}</span>`}
     <div class="cd-top"><span class="cd-ic">${nx.icon}</span><div class="grow"><small>Dein nächstes Ziel</small><b>${esc(nx.name)}</b><span>${fmtD(nx.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
     <div class="cd-mid"><div class="cd-n">${n > 0 ? `<b>${nf(n)}</b><span>${n === 1 ? 'Tag' : 'Tage'}<small>${wkTxt(n)}</small></span>` : '<b>🎉</b><span>Heute<small>ist es so weit</small></span>'}</div>${kg}</div>
-    <div class="cd-bar"><i></i></div>
-    <div class="cd-foot"><span>Start</span><span><b>${nf(p * 100)} %</b> vom Gewichtsziel</span><span>🏁</span></div>
+    ${profileSVG(p)}
+    <div class="cd-foot"><span>Start</span><span><b>${nf(p * 100)} %</b> der Etappe geschafft</span><span>Ziel</span></div>
   </button>`;
+}
+// Etappenprofil: Weg vom Startgewicht (links) zum Ziel (rechts); gelb = schon geschafft, Punkt = du
+const PROF = [[0,.72],[.06,.66],[.12,.7],[.2,.5],[.27,.56],[.34,.36],[.4,.44],[.47,.28],[.54,.4],[.6,.2],[.66,.3],[.72,.12],[.78,.26],[.85,.18],[.92,.34],[1,.3]];
+function profileSVG(p) {
+  const W = 320, H = 64, pt = ([x, y]) => [x * W, y * H];
+  const yAt = x => { for (let i = 1; i < PROF.length; i++) if (x <= PROF[i][0]) { const [x0, y0] = PROF[i - 1], [x1, y1] = PROF[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); } return PROF.at(-1)[1]; };
+  const line = pts => pts.map((q, i) => (i ? 'L' : 'M') + pt(q).map(v => v.toFixed(1)).join(',')).join('');
+  const area = pts => line(pts) + `L${(pts.at(-1)[0] * W).toFixed(1)},${H}L${(pts[0][0] * W).toFixed(1)},${H}Z`;
+  const done = [...PROF.filter(q => q[0] < p), [p, yAt(p)]];
+  const [dx, dy] = pt([p, yAt(p)]), [fx, fy] = pt(PROF.at(-1));
+  return `<svg class="cd-prof" viewBox="0 0 ${W} ${H}" aria-label="Etappenprofil: ${Math.round(p * 100)} Prozent geschafft">
+    <path class="pf-all" d="${area(PROF)}"/>${p > 0 ? `<path class="pf-done" d="${area(done)}"/>` : ''}
+    <path class="pf-flag" d="M${fx - 1},${fy}v-16h11l-3,4l3,4h-10z"/>
+    <circle class="pf-dot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="6" vector-effect="non-scaling-stroke"/></svg>`;
 }
 // Woche X · Tag Y seit Start (zählt jeden Kalendertag, auch Krank-Tage) + Durchzieh-Serie
 function journeyRow() {
@@ -1361,7 +1375,7 @@ function vMehr() {
   h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
     <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
-    <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Phosphor Icons (MIT-Lizenz)</p>`;
+    <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Phosphor Icons (MIT) · Schrift: Barlow (SIL OFL)</p>`;
   return h;
 }
 

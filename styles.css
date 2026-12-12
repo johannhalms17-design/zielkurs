@@ -625,3 +625,11 @@ td.r,th.r{text-align:right}
 .inj.big{right:2px;top:2px;width:32px;height:32px;border-radius:8px}
 .inj.big::before{inset:5px}
 .inj.big::after{inset:9.5px}
+/* Erreichte Ziele: Kreis füllt sich mit der Ringfarbe, leichter Schein; offene bleiben weiß und gedämpft */
+.gl-i .mring>span{transition:background .25s ease}
+.gl-i.hit .mring{background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.gl-i.hit .mring>span{background:transparent;opacity:1;filter:brightness(0) invert(1)}
+.gl-i.hit b{color:var(--text)}
+.gl-i.hit small{color:var(--text);font-weight:600}
+.gl-i:not(.hit) .mring>span{opacity:1;filter:grayscale(.35)}
+.gl-i:not(.hit) b{color:var(--muted)}

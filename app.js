@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 77;
+const APP_BUILD = 78;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -718,13 +718,13 @@ function streakList() {
     ['🌙', 'Schlaf', streak(HT('sleep'))], ['💊', 'Supplements', streak(HT('supps'))], ['🌟', 'Perfekt', streak(d => dayPoints(d).perfect)], ['📅', 'Wochen', weekStreak()]];
 }
 // Eine Karte für den Tag: oben Punkte & Weg zum perfekten Tag, darunter alle Ziele als Ringe zum Antippen.
-// Erreichtes Ziel = Ring leuchtet in seiner Farbe + grüner ✓-Haken; offen = gedämpft.
+// Erreichtes Ziel = Kreis füllt sich mit seiner Ringfarbe; offen = weiß mit Fortschrittsring.
 function dayCard(d, dp, x, t, g) {
   const st = trainStatus(d), p = planInfo(planOf(d)), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
   const trainP = st === 'done' ? 1 : p.type === 'gym' && x.gym ? x.gym.ex.filter(e => e.done).length / Math.max(1, x.gym.ex.length) : 0;
   const item = (target, key, pr, col, icon, val, lbl, bonus) => {
     const hit = bonus ? pr >= 1 : hitOf(key);
-    return `<button class="gl-i ${hit ? 'hit' : ''} ${bonus ? 'bonus' : ''}" data-act="goto" data-to="${target}">${ring(pr, col, icon, 54)}${hit ? '<i class="gl-ok">✓</i>' : ''}<b>${val}</b><small>${lbl}</small></button>`;
+    return `<button class="gl-i ${hit ? 'hit' : ''} ${bonus ? 'bonus' : ''}" data-act="goto" data-to="${target}">${ring(pr, col, icon, 54)}<b>${val}</b><small>${lbl}</small></button>`;
   };
   const s = stepsOf(d), tread = !!x.gym?.treadmill;
   const goals = dp.items.filter(i => !i.bonus), hit = goals.filter(i => i.hit).length, all = goals.length;

@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 71;
+const APP_BUILD = 72;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -818,7 +818,7 @@ function closeCard() {
   if (y) {
     const n = y.rows.length;
     return `<button class="card closecard warn" data-act="endday" data-d="${y.y}"><span class="cc-ic">🌅</span>
-      <div class="grow"><b>Gestern ist noch offen</b><small>${n ? 'Wasser und Schritte von gestern noch nachtragen' : 'Alles drin – nur noch kurz bestätigen'}</small></div><span class="cc-go">›</span></button>`;
+      <div class="grow"><b>Gestern abschließen</b><small>${n ? 'Wasser und Schritte von gestern noch nachtragen' : 'Alles drin – nur noch kurz bestätigen'}</small></div><span class="cc-go">›</span></button>`;
   }
   const x = R(t);
   if (x.closed) return `<div class="closedline">✅ Tag abgeschlossen</div>`;

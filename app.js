@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 75;
+const APP_BUILD = 77;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -549,7 +549,10 @@ function render() {
     ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
   const view = $('#view'), vk = TAB + SEL;
   view.classList.toggle('anim', vk !== UI.lastView); UI.lastView = vk; // Einblenden nur beim Wechsel, nicht bei jedem Haken
+  const sy = window.scrollY;
   view.innerHTML = pastBar + VIEWS[TAB](SEL);
+  if (vk === UI.lastViewK) window.scrollTo(0, sy); // gleiche Ansicht: Position halten
+  UI.lastViewK = vk;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   drawCharts();
   if (TAB === 'fortschritt') loadPhotos();
@@ -763,8 +766,9 @@ function dayCard(d, dp, x, t, g) {
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
 const cdate = () => UI.cd || addDays(today(), -1);
 // Gestern nachtragen/abschließen geht nur bis 10 Uhr, danach bleibt der Tag, wie er ist
-const Y_UNTIL = 10;
-const yGrace = () => new Date().getHours() < Y_UNTIL;
+// Sperrzeit = Uhrzeit der Erinnerung „Gestern ist verfallen“ (Standard 10:00, unter Mehr einstellbar)
+const yLock = () => S.remind?.lock || '10:00';
+const yGrace = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() < hm(yLock()); };
 function yesterdayOpen() {
   const y = addDays(today(), -1), x = R(y);
   if (!yGrace()) return null;
@@ -1223,10 +1227,12 @@ function vMehr() {
       return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">Mit jedem neuen Level kommen weitere Designs dazu.</p></div>`; }
   h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Erinnerungen</h3>
-    <div class="inrow" style="align-items:center"><span class="grow">„Beende deinen Tag“ um</span>
-      <input type="time" data-set="remind.time" value="${esc(S.remind?.time || '22:00')}" style="max-width:110px">
+    <div class="inrow" style="align-items:center"><span class="grow">Erinnerungen</span>
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
-    <p class="muted" style="font-size:12px;margin:6px 0 0">Dazu morgens: 6 Uhr „Gestern abschließen“, ${Y_UNTIL} Uhr „Gestern ist verfallen“ (nur wenn gestern offen ist).</p>
+    ${[['remind.time', S.remind?.time || '22:00', '🌙 Beende deinen Tag', 'ab dann auch die Karte „Tag abschließen“'],
+       ['remind.morning', S.remind?.morning || '06:00', '🌅 Gestern abschließen', 'nur wenn gestern noch offen ist'],
+       ['remind.lock', yLock(), '🔒 Gestern ist verfallen', 'ab dann ist gestern gesperrt']].map(([k, v, t, sub]) =>
+      `<div class="inrow" style="align-items:center;margin-top:8px"><span class="grow">${t}<br><small class="muted">${sub}</small></span><input type="time" data-set="${k}" value="${esc(v)}" style="max-width:110px"></div>`).join('')}
     <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
   h += `<div class="card grp ${UI.open.has('g8') ? 'open' : ''}"><h3 data-act="grp" data-g="g8" role="button" tabindex="0">Laufband</h3><div class="formgrid">
@@ -1348,7 +1354,7 @@ function foodListHTML() {
 }
 function renderSheet() {
   const el = $('#sheet');
-  if (!UI.sheet) { el.className = ''; el.innerHTML = ''; return; }
+  if (!UI.sheet) { el.className = ''; el.innerHTML = ''; UI.sheetKey = null; return; }
   el.className = 'open';
   const s = UI.sheet;
   let body = '';
@@ -1478,7 +1484,12 @@ function renderSheet() {
         <div class="btnrow"><button class="btn ghost" data-act="savenew" data-add="0">Speichern</button><button class="btn" data-act="savenew" data-add="1">${isFood ? 'Speichern & Menge wählen' : 'Speichern & hinzufügen'}</button></div>`;
     }
   }
-  el.innerHTML = `<div class="sh-bg" data-act="sheetclose"></div><div class="sh">${body}</div>`;
+  // Gleiches Fenster schon offen (z. B. Übung abgehakt): nur den Inhalt tauschen –
+  // keine Einblend-Animation, Scrollposition bleibt, nichts springt
+  const key = `${s.kind}|${s.date || ''}|${s.tab || ''}|${SEL}`, prev = el.querySelector('.sh');
+  if (prev && UI.sheetKey === key) { const st = prev.scrollTop; prev.innerHTML = body; prev.scrollTop = st; }
+  else el.innerHTML = `<div class="sh-bg" data-act="sheetclose"></div><div class="sh">${body}</div>`;
+  UI.sheetKey = key;
   // Kamera nur laufen lassen, solange der Scan-Reiter offen ist
   if (s.kind === 'meal' && s.tab === 'scan' && s.scan === 'cam') startScan(); else stopScan();
 }
@@ -1933,7 +1944,7 @@ function setSetting(t) {
   if (t.type === 'number' || 'num' in t.dataset) {
     v = v === '' ? null : num(v);
     if (v == null && !('nullable' in t.dataset)) return;
-  } else if (t.type === 'date' && !v) return;
+  } else if ((t.type === 'date' || t.type === 'time') && !v) return;
   o[k] = v; save();
   t.tagName === 'SELECT' ? render() : scheduleRender();
 }
@@ -1949,16 +1960,16 @@ function canEdit(d, kind) {
   return d === addDays(today(), -1) && !R(d).closed && yGrace() && (kind === 'water' || kind === 'steps');
 }
 function editDate(name) { return name[0] === 'y' && UI.sheet?.kind === 'endday' ? UI.sheet.date : SEL; }
-const LOCK_MSG = '🔒 Vergangene Tage sind abgeschlossen. Wasser und Schritte von gestern gehen bis 10 Uhr.';
+const LOCK_MSG = () => `🔒 Vergangene Tage sind abgeschlossen. Wasser und Schritte von gestern gehen bis ${yLock()} Uhr.`;
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const n = b.dataset.act, fn = ACT[n];
-  if (fn && DAY_ACT.has(n) && !canEdit(editDate(n), LATE[n])) { e.preventDefault(); return toast(LOCK_MSG); }
+  if (fn && DAY_ACT.has(n) && !canEdit(editDate(n), LATE[n])) { e.preventDefault(); return toast(LOCK_MSG()); }
   if (fn) { e.preventDefault(); fn(b, e); }
 });
 document.addEventListener('change', e => {
   const t = e.target, n = t.dataset.chg;
-  if (n && DAY_CHG.has(n) && !canEdit(editDate(n), LATE[n])) { toast(LOCK_MSG); render(); return; }
+  if (n && DAY_CHG.has(n) && !canEdit(editDate(n), LATE[n])) { toast(LOCK_MSG()); render(); return; }
   if (t.dataset.chg) CHG[t.dataset.chg]?.(t);
   else if (t.dataset.set) setSetting(t);
 });
@@ -2030,7 +2041,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const end = () => {
     if (!drag) return; const { el, v } = drag, d = el.dataset.d; drag = null; el.classList.remove('drag');
     if (R(d).water === v) return;
-    if (!canEdit(d, 'water')) { toast(LOCK_MSG); render(); return; }
+    if (!canEdit(d, 'water')) { toast(LOCK_MSG()); render(); return; }
     commit(() => { W(d).water = v; }, true, d); if (UI.sheet?.kind === 'endday') yAfter();
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
@@ -2042,13 +2053,13 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 const REM_URL = 'zk-reminder.json';
 // Drei Erinnerungen: abends „Beende deinen Tag“ (einstellbar, Standard 22:00),
 // 6:00 „Gestern abschließen“, 10:00 „Gestern ist verfallen“ (danach nicht mehr änderbar)
-const REM_MORNING = '06:00', hm = v => { const [a, b] = v.split(':').map(Number); return a * 60 + b; };
+const hm = v => { const [a, b] = v.split(':').map(Number); return a * 60 + b; };
 const remKinds = () => [
   { k: 'eve', at: S.remind?.time || '22:00', d: today(), title: '🌙 Beende deinen Tag', url: './#abschluss',
     body: d => { const n = openRows(d).length; return n ? `${n} Aufgaben offen. Schritte, Wasser & Co. eintragen und abschließen.` : 'Alles eingetragen. Nur noch abschließen.'; } },
-  { k: 'morn', at: REM_MORNING, d: addDays(today(), -1), title: '🌅 Gestern abschließen', url: './#abschluss',
-    body: () => `Bis ${Y_UNTIL} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.` },
-  { k: 'lapse', at: `${String(Y_UNTIL).padStart(2, '0')}:00`, d: addDays(today(), -1), title: '🔒 Gestern ist verfallen', url: './',
+  { k: 'morn', at: S.remind?.morning || '06:00', d: addDays(today(), -1), title: '🌅 Gestern abschließen', url: './#abschluss',
+    body: () => `Bis ${yLock()} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.` },
+  { k: 'lapse', at: yLock(), d: addDays(today(), -1), title: '🔒 Gestern ist verfallen', url: './',
     body: () => 'Gestern wurde nicht abgeschlossen. Die Eingaben bleiben so und lassen sich nicht mehr ändern.' },
 ];
 async function remCache() { try { const c = await caches.open('zielkurs-state'); return { c, old: await (await c.match(REM_URL))?.json().catch(() => null) }; } catch (e) { return null; } }
@@ -2057,7 +2068,7 @@ async function syncReminder() {
   const t = today(), st = startDate(), rc = await remCache(); if (!rc) return;
   const closedDays = [-2, -1, 0].map(i => addDays(t, i)).filter(d => R(d).closed);
   const sent = { ...(rc.old?.sent || {}), ...(S.remind?.sent || {}) };
-  const info = { on: !!S.remind?.on, time: S.remind?.time || '22:00', morning: REM_MORNING, until: Y_UNTIL, start: st || null, closedDays, sent };
+  const info = { on: !!S.remind?.on, time: S.remind?.time || '22:00', morning: S.remind?.morning || '06:00', lock: yLock(), start: st || null, closedDays, sent };
   try { await rc.c.put(REM_URL, new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { }
 }
 let remTimers = [];
@@ -2087,7 +2098,7 @@ async function enableReminder(on) {
     const p = await Notification.requestPermission();
     if (p !== 'granted') { S.remind.on = false; save(); render(); return toast('Ohne Erlaubnis für Benachrichtigungen gibt es keine Erinnerung. Du kannst sie in den Einstellungen erteilen.'); }
     try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) await reg.periodicSync.register('zk-endday', { minInterval: 60 * 60 * 1000 }); } catch (e) { }
-    toast(`🔔 Erinnerungen aktiv: ${S.remind.time} Uhr, morgens 6 und ${Y_UNTIL} Uhr`, 'pts');
+    toast(`🔔 Erinnerungen aktiv: ${S.remind.time}, ${S.remind.morning || '06:00'} und ${yLock()} Uhr`, 'pts');
   }
   save(); planReminder(); render();
 }

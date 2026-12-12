@@ -1,6 +1,6 @@
 // Offline-Cache: immer zuerst die neueste Version laden, ohne Netz aus dem Cache
-const CACHE = 'zielkurs-v75';
-const FILES = ['./', 'index.html', 'styles.css?v=75', 'app.js?v=75', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp'];
+const CACHE = 'zielkurs-v77';
+const FILES = ['./', 'index.html', 'styles.css?v=77', 'app.js?v=77', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -36,12 +36,12 @@ self.addEventListener('periodicsync', e => {
     const c = await caches.open('zielkurs-state'), r = await c.match('zk-reminder.json');
     if (!r) return;
     const info = await r.json(), now = new Date(), t = ymd(now), yd = new Date(now); yd.setDate(yd.getDate() - 1);
-    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), until = (info.until ?? 10) * 60;
+    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), until = info.lock ? hmin(info.lock) : (info.until ?? 10) * 60, lockTxt = info.lock || `${until / 60}:00`;
     if (!info.on) return;
     const sent = info.sent || {}, open = d => !(info.closedDays || []).includes(d) && info.start && info.start <= d;
     const list = [
       { k: 'eve', from: hmin(info.time || '22:00'), to: 24 * 60, d: t, title: '🌙 Beende deinen Tag', body: 'Schritte, Wasser & Co. eintragen und abschließen.', url: './#abschluss', tag: 'endday' },
-      { k: 'morn', from: hmin(info.morning || '06:00'), to: until, d: y, title: '🌅 Gestern abschließen', body: `Bis ${until / 60} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.`, url: './#abschluss', tag: 'endday' },
+      { k: 'morn', from: hmin(info.morning || '06:00'), to: until, d: y, title: '🌅 Gestern abschließen', body: `Bis ${lockTxt} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.`, url: './#abschluss', tag: 'endday' },
       { k: 'lapse', from: until, to: until + 4 * 60, d: y, title: '🔒 Gestern ist verfallen', body: 'Gestern wurde nicht abgeschlossen. Die Eingaben bleiben so und lassen sich nicht mehr ändern.', url: './', tag: 'lapse' },
     ];
     let changed = false;

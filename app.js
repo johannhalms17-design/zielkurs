@@ -194,8 +194,12 @@ function trainStatus(d, ignorePause = false) {
   if (pt === 'rest') return 'rest';
   return d < today() ? 'missed' : 'open';
 }
+// Neue Symbole (Sport-Reiter): farbiger Kreis mit weißem Zeichen, wie in der Trainingswoche
+const SYM_COL = { gym: '#7C3AED', rad: '#0891B2', rest: '#9CA3AF', pause: '#F59E0B', week: '#2563EB', plan: '#0EA5E9', tread: '#10B981' };
+const sym = (kind, ch) => `<span class="sym" style="--c:${SYM_COL[kind] || SYM_COL.rest}"><span>${ch}</span></span>`;
+const pSym = p => sym(p.type, p.icon);
 function planOptions() {
-  return [...Object.entries(S.templates).map(([k, t]) => [`gym:${k}`, `🏋️ Gym ${t.name}`]), ['rad', '🚴 Rad'], ['rest', '😴 Ruhetag']];
+  return [...Object.entries(S.templates).map(([k, t]) => [`gym:${k}`, `Gym ${t.name}`]), ['rad', 'Rad'], ['rest', 'Ruhetag']];
 }
 function exHistory(name, before) {
   const out = [], n = name.toLowerCase();
@@ -404,7 +408,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 94;
+const APP_BUILD = 95;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1130,7 +1134,7 @@ function exList(d, g, tag) {
 // Aufklappbarer Bereich (Sport-Reiter); offen/zu merkt sich die App pro Bereich
 const SEC_DEF = { week: true, today: true, plan: false, tpls: false, tread: false };
 const secOpen = k => (UI.secs ||= {})[k] ?? SEC_DEF[k] ?? false;
-const fold = (k, title, sub, inner) => `<details class="fold" data-sec="${k}" ${secOpen(k) ? 'open' : ''}><summary><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</summary><div class="fold-in">${inner}</div></details>`;
+const fold = (k, title, sub, inner, ic = '') => `<details class="fold" data-sec="${k}" ${secOpen(k) ? 'open' : ''}><summary>${ic}<b>${title}</b>${sub ? `<span class="fold-sub">${sub}</span>` : ''}</summary><div class="fold-in">${inner}</div></details>`;
 document.addEventListener('toggle', e => { const k = e.target?.dataset?.sec; if (k) (UI.secs ||= {})[k] = e.target.open; }, true);
 function vTraining(d) {
   // Sport-Reiter = Planung („Datenbank“): Regelwoche, Trainingstage mit Übungen, diese Woche verschieben.
@@ -1138,24 +1142,24 @@ function vTraining(d) {
   const x = R(d), p = planInfo(planOf(d));
   const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
   const wi = weekInfo(weekStart(d));
-  const wkF = fold('week', 'Diese Woche', `${wi.done} / ${wi.planned} Einheiten`, weekStrip(d));
+  const wkF = fold('week', 'Diese Woche', `${wi.done} / ${wi.planned} Einheiten`, weekStrip(d), sym('week', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>'));
   let h = '';
   let td = `<div class="card dayplan"><div class="dp-l">
-      <b>${p.icon} ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}</div>
+      <b class="dp-t">${pSym(p)} ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}</div>
     <div class="dp-r">${x.plan ? `<button class="btn sm ghost" data-act="planreset">Wie geplant</button>` : ''}<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button></div></div>
     ${p.type !== 'rest' && d >= addDays(today(), -1) && d <= today() ? `<button class="btn wide" data-act="trainhome" style="margin:-4px 0 12px">Training öffnen (auf „Heute“)</button>` : ''}`;
-  h += fold('today', d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' })), `${p.icon} ${esc(p.type === 'gym' ? p.label : p.label)}`, td) + wkF;
+  h += fold('today', d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' })), esc(p.label), td, pSym(p)) + wkF;
   h += planSection();
   return h;
 }
 // Planung: Regelwoche, Trainingstage (Übungen austauschen, Sätze/Wdh./kg, Woche A/B), Laufband
 function planSection() {
   let h = fold('plan', 'Regelwoche', 'welcher Tag was', `<div class="card"><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
-    <div class="last">Gilt für jede Woche. Einzelne Tage tauschst du oben über „Verschieben“.</div></div>`);
+    <div class="last">Gilt für jede Woche. Einzelne Tage tauschst du oben über „Verschieben“.</div></div>`, sym('plan', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="#fff"/><circle cx="4.5" cy="12" r="1" fill="#fff"/><circle cx="4.5" cy="18" r="1" fill="#fff"/></svg>'));
   let tp = '';
   for (const [k, t] of Object.entries(S.templates)) {
     const g = 'tp' + k, ab = t.ex.some(e => e.wk);
-    tp += `<div class="card grp ${UI.open.has(g) ? 'open' : ''}"><h3 data-act="grp" data-g="${g}" role="button" tabindex="0">🏋️ ${esc(t.name)} <small class="muted" style="font-weight:400">· ${t.ex.length} Übungen${ab ? ' · A/B' : ''}</small></h3>
+    tp += `<div class="card grp ${UI.open.has(g) ? 'open' : ''}"><h3 data-act="grp" data-g="${g}" role="button" tabindex="0">${sym('gym', '🏋️')} ${esc(t.name)} <small class="muted" style="font-weight:400">· ${t.ex.length} Übungen${ab ? ' · A/B' : ''}</small></h3>
       <label class="fld"><span>Name</span><input type="text" data-set="templates.${k}.name" value="${esc(t.name)}"></label>
       ${t.ex.map((e, i) => `<div class="tpx">
         <div class="tpx-h"><input type="text" data-set="templates.${k}.ex.${i}.name" value="${esc(e.name)}" aria-label="Übung"><button class="mini" data-act="tplexmv" data-k="${k}" data-i="${i}" data-n="-1" title="Nach oben" ${i ? '' : 'disabled'}>↑</button><button class="mini" data-act="tplexdel" data-k="${k}" data-i="${i}" title="Entfernen">✕</button></div>
@@ -1169,12 +1173,12 @@ function planSection() {
       <p class="muted" style="font-size:12px;margin:8px 0 0">Übung austauschen: Namen überschreiben. Der Verlauf („Letztes Mal“) hängt am Namen und startet beim neuen Namen frisch. Kilos, die du beim Training änderst, landen automatisch hier.</p></div>`;
   }
   tp += `<button class="btn ghost wide" data-act="addgymtpl" style="margin-bottom:12px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>`;
-  h += fold('tpls', 'Trainingstage', `${Object.keys(S.templates).length} Pläne · Übungen`, tp);
+  h += fold('tpls', 'Trainingstage', `${Object.keys(S.templates).length} Pläne · Übungen`, tp, sym('gym', '🏋️'));
   const tm = S.treadmill;
   h += fold('tread', 'Laufband', `${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h`, `<div class="card"><div class="formgrid">
     ${fld('Tempo (km/h)', 'treadmill.speed', tm.speed, 'step="0.1"')}${fld('Steigung (%)', 'treadmill.incline', tm.incline)}
     ${fld('Dauer (Min.)', 'treadmill.minutes', tm.minutes)}${fld('Schrittlänge (m)', 'treadmill.stride', tm.stride, 'step="0.01"')}
-  </div><div class="last">= ca. ${nf(treadSteps())} Schritte pro Einheit</div></div>`);
+  </div><div class="last">= ca. ${nf(treadSteps())} Schritte pro Einheit</div></div>`, sym('tread', '⛰️'));
   return h;
 }
 // Laufband-Zeile im Trainingsfenster (Bonus an Gym-Tagen)

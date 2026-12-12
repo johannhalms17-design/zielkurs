@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 99;
+const APP_BUILD = 100;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1058,10 +1058,9 @@ function weekStrip(d) {
     const name = st === 'pause' ? 'Krank' : p.type === 'gym' ? p.label : p.type === 'rad' ? 'Rad' : 'Pause';
     const sub = st === 'pause' ? '' : fut && p.type !== 'rest' ? 'geplant' : '';
     const mark = st === 'done' ? '<i class="wd-ok">✓</i>' : st === 'missed' ? '<i class="wd-ok bad">✗</i>' : '<i class="wd-ok"></i>';
-    cells += `<button class="wd st-${st} ${fut ? 'fut' : ''} ${dd === t ? 'today' : ''} ${dd === SEL ? 'sel' : ''}" data-act="goday" data-d="${dd}" style="--c:${COL[kind] || COL.rest}">
+    cells += `<button class="wd st-${st} ${fut ? 'fut' : ''} ${dd === t ? 'today' : ''} ${dd === SEL ? 'sel' : ''}" data-act="goday" data-d="${dd}" title="${esc(name)}${sub ? ' · ' + sub : ''}" style="--c:${COL[kind] || COL.rest}">
       ${dd === t ? '<i class="wd-tag">Heute</i>' : ''}<b class="wd-d">${WD[dow(dd)]}</b>
-      <span class="wd-ic"><span>${icon}</span>${x.extra?.done ? '<i class="wd-x">+</i>' : ''}</span>${mark}
-      <small>${esc(name)}</small>${sub ? `<small class="wd-sub">${sub}</small>` : ''}</button>`;
+      <span class="wd-ic"><span>${icon}</span>${x.extra?.done ? '<i class="wd-x">+</i>' : ''}</span>${mark}</button>`;
   }
   return `<div class="card wk-card"><div class="hl"><b>Trainingswoche</b><span>${w.done} / ${w.planned} Einheiten</span></div>${bar(w.done, w.planned, 'wkbar')}<div class="week">${cells}</div></div>`;
 }

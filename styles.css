@@ -619,3 +619,10 @@ td.r,th.r{text-align:right}
 .ws-pl{position:absolute;right:-7px;top:1px;width:22px;height:8px;transform:rotate(45deg);border-radius:3px;pointer-events:none;
   background:linear-gradient(90deg,transparent 33%,#D9B48F 33%,#D9B48F 67%,transparent 67%),radial-gradient(circle,#B08968 .7px,transparent 1px) 0 0/3px 3px,#E7C9A9;
   border:1px solid #C9A27E;box-shadow:0 1px 1px rgba(17,24,39,.12)}
+/* „Tag abschließen“: dunkler Anthrazit-Akzent */
+.card.closecard{background:#1F2937;border-color:#1F2937;color:#F9FAFB}
+.card.closecard:hover{background:#111827}
+.closecard small,.closecard .cc-go{color:#D1D5DB}
+.closecard .cc-ic{background:rgba(255,255,255,.1)}
+.btn.dark{background:#1F2937;border-color:#1F2937;color:#fff}
+.btn.dark:hover{background:#111827}

@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 67;
+const APP_BUILD = 68;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -829,7 +829,7 @@ function endDaySheet(d, shHead) {
     + `<div class="ed-sum"><div class="ring" style="--p:${dp.all ? Math.min(1, dp.hit / dp.all) : 0}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
       <div>${rows.length ? `<b>Noch ${rows.length} offen</b><small>dann ist der Tag <b style="color:var(--gold)">🌟 perfekt</b></small>` : '<b class="good">Alles eingetragen ✓</b><small>Du kannst den Tag abschließen</small>'}</div></div>`
     + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
-    + `<button class="btn wide" data-act="yclose" style="margin-top:12px">${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
+    + `<button class="btn wide dark" data-act="yclose" style="margin-top:12px">${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
 }
 
 function yAfter() { if (UI.sheet?.kind === 'endday') renderSheet(); }

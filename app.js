@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 63;
+const APP_BUILD = 64;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -743,20 +743,22 @@ function dayCard(d, dp, x, t, g) {
         ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
       </div>
     </div>`;
-  const its = [item('sheet:qwater', 'water', x.water / g.water, '#0EA5E9', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
-    item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? '#DC2626' : '#D97706', '🔥', nf(t.kcal), 'Kalorien'),
-    item('sheet:steps', 'steps', s / g.steps, '#0D9488', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte · frei' : 'Schritte', dp.pause),
-    item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '#475569', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
-    item('sheet:qsupps', 'supps', x.supps ? 1 : 0, '#DB2777', '💊', x.supps ? '✓' : 'offen', 'Supps'),
-    p.type === 'rest' || dp.pause ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : st === 'pause' ? 'Pause' : 'offen', p.label),
-    !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
+  const water = item('sheet:qwater', 'water', x.water / g.water, '#0EA5E9', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
+    kcal = item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? '#DC2626' : '#D97706', '🔥', nf(t.kcal), 'Kalorien'),
+    steps = item('sheet:steps', 'steps', s / g.steps, '#0D9488', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte · frei' : 'Schritte', dp.pause),
+    sleep = item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '#475569', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
+    supps = item('sheet:qsupps', 'supps', x.supps ? 1 : 0, '#DB2777', '💊', x.supps ? '✓' : 'offen', 'Supps'),
+    train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : st === 'pause' ? 'Pause' : 'offen', p.label, dp.pause),
+    weigh = !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#CA8A04', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
         + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#CA8A04', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
-    p.type !== 'gym' || dp.pause ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#16A34A', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
-    item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#EA580C', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true)].join('');
+    treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#16A34A', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
+    extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#EA580C', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true);
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
-  const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4;
-  return `<div class="card daycard">${head}<div class="gl-row" style="--cols:${cols}">${its}</div></div>`;
+  const row = its => { const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4; return `<div class="gl-row" style="--cols:${cols}">${its}</div>`; };
+  // Pause-Tag: Sport-Ringe (Schritte, Training, Laufband, Extra) unter einem Trennstrich, zählen heute nicht als Ziel
+  if (dp.pause) return `<div class="card daycard">${head}${row(water + kcal + sleep + supps + weigh)}<div class="gl-sep"><span>Sport · fällt heute weg</span></div>${row(steps + train + treadI + extra)}</div>`;
+  return `<div class="card daycard">${head}${row([water, kcal, steps, sleep, supps, p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : 'offen', p.label), weigh, treadI, extra].join(''))}</div>`;
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)

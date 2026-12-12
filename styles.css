@@ -610,3 +610,8 @@ td.r,th.r{text-align:right}
 .plaster::before{transform:rotate(45deg)}
 .plaster::after{transform:rotate(-45deg)}
 .ws-d.sick em,.ws-d.sick small{color:var(--muted)}
+/* Pause-Tag: Sport-Ringe abgetrennt */
+.gl-sep{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-size:11.5px;color:var(--muted)}
+.gl-sep::before,.gl-sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.gl-sep+.gl-row{border-top:0;padding-top:10px}
+.gl-sep+.gl-row .gl-i{opacity:.7}

@@ -195,7 +195,7 @@ function trainStatus(d, ignorePause = false) {
   return d < today() ? 'missed' : 'open';
 }
 // Neue Symbole (Sport-Reiter): farbiger Kreis mit weißem Zeichen, wie in der Trainingswoche
-const SYM_COL = { gym: '#7C3AED', rad: '#0891B2', rest: '#9CA3AF', pause: '#F59E0B', week: '#2563EB', plan: '#0EA5E9', tread: '#10B981' };
+const SYM_COL = { gym: '#7C3AED', rad: '#0891B2', rest: '#A1A1AA', pause: '#F59E0B', week: '#2563EB', plan: '#0EA5E9', tread: '#10B981' };
 const sym = (kind, ch) => `<span class="sym" style="--c:${SYM_COL[kind] || SYM_COL.rest}"><span>${ch}</span></span>`;
 const SHIELD_X = (w = 14) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7 3v5.5c0 4.3-3 7.8-7 9.5-4-1.7-7-5.2-7-9.5V6z"/><path d="M12 9v6M9 12h6"/></svg>`;
 const SHIELD_H = (w = 14) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7 3v5.5c0 4.3-3 7.8-7 9.5-4-1.7-7-5.2-7-9.5V6z"/><path d="M12 16.2l-2.9-2.8a1.8 1.8 0 0 1 2.9-2.1 1.8 1.8 0 0 1 2.9 2.1z" fill="#fff" stroke-width="1.2"/></svg>`;
@@ -410,19 +410,19 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 104;
+const APP_BUILD = 105;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
 const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
 // Farbdesigns, die mit dem Level freigeschaltet werden
 const THEMES = [
-  { id: 'standard', name: 'Etappe', lvl: 1, acc: '#1E9A5A', acc2: '#1B6FD1' },
-  { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#0891B2', acc2: '#0369A1' },
-  { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#EA580C', acc2: '#BE123C' },
-  { id: 'gold', name: 'Gold', lvl: 10, acc: '#CA8A04', acc2: '#B45309' },
-  { id: 'neon', name: 'Neon', lvl: 15, acc: '#65A30D', acc2: '#0F172A' },
-  { id: 'legende', name: 'Legende', lvl: 20, acc: '#DC2626', acc2: '#991B1B' },
+  { id: 'standard', name: 'Tramuntana', lvl: 1, acc: '#0B7A75', acc2: '#0B7A75' },
+  { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#1D5FA8', acc2: '#1D5FA8' },
+  { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#B4532A', acc2: '#B4532A' },
+  { id: 'gold', name: 'Gold', lvl: 10, acc: '#8A6A12', acc2: '#8A6A12' },
+  { id: 'neon', name: 'Wald', lvl: 15, acc: '#3F6B2A', acc2: '#3F6B2A' },
+  { id: 'legende', name: 'Legende', lvl: 20, acc: '#27272A', acc2: '#27272A' },
 ];
 function applyTheme() {
   const th = (UI.themePv && THEMES.find(z => z.id === UI.themePv)) || THEMES.find(z => z.id === S.theme && level(xp()).n >= z.lvl) || THEMES[0], st = document.documentElement.style;
@@ -645,13 +645,15 @@ function vHeute(d) {
   const x = R(d), g = S.goals, t = totals(x), dp = dayPoints(d);
   let h = '';
   h += greetHTML(d, dp);
-  if (d === today()) h += closeCard();
+  // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
+  const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
+  if (ccTop) h += cc;
   h += countdownBar();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   const q = questCard(d), qn = questsOf(d).filter(z => z.done).length;
   h += `<div class="bento">
-    <section class="b-main">${dayCard(d, dp, x, t, g)}${secHead('Woche')}${dayStrip(d)}</section>
+    <section class="b-main">${dayCard(d, dp, x, t, g)}${dayStrip(d)}${cc && !ccTop ? `<div class="cc-wrap">${cc}</div>` : ''}</section>
     <section class="b-side">${q ? secHead('Quests', `${qn} / ${QUEST_MAX}`) + q : ''}</section>
   </div>`;
   if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? 'Pause beenden' : '🤒 Krank? Als Pause-Tag markieren'}</button>`;
@@ -811,22 +813,22 @@ function dayCard(d, dp, x, t, g) {
         ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
       </div>
     </div>`;
-  const water = item('sheet:qwater', 'water', x.water / g.water, '#0EA5E9', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
-    kcal = item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? '#DC2626' : '#D97706', '🔥', nf(t.kcal), 'Kalorien'),
-    steps = item('sheet:steps', 'steps', s / g.steps, '#0D9488', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte' : 'Schritte', dp.pause, `+${SICK_XP} XP`),
-    sleep = item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '#475569', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
-    supps = item('sheet:qsupps', 'supps', x.supps ? 1 : 0, '#DB2777', '💊', x.supps ? '✓' : 'offen', 'Supps'),
-    train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', dp.pause ? (sickTrain(d) ? 1 : Math.min(.99, trainP)) : trainP, '#EA580C', p.icon, st === 'done' || sickTrain(d) ? '✓' : dp.pause ? 'Bonus' : 'offen', p.label, dp.pause, `+${SICK_XP} XP`),
+  const water = item('sheet:qwater', 'water', x.water / g.water, 'var(--acc2)', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
+    kcal = item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? 'var(--bad)' : 'var(--acc2)', '🔥', nf(t.kcal), 'Kalorien'),
+    steps = item('sheet:steps', 'steps', s / g.steps, 'var(--acc2)', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte' : 'Schritte', dp.pause, `+${SICK_XP} XP`),
+    sleep = item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, 'var(--acc2)', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
+    supps = item('sheet:qsupps', 'supps', x.supps ? 1 : 0, 'var(--acc2)', '💊', x.supps ? '✓' : 'offen', 'Supps'),
+    train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', dp.pause ? (sickTrain(d) ? 1 : Math.min(.99, trainP)) : trainP, 'var(--acc2)', p.icon, st === 'done' || sickTrain(d) ? '✓' : dp.pause ? 'Bonus' : 'offen', p.label, dp.pause, `+${SICK_XP} XP`),
     weigh = !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
-      return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#CA8A04', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
-        + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#CA8A04', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
-    treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#16A34A', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true, '+' + BONUS_XP + ' XP'),
-    extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#F59E0B', '➕', 'Bonus', 'Extra', true, '+' + EXTRA_XP + ' XP');
+      return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, 'var(--acc2)', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
+        + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, 'var(--acc2)', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
+    treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, 'var(--acc2)', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true, '+' + BONUS_XP + ' XP'),
+    extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, 'var(--acc2)', '➕', 'Bonus', 'Extra', true, '+' + EXTRA_XP + ' XP');
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
   const row = its => { const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4; return `<div class="gl-row" style="--cols:${cols}">${its}</div>`; };
   // Pause-Tag: Sport-Ringe (Schritte, Training, Laufband, Extra) unter einem Trennstrich, zählen heute nicht als Ziel
   if (dp.pause) return `<div class="card daycard">${head}${row(water + kcal + sleep + supps + weigh)}<div class="gl-sep"><span>Sport · freiwillig, je +${SICK_XP} XP</span></div>${row(steps + train + treadI + extra)}</div>`;
-  return `<div class="card daycard">${head}${row([water, kcal, steps, sleep, supps, p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, '#EA580C', p.icon, st === 'done' ? '✓' : 'offen', p.label), weigh, treadI, extra].join(''))}</div>`;
+  return `<div class="card daycard">${head}${row([water, kcal, steps, sleep, supps, p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, 'var(--acc2)', p.icon, st === 'done' ? '✓' : 'offen', p.label), weigh, treadI, extra].join(''))}</div>`;
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
@@ -939,7 +941,7 @@ function goalsCard() {
       <div class="grow"><small>Nächstes Ziel · ${fmtD(nx.date, { day: '2-digit', month: 'long', year: 'numeric' })}</small><h3>${esc(nx.name)}</h3></div>
       <div class="g-count"><b>${nf(n)}</b><small>Tage · ${wkTxt(n)}</small></div>
     </div>
-    ${bars(nx, k)}
+    ${k?.p != null ? profileSVG(k.p) : ""}${bars(nx, k)}
     ${k?.p != null ? `<div class="g-kg">
         <div><small>Start</small><b>${nf(first.kg, 1)}</b></div><span class="g-arr">→</span>
         <div class="now"><small>Aktuell</small><b>${nf(last.kg, 1)}</b></div><span class="g-arr">→</span>
@@ -1063,7 +1065,7 @@ function trainCard(d) {
 function weekStrip(d) {
   // Trainingswoche: pro Tag ein farbiger Kreis (Gym lila, Rad türkis, Pause orange), darunter ✓ bzw. ✗
   const ws = weekStart(d), w = weekInfo(ws), t = today();
-  const COL = { gym: '#7C3AED', rad: '#0891B2', rest: '#9CA3AF', pause: '#F59E0B' };
+  const COL = { gym: 'var(--text2)', rad: 'var(--text2)', rest: 'var(--muted)', pause: 'var(--muted)' };
   let cells = '';
   for (let i = 0; i < 7; i++) {
     const dd = addDays(ws, i), p = planInfo(planOf(dd)), st = trainStatus(dd), x = R(dd), fut = dd > t;
@@ -1083,8 +1085,8 @@ function weekStrip(d) {
 function vEssen(d) {
   const x = R(d), t = totals(x), g = S.goals, cg = carbGoal();
   const over = t.kcal > g.kcal;
-  let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card"><div class="hl"><b>${d === today() ? 'Heute gegessen' : 'An dem Tag gegessen'}</b><span>${over ? `<span class="bad">${nf(t.kcal - g.kcal)} kcal über dem Ziel</span>` : `noch <b>${nf(g.kcal - t.kcal)} kcal</b> offen`}</span></div>
-    <div class="mrow"><div class="hl"><b>Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
+  let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card nutri"><div class="hl"><b>${d === today() ? 'Heute gegessen' : 'An dem Tag gegessen'}</b><span>${over ? `<span class="bad">${nf(t.kcal - g.kcal)} kcal über dem Ziel</span>` : `noch <b>${nf(g.kcal - t.kcal)} kcal</b> offen`}</span></div>
+    <div class="mrow kc-row"><div class="hl"><b>Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
     <div class="mrow"><div class="hl"><b>Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
     <div class="mrow"><div class="hl"><b>Fett</b><span>${nf(t.f)} / ${g.fatMin}–${g.fatMax} g</span></div>${bar(t.f, g.fatMax, t.f > g.fatMax ? 'over' : 'purple')}</div>
     <div class="mrow"><div class="hl"><b>Kohlenhydrate</b><span>${nf(t.c)} / ~${nf(cg)} g</span></div>${bar(t.c, cg, 'blue')}</div>
@@ -1304,7 +1306,7 @@ function vFortschritt() {
   h += secHead('Aktivität & Erholung') + `<div class="bento2">`;
   h += `<div class="card"><div class="hl"><b>Schritte</b>${rngSel}</div>
     ${stat(sDays.map(x => x.v), S.goals.steps, fSteps)}
-    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#0D9488', colorLow: '#99F6E4', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#0B7A75', colorLow: '#B6D9D6', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   const zDays = span.map(d => ({ d, v: R(d).sleepH ?? null, pause: !!R(d).pause }));
   const fSleep = v => nf(v, 1) + ' h';
@@ -1317,7 +1319,7 @@ function vFortschritt() {
         <small>${q.length ? `${q.length} ${q.length === 1 ? 'Nacht' : 'Nächte'} bewertet` : 'Sterne im Schlaf-Popup vergeben'}</small></div>`;
       return stat(zDays.map(x => x.v), S.goals.sleep, fSleep, extra);
     })()}
-    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#475569', colorLow: '#CBD5E1', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#52525B', colorLow: '#D4D4D8', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   h += `</div>`;
 
@@ -1375,7 +1377,7 @@ function vMehr() {
   h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
     <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
-    <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Phosphor Icons (MIT) · Schrift: Barlow (SIL OFL)</p>`;
+    <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Lucide (ISC) · Schrift: Geist (SIL OFL)</p>`;
   return h;
 }
 
@@ -1399,15 +1401,15 @@ function drawBars(el, c) {
   const n = days.length, slot = (Wd - L - Rr) / n, bw = Math.max(2, Math.min(26, slot - (n > 40 ? 1 : 2)));
   const X = i => L + i * slot + (slot - bw) / 2, Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
   let g = '';
-  for (let v = 0; v <= y1 + 1e-9; v += st) g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E5E7EB"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#6B7280">${c.fmtAxis ? c.fmtAxis(v) : nf(v)}</text>`;
+  for (let v = 0; v <= y1 + 1e-9; v += st) g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E4E4E7"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#71717A">${c.fmtAxis ? c.fmtAxis(v) : nf(v)}</text>`;
   const every = Math.ceil(n / 7);
-  const xl = days.map((d, i) => (i % every === 0 || i === n - 1) && !(i !== n - 1 && n - 1 - i < every) ? `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#6B7280">${n <= 7 ? WD[dow(d.d)] : fmtD(d.d, { day: '2-digit', month: '2-digit' })}</text>` : '').join('');
-  const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#E5E7EB"/>`
+  const xl = days.map((d, i) => (i % every === 0 || i === n - 1) && !(i !== n - 1 && n - 1 - i < every) ? `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#71717A">${n <= 7 ? WD[dow(d.d)] : fmtD(d.d, { day: '2-digit', month: '2-digit' })}</text>` : '').join('');
+  const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#E4E4E7"/>`
     : `<path d="M${X(i)},${Y(0)} V${Y(d.v) + Math.min(4, (Y(0) - Y(d.v)) / 2)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${Y(0)} Z" fill="${c.goal && d.v >= c.goal ? c.color : c.colorLow}"/>`).join('')
     + days.map((d, i) => { if (!d.pause) return ''; const k = Math.min(1, Math.max(.55, bw / 22));
-      return `<g transform="translate(${X(i) + bw / 2},${Y(d.v || 0) - 11}) scale(${k})"><rect x="-8" y="-8" width="16" height="16" rx="4" fill="#991B1B"/><circle r="5.6" fill="#fff"/><path d="M-1.2,-3.6h2.4v2.4h2.4v2.4h-2.4v2.4h-2.4v-2.4h-2.4v-2.4h2.4z" fill="#B91C1C"/></g>`; }).join('');
-  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#B45309" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#B45309">Ziel</text>` : '';
-  const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#111827" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#111827">Ø ${c.fmt(avg)}</text>`;
+      return `<g transform="translate(${X(i) + bw / 2},${Y(d.v || 0) - 11}) scale(${k})"><rect x="-8" y="-8" width="16" height="16" rx="4" fill="#B42318"/><circle r="5.6" fill="#fff"/><path d="M-1.2,-3.6h2.4v2.4h2.4v2.4h-2.4v2.4h-2.4v-2.4h-2.4v-2.4h2.4z" fill="#B91C1C"/></g>`; }).join('');
+  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#52525B" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#52525B">Ziel</text>` : '';
+  const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#18181B" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#18181B">Ø ${c.fmt(avg)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="${esc(c.label || '')}">${g}${xl}${bars}${goal}${av}<rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
   const move = ev => {
@@ -1440,18 +1442,18 @@ function drawChart(el, c) {
   const st = niceStep((y1 - y0) / 4);
   let g = '';
   for (let v = Math.ceil(y0 / st) * st; v <= y1; v += st) {
-    g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E5E7EB" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#6B7280">${nf(v, st < 1 ? 1 : 0)}</text>`;
+    g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E4E4E7" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#71717A">${nf(v, st < 1 ? 1 : 0)}</text>`;
   }
-  const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#6B7280">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
+  const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#71717A">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
   let ref = '';
-  if (refAt) ref = `<line x1="${X(x0)}" y1="${Y(refAt(x0))}" x2="${X(x1)}" y2="${Y(refAt(x1))}" stroke="#9CA3AF" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#6B7280">${esc(c.refLabel || 'Ziel')}</text>`;
-  if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#B45309" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#B45309">${esc(c.goalLabel || 'Ziel')}</text>`;
+  if (refAt) ref = `<line x1="${X(x0)}" y1="${Y(refAt(x0))}" x2="${X(x1)}" y2="${Y(refAt(x1))}" stroke="#A1A1AA" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#71717A">${esc(c.refLabel || 'Ziel')}</text>`;
+  if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#52525B" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#52525B">${esc(c.goalLabel || 'Ziel')}</text>`;
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(ms(p.d)).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
   const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="4" style="fill:var(--acc)" stroke="#FFFFFF" stroke-width="2"/>`).join('') : '';
   const lp = pts.at(-1);
-  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">${nf(lp.y, c.dec)}</text>`;
+  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#18181B">${nf(lp.y, c.dec)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(c.unit)}">${g}${xl}${ref}<path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lastLbl}
-    <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#111827" stroke-opacity=".35" stroke-width="1" style="display:none"/>
+    <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#18181B" stroke-opacity=".35" stroke-width="1" style="display:none"/>
     <rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent" class="hit"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cx = el.querySelector('.cx');
   const move = ev => {

@@ -378,7 +378,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 83;
+const APP_BUILD = 84;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -738,8 +738,10 @@ function dayCard(d, dp, x, t, g) {
   const st = trainStatus(d), p = planInfo(planOf(d)), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
   const trainP = st === 'done' ? 1 : p.type === 'gym' && x.gym ? x.gym.ex.filter(e => e.done).length / Math.max(1, x.gym.ex.length) : 0;
   const item = (target, key, pr, col, icon, val, lbl, bonus) => {
-    const hit = bonus ? pr >= 1 : hitOf(key);
-    return `<button class="gl-i ${hit ? 'hit' : ''} ${bonus ? 'bonus' : ''} ${BIN_KEYS.has(key) ? 'bin' : ''}" data-act="goto" data-to="${target}">${ring(pr, col, icon, 54)}<b>${val}</b><small>${lbl}</small></button>`;
+    const hit = bonus ? pr >= 1 : hitOf(key), on = hit || pr > 0;
+    const cls = `gl-i ${hit ? 'hit' : ''} ${on ? 'on' : ''} ${bonus ? 'bonus' : ''} ${BIN_KEYS.has(key) ? 'bin' : ''} ${key === 'steps' || key === 'sleep' ? 'seg' : ''}`;
+    const badge = hit ? (bonus ? '<i class="gl-ok">✓</i><i class="gl-xp">★ +XP</i>' : '<i class="gl-ok">✓</i>') : '';
+    return `<button class="${cls}" data-act="goto" data-to="${target}"><span class="gl-r">${ring(pr, col, icon, 64)}${badge}</span><b>${val}</b><small>${hit && !bonus ? '<em class="gl-tick">✓</em>' : ''}${lbl}</small></button>`;
   };
   const s = stepsOf(d), tread = !!x.gym?.treadmill;
   const goals = dp.items.filter(i => !i.bonus), hit = goals.filter(i => i.hit).length, all = goals.length;
@@ -770,7 +772,7 @@ function dayCard(d, dp, x, t, g) {
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, '#CA8A04', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
         + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, '#CA8A04', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
     treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, '#16A34A', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true),
-    extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#EA580C', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true);
+    extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, '#F59E0B', '➕', x.extra?.done ? '+' + EXTRA_XP + ' XP' : 'Bonus', 'Extra', true);
   // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
   const row = its => { const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4; return `<div class="gl-row" style="--cols:${cols}">${its}</div>`; };
   // Pause-Tag: Sport-Ringe (Schritte, Training, Laufband, Extra) unter einem Trennstrich, zählen heute nicht als Ziel

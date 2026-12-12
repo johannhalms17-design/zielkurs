@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 64;
+const APP_BUILD = 65;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -592,7 +592,7 @@ function vHeute(d) {
   const x = R(d), g = S.goals, t = totals(x), dp = dayPoints(d);
   let h = '';
   h += greetHTML(d, dp);
-  if (x.pause) h += `<div class="banner">🤒 Pause-Tag: Sport und Schritte fallen weg. Schaffst du den Rest, ist der Tag perfekt. Sonst bleibt deine Serie stehen und reißt nicht.</div>`;
+  if (x.pause) h += `<div class="banner">🤒 Pause-Tag: Sport und Schritte fallen weg.</div>`;
   if (d === today()) h += closeCard();
   h += countdownBar();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)

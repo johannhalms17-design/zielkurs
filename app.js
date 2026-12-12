@@ -92,7 +92,7 @@ function myGym() {
 function defaults() {
   return {
     v: 1,
-    goals: { kcal: 2200, protein: 200, fatMin: 60, fatMax: 67, water: 4000, sleep: 7.5, steps: 10000 },
+    goals: { kcal: 2200, kcalMin: 2000, protein: 200, fatMin: 60, fatMax: 67, water: 4000, sleep: 7.5, steps: 10000 },
     lossPerWeek: 0.75,
     ftpGoal: 235,
     treadmill: { speed: 3.5, incline: 15, minutes: 20, stride: 0.65 },
@@ -251,11 +251,13 @@ const carbGoal = () => Math.max(0, Math.round((S.goals.kcal - S.goals.protein * 
 
 const HABITS = [
   { key: 'water', icon: '💧', label: 'Wasser', pts: 10, test: d => R(d).water >= S.goals.water },
-  { key: 'kcal', icon: '🔥', label: 'Kalorien im Rahmen', pts: 25, test: d => { const x = R(d), t = totals(x); return x.meals.length > 0 && t.kcal <= S.goals.kcal && t.kcal >= S.goals.kcal * 0.6; } },
+  { key: 'kcal', icon: '🔥', label: 'Kalorien im Rahmen', pts: 25, test: d => { const x = R(d), t = totals(x); return x.meals.length > 0 && t.kcal <= S.goals.kcal && t.kcal >= kcalMin(); } },
   { key: 'steps', icon: '👟', label: 'Schritte', pts: 10, test: d => stepsOf(d) >= S.goals.steps },
   { key: 'sleep', icon: '🌙', label: 'Schlaf', pts: 10, test: d => R(d).sleepH != null && R(d).sleepH >= S.goals.sleep },
   { key: 'supps', icon: '💊', label: 'Supplements', pts: 5, test: d => !!R(d).supps },
 ];
+// Kalorien zählen nur im Rahmen Mindestwert (Standard 2000) bis Ziel (Standard 2200)
+const kcalMin = () => S.goals.kcalMin ?? 2000;
 const HT = k => HABITS.find(h => h.key === k).test;
 
 /* ---------- Gewicht / Zielkurve ---------- */
@@ -376,7 +378,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 81;
+const APP_BUILD = 83;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -809,7 +811,7 @@ function openRows(y) {
   if (!x.meals.length) rows.push({ icon: '🍽️', pts: P('kcal'), title: 'Ernährung', info: 'Noch keine Mahlzeit drin', ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
   else {
     if (t.kcal > g.kcal) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `${nf(t.kcal - g.kcal)} kcal über dem Ziel`, ctl: '' });
-    else if (t.kcal < g.kcal * 0.6) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `erst ${nf(t.kcal)} kcal – fehlt noch eine Mahlzeit?`, ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
+    else if (t.kcal < kcalMin()) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `erst ${nf(t.kcal)} kcal, mindestens ${nf(kcalMin())}`, ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
   }
   if (!x.pause && stepsOf(y) < g.steps) rows.push({ icon: '👟', pts: P('steps'), title: 'Schritte', info: x.steps ? `${nf(stepsOf(y))} von ${nf(g.steps)}` : `noch nicht eingetragen${x.gym?.treadmill ? ` (+${nf(treadSteps())} Laufband zählt automatisch)` : ''}`,
     ctl: `<input type="number" inputmode="numeric" placeholder="Schritte von Handy oder Uhr" data-chg="ysteps" value="${x.steps || ''}"><button class="btn sm">Speichern</button>` });
@@ -1209,7 +1211,7 @@ const fld = (label, path, val, attrs = '') => `<label class="fld"><span>${label}
 function vMehr() {
   const g = S.goals, tm = S.treadmill;
   let h = secHead('Deine Ziele', 'was jeden Tag zählt') + `<div class="card grp ${UI.open.has('g1') ? 'open' : ''}"><h3 data-act="grp" data-g="g1" role="button" tabindex="0">Tagesziele</h3><div class="formgrid">
-    ${fld('Kalorien (kcal)', 'goals.kcal', g.kcal)}${fld('Eiweiß (g)', 'goals.protein', g.protein)}
+    ${fld('Kalorien mindestens (kcal)', 'goals.kcalMin', kcalMin())}${fld('Kalorien höchstens (kcal)', 'goals.kcal', g.kcal)}${fld('Eiweiß (g)', 'goals.protein', g.protein)}
     ${fld('Fett min (g)', 'goals.fatMin', g.fatMin)}${fld('Fett max (g)', 'goals.fatMax', g.fatMax)}
     ${fld('Wasser (ml)', 'goals.water', g.water, 'step="250"')}${fld('Schlaf (h)', 'goals.sleep', g.sleep, 'step="0.25"')}
     ${fld('Schritte', 'goals.steps', g.steps, 'step="500"')}${fld('FTP-Ziel (W)', 'ftpGoal', S.ftpGoal)}
@@ -1400,7 +1402,7 @@ function renderSheet() {
       + `<button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
   } else if (s.kind === 'qfood') {
     const g = S.goals, t = totals(dx), y = addDays(SEL, -1), yMeals = R(y).meals.length, std = (S.standardDay || []).length;
-    const ok = dx.meals.length > 0 && t.kcal <= g.kcal && t.kcal >= g.kcal * 0.6;
+    const ok = dx.meals.length > 0 && t.kcal <= g.kcal && t.kcal >= kcalMin();
     body = shHead(`Essen · ${dlabel}`) + `<div class="qbig ${t.kcal > g.kcal ? 'bad' : ''}">${nf(t.kcal)} <small>/ ${nf(g.kcal)} kcal</small>${ok ? ' <span class="good" style="font-size:16px">✓ im Rahmen</span>' : ''}</div>
       <div class="last" style="text-align:center;margin-top:0">Eiweiß ${nf(t.p)} g · Fett ${nf(t.f)} g · KH ${nf(t.c)} g</div>
       ${dx.meals.length ? dx.meals.map(m => `<div class="lrow"><span>${esc(m.name)}</span><span><b>${nf(m.kcal)}</b> kcal <button class="mini" data-act="delmeal" data-id="${m.id}">✕</button></span></div>`).join('') : '<div class="empty" style="padding:8px">Noch keine Mahlzeit eingetragen.</div>'}

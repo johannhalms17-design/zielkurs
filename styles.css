@@ -724,3 +724,7 @@ td.r,th.r{text-align:right}
 .wd.fut .wd-ic>span:has(svg) svg{stroke:color-mix(in srgb,var(--c) 85%,#000)}
 .wd.fut .wd-ic>span:has(svg) svg path[fill]{fill:color-mix(in srgb,var(--c) 85%,#000)}
 .daycard.dc-pause .dc-top{align-items:center}
+.daycard.dc-slim{padding:10px 14px}
+.daycard.dc-slim .dc-ic{width:38px;height:38px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,#fff),inset 0 -2px 4px rgba(0,0,0,.18)}
+.daycard.dc-slim .dc-ic svg{width:20px;height:20px}
+.daycard.dc-slim .dc-top{align-items:center}

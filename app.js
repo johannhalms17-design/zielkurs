@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 98;
+const APP_BUILD = 99;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1154,7 +1154,7 @@ function vTraining(d) {
   let dc;
   if (x.pause) dc = { k: 'pause', ic: SHIELD, t: 'Krankheitspause',
     tx: '',
-    b: (p.type !== 'rest' ? mv : '') + `<button class="btn sm ghost" data-act="pause">Wieder fit melden</button>` };
+    b: '' };
   else if (p.type === 'rest') dc = { k: 'pause', ic: MOON, t: 'Erholungspause',
     tx: '',
     b: reset + `<button class="btn sm ghost" data-act="sheet" data-k="move">Verschieben</button>` };
@@ -1162,7 +1162,7 @@ function vTraining(d) {
     dc = { k: p.type, ic: `<span class="dc-e">${p.icon}</span>`, t: p.type === 'gym' ? `Trainingstag · Gym ${esc(p.label)}` : 'Trainingstag · Rad',
       tx: st === 'done' ? 'Erledigt – stark! Erholung und Essen machen jetzt den Rest.' : p.type === 'gym' ? `${g ? `${g.ex.length} Übungen${S.templates[p.tpl]?.ex.some(e => e.wk) ? ` · Woche ${g.wk}` : ''}. ` : ''}Abgehakt wird auf „Heute“ über den Sport-Kreis.` : 'Zwift oder draußen – Dauer und Strecke trägst du auf „Heute“ ein.',
       b: reset + mv + (live && st !== 'done' ? `<button class="btn sm" data-act="trainhome">Training öffnen</button>` : '') }; }
-  const td = `<div class="card daycard dc-${dc.k}" style="--c:${SYM_COL[dc.k] || SYM_COL.rest}"><div class="dc-top"><span class="dc-ic">${dc.ic}</span>
+  const td = `<div class="card daycard dc-${dc.k} ${dc.b || dc.tx ? '' : 'dc-slim'}" style="--c:${SYM_COL[dc.k] || SYM_COL.rest}"><div class="dc-top"><span class="dc-ic">${dc.ic}</span>
       <div class="dc-txt"><b>${dc.t}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}${dc.tx ? `<p>${dc.tx}</p>` : ''}</div></div>
     <div class="dc-btns">${dc.b}</div></div>`;
   h += secHead(d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long', day: '2-digit', month: '2-digit' }))) + td + wkF;

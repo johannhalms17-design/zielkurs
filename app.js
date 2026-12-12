@@ -376,7 +376,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 70;
+const APP_BUILD = 71;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -407,7 +407,7 @@ function streak(test) {
   while (d >= first) {
     if (R(d).pause) { if (test(d)) n++; d = addDays(d, -1); continue; }
     // Gestern noch nicht abgeschlossen → kann nachgetragen werden, Serie reißt (noch) nicht
-    if (d === y && !R(d).closed && !test(d)) { d = addDays(d, -1); continue; }
+    if (d === y && !R(d).closed && yGrace() && !test(d)) { d = addDays(d, -1); continue; }
     if (test(d)) { n++; d = addDays(d, -1); } else break;
   }
   return n;
@@ -762,8 +762,12 @@ function dayCard(d, dp, x, t, g) {
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
 const cdate = () => UI.cd || addDays(today(), -1);
+// Gestern nachtragen/abschließen geht nur bis 14 Uhr, danach bleibt der Tag, wie er ist
+const Y_UNTIL = 14;
+const yGrace = () => new Date().getHours() < Y_UNTIL;
 function yesterdayOpen() {
   const y = addDays(today(), -1), x = R(y);
+  if (!yGrace()) return null;
   // Erst ab dem Tag, an dem du gestartet bist (erster Tag mit echten Eingaben)
   const first = startDate();
   if (!first || first > y) return null;
@@ -1941,10 +1945,10 @@ const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 
 const LATE = { water: 'water', glass: 'water', ywater: 'water', savesteps: 'steps', steps: 'steps', ysteps: 'steps' };
 function canEdit(d, kind) {
   if (d >= today()) return true;
-  return d === addDays(today(), -1) && !R(d).closed && (kind === 'water' || kind === 'steps');
+  return d === addDays(today(), -1) && !R(d).closed && yGrace() && (kind === 'water' || kind === 'steps');
 }
 function editDate(name) { return name[0] === 'y' && UI.sheet?.kind === 'endday' ? UI.sheet.date : SEL; }
-const LOCK_MSG = '🔒 Vergangene Tage sind abgeschlossen – nachtragen geht nur bei Wasser und Schritten von gestern.';
+const LOCK_MSG = '🔒 Vergangene Tage sind abgeschlossen. Wasser und Schritte von gestern gehen bis 14 Uhr.';
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const n = b.dataset.act, fn = ACT[n];

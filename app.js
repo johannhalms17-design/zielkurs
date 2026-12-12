@@ -383,7 +383,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 87;
+const APP_BUILD = 88;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1127,14 +1127,19 @@ function extraLabel(e) {
   const ty = EX_TYPES.find(z => z[0] === e.type)?.[1] || '🏃 Einheit', sub = e.sub ? exSubs(e.type).find(z => z[0] === e.sub)?.[1] : '';
   return sub ? `${ty} · ${esc(sub)}` : ty;
 }
+// Werte einer Rad-Zusatzeinheit kurz zusammengefasst (wie bei der normalen Radeinheit)
+const exRideSum = e => e?.type !== 'rad' ? '' : [e.min ? `${nf(e.min)} Min.` : '', e.km ? `${nf(e.km, 1)} km` : '', e.sub === 'outdoor' ? (e.speed ? `Ø ${nf(e.speed, 1)} km/h` : '') : (e.watt ? `Ø ${nf(e.watt)} W` : '')].filter(Boolean).join(' · ');
 function extraPicker(d) {
   const e = R(d).extra;
-  if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px"><b>${extraLabel(e)}</b> zählt für diese Woche und bringt <b class="good">+${EXTRA_XP} XP</b>.</p>
+  if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px"><b>${extraLabel(e)}</b>${exRideSum(e) ? ` · ${exRideSum(e)}` : ''} zählt für diese Woche und bringt <b class="good">+${EXTRA_XP} XP</b>.</p>
     <button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>`;
   const pk = UI.exPick || {}, subs = pk.type ? exSubs(pk.type) : [];
   return `<p class="muted" style="margin:0 0 10px;font-size:13px">Eine Zusatzeinheit bringt +${EXTRA_XP} XP. Sie nimmt einen offenen 💀 weg, sonst zählt sie als Bonus.</p>
     <div class="seg" style="margin-bottom:10px">${EX_TYPES.map(([v, l]) => `<button class="${pk.type === v ? 'on' : ''}" data-act="expick" data-t="${v}">${l}</button>`).join('')}</div>
     ${pk.type ? `<div class="seg ex-subs" style="margin-bottom:12px;flex-wrap:wrap">${subs.map(([v, l]) => `<button class="${pk.sub === v ? 'on' : ''}" data-act="expick" data-t="${pk.type}" data-s="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
+    ${pk.type === 'rad' && pk.sub ? (() => { const out = pk.sub === 'outdoor', v = pk.vals || {};
+      const f = (lbl, key, step, ph) => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="exf" data-k="${key}" placeholder="${ph}" value="${v[key] ?? ''}"></label>`;
+      return `<div class="grid3" style="margin-bottom:12px">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>`; })() : ''}
     <button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>Zusatzeinheit erledigt</button>`;
 }
 function extraCard(d) {
@@ -1714,9 +1719,12 @@ const ACT = {
     i.addEventListener('change', () => setTimeout(() => i.remove(), 0));
     document.body.appendChild(i); i.click();
   },
-  expick: b => { UI.exPick = { type: b.dataset.t, sub: b.dataset.s || (UI.exPick?.type === b.dataset.t ? UI.exPick.sub : null) }; render(); },
-  extra: b => { const v = b.dataset.v, sub = b.dataset.s || null; UI.exPick = null;
-    commit(() => { W(SEL).extra = v ? { type: v, sub, done: true } : null; });
+  expick: b => { const o = UI.exPick || {}; UI.exPick = { type: b.dataset.t, sub: b.dataset.s || (o.type === b.dataset.t ? o.sub : null), vals: o.type === b.dataset.t ? o.vals : {} }; render(); },
+  extra: b => { const v = b.dataset.v, sub = b.dataset.s || null, vals = v === 'rad' ? { ...(UI.exPick?.vals || {}) } : {};
+    // Werte direkt aus den Feldern übernehmen, falls das Feld noch nicht verlassen wurde
+    if (v === 'rad') $$('[data-chg="exf"]').forEach(i => { const n = num(i.value); if (n != null) vals[i.dataset.k] = n; });
+    UI.exPick = null;
+    commit(() => { W(SEL).extra = v ? { type: v, sub, done: true, ...vals } : null; });
     if (v) { toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl'); if (UI.sheet?.kind === 'qextra') closeSheet(); } },
   grp: b => { const k = b.dataset.g; UI.open.has(k) ? UI.open.delete(k) : UI.open.add(k); render(); },
   wkstep: b => { SEL = clampDay(addDays(SEL, +b.dataset.n)); render(); },
@@ -1945,6 +1953,7 @@ const CHG = {
     commit(() => { const w = W(SEL); w.plan = t.value === S.weekPlan[dow(SEL)] ? null : t.value; w.gym = null; });
   },
   exkg: t => commit(() => { const e = R(SEL).gym.ex[+t.dataset.i], v = num(t.value); if (v != null) { e.kg = Math.max(0, v); syncTpl(SEL, e); } }, false),
+  exf: t => { UI.exPick = UI.exPick || {}; (UI.exPick.vals ||= {})[t.dataset.k] = num(t.value); },
   ridef: t => commit(() => { const x = W(SEL); x.ride = x.ride || { mode: 'zwift' }; x.ride[t.dataset.k] = num(t.value); }, false),
   exsel: t => { UI.exSel = t.value; render(); },
   photo: t => addPhoto(t.files[0]),

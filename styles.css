@@ -660,3 +660,7 @@ td.r,th.r{text-align:right}
 .tpx-f input,.tpx-f select{width:100%;min-width:0;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px;background:#fff;color:var(--text)}
 #sheet .ex{margin-bottom:8px}
 .dayplan{flex-wrap:wrap}.dp-l{flex:1 1 150px}
+/* Essen: manuelle Eingabe */
+.manual{margin-top:12px;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;background:var(--card2)}
+.manual summary{cursor:pointer;font-weight:600;font-size:14px}
+.grid4{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}

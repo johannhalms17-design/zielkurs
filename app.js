@@ -403,7 +403,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 90;
+const APP_BUILD = 91;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1472,6 +1472,15 @@ function renderSheet() {
       ${dx.meals.length ? dx.meals.map(m => `<div class="lrow"><span>${esc(m.name)}</span><span><b>${nf(m.kcal)}</b> kcal <button class="mini" data-act="delmeal" data-id="${m.id}">✕</button></span></div>`).join('') : '<div class="empty" style="padding:8px">Noch keine Mahlzeit eingetragen.</div>'}
       <div class="btnrow" style="margin-top:10px">${std ? `<button class="btn sm" data-act="stdday">Standard-Tag</button>` : ''}${yMeals ? `<button class="btn sm ghost" data-act="copyday" data-d="${y}">Wie ${SEL === today() ? 'gestern' : 'Vortag'}</button>` : ''}</div>
       ${S.mealTpls.length ? `<div class="last">Schnell hinzufügen</div><div class="quick" style="justify-content:flex-start">${S.mealTpls.map(m => `<button data-act="qtpl" data-id="${m.id}">+ ${esc(m.name.replace(/^[^:]+:\s*/, ''))} · ${nf(m.kcal)}</button>`).join('')}</div>` : ''}
+      <details class="manual" ${UI.manOpen ? 'open' : ''}><summary data-act="mantoggle">Manuell eintragen (Kalorien, Makros)</summary>
+        <p class="muted" style="font-size:12px;margin:6px 0 8px">Für Tage, an denen du anders isst oder nur grob schätzen kannst. Nur Kalorien reicht auch, Makros zählen dann als 0.</p>
+        <div class="grid4">
+          <label class="fld"><span>Kalorien</span><input id="mKcal" type="number" inputmode="numeric" placeholder="z. B. 2100"></label>
+          <label class="fld"><span>Eiweiß (g)</span><input id="mP" type="number" inputmode="decimal" placeholder="–"></label>
+          <label class="fld"><span>KH (g)</span><input id="mC" type="number" inputmode="decimal" placeholder="–"></label>
+          <label class="fld"><span>Fett (g)</span><input id="mF" type="number" inputmode="decimal" placeholder="–"></label>
+        </div>
+        <button class="btn wide" data-act="manmeal" style="margin-top:8px">Eintragen</button></details>
       <div class="btnrow" style="margin-top:10px"><button class="btn sm ghost" data-act="addmeal">+ Andere Mahlzeit oder scannen</button><button class="btn sm" data-act="sheetclose">Fertig</button></div>`;
   } else if (s.kind === 'qsupps') {
     body = shHead(`Supplements · ${dlabel}`) + `<p class="muted" style="margin-top:0">Hast du deine Supplements genommen?</p>
@@ -1885,6 +1894,16 @@ const ACT = {
     commit(() => { x.ride.done = true; });
   },
   rideundo: () => commit(() => { R(SEL).ride.done = false; }),
+  // Manuelle Eingabe: ein Eintrag mit Kalorien und optional Makros (fehlende Makros = 0)
+  mantoggle: () => { UI.manOpen = !UI.manOpen; renderSheet(); if (UI.manOpen) setTimeout(() => $('#mKcal')?.focus(), 50); },
+  manmeal: () => {
+    const v = id => num($('#' + id)?.value), kcal = v('mKcal');
+    if (kcal == null || kcal <= 0) return toast('Trag mindestens die Kalorien ein.');
+    const p = v('mP') || 0, c = v('mC') || 0, f = v('mF') || 0, only = !(p || c || f);
+    const d = UI.sheet?.date || SEL;
+    commit(() => { W(d).meals.push({ id: uid(), name: only ? '✍️ Geschätzt' : '✍️ Manuell', kcal: Math.round(kcal), p, c, f, ts: Date.now(), manual: true }); }, true, d);
+    UI.manOpen = false;
+  },
   addmeal: () => openSheet({ kind: 'meal', tab: S.mealTpls.length ? 'tpl' : 'food', q: '', food: null, grams: 100, tpl: null, portion: 1, newType: 'food' }),
   sheetclose: () => closeSheet(),
   sheettab: b => { UI.sheet.tab = b.dataset.t; if (b.dataset.t === 'scan') { UI.sheet.scan = 'cam'; UI.sheet.camErr = null; } renderSheet(); },
@@ -2050,7 +2069,7 @@ function setSetting(t) {
 }
 
 // Vergangene Tage sind zu. Ausnahme: gestern (noch nicht abgeschlossen) Wasser und Schritte.
-const DAY_ACT = new Set(['xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
+const DAY_ACT = new Set(['manmeal', 'xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
   'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exstep', 'exadd', 'exren', 'exdel', 'tread',
   'ridemode', 'ridedone', 'rideundo', 'addmeal', 'pickfood', 'picktpl', 'savenew', 'stdday', 'copyday', 'delmeal']);
 const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 'ridef', 'photo', 'yphoto']);

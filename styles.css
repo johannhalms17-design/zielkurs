@@ -906,3 +906,15 @@ body{background:var(--bg)}
 .gauge.zero .ga-fg{display:none}
 .daycard .dc-btns .btn{background:#fff;color:var(--ink);border-color:var(--ink)}
 .g-meta span{border:1.5px solid var(--ink);border-radius:999px}
+/* Levelleiste dunkel: Tinte statt Hellgrau, Lime bleibt das Leuchtsignal */
+#top{background:#1E1B4B;border-bottom:2px solid var(--ink);color:#fff}
+#top .lvl-badge{background:conic-gradient(var(--lime) calc(var(--p)*360deg),rgba(255,255,255,.18) 0)}
+#top .lvl-badge span{background:#1E1B4B;color:#fff}
+#top .xpbar{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35)}
+#top .lvl-sub,#top .lvl-sub span{color:rgba(255,255,255,.7)}
+#top .lvl-sub b{color:#fff}
+#top .ws-streak,#top .datenav{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.35);color:#fff}
+#top .ws-streak small{color:rgba(255,255,255,.7)}
+#top .datenav button{color:rgba(255,255,255,.75)}
+#top .dlabel{color:#fff}
+#top .lvl-top b{color:var(--ink)}

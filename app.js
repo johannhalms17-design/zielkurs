@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 110;
+const APP_BUILD = 111;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -668,21 +668,24 @@ function greetHTML(d, dp) {
 /* ----- Dashboard-Kacheln ----- */
 // Ziel-Karte oben auf Heute: großer Countdown, Zeit-Fortschritt und was beim Gewicht noch fehlt (Details unter Fortschritt)
 function countdownBar() {
-  const t = today(), nx = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => (e.end || e.date) >= t);
-  if (!nx) return '';
+  // Mit ‹ › durch alle kommenden Ziele blättern (UI.cdI merkt sich die Position bis zum Neuladen)
+  const t = today(), up = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).filter(e => (e.end || e.date) >= t);
+  if (!up.length) return '';
+  const ci = clamp(UI.cdI || 0, 0, up.length - 1), nx = up[ci];
   const n = Math.max(0, diffDays(t, nx.date));
   const tg = nx.isGoal ? eventTarget(nx) : null, ws = sortedW(), first = ws[0], last = ws.at(-1), rest = tg != null && last ? last.kg - tg : null;
   // Fortschritt nach Gewicht: wie viel vom Weg Startgewicht → Zielgewicht schon abgenommen ist
   const p = tg != null && first && first.kg > tg ? clamp((first.kg - last.kg) / (first.kg - tg), 0, 1) : 0;
   const kg = rest == null ? '' : `<div class="cd-kg"><small>Gewicht</small>${rest > 0 ? `<b>${nf(rest, 1)}<em> kg</em></b><span>noch bis ${nf(tg, 1)} kg</span>` : '<b class="good">✓</b><span>Ziel erreicht</span>'}</div>`;
   const img = evImg(nx);
-  return `<button class="cdown ${img ? 'has-img' : ''}" data-act="goto" data-to="fortschritt:#sec-goals" style="--p:${p}">
+  const nav = up.length > 1 ? `<div class="cd-nav"><button class="cd-arr" data-act="cdstep" data-n="-1" ${ci ? '' : 'disabled'} aria-label="Vorheriges Ziel">‹</button><span>${ci + 1} / ${up.length}</span><button class="cd-arr" data-act="cdstep" data-n="1" ${ci < up.length - 1 ? '' : 'disabled'} aria-label="Nächstes Ziel">›</button></div>` : '';
+  return `<div class="cdown ${img ? 'has-img' : ''}" data-act="goto" data-to="fortschritt:#sec-goals" role="button" tabindex="0" style="--p:${p}">
     ${img ? `<span class="cd-bg" style="background-image:url('${img}')" aria-hidden="true"></span>` : `<span class="cd-wm" aria-hidden="true">${nx.icon}</span>`}
-    <div class="cd-top"><span class="cd-ic">${nx.icon}</span><div class="grow"><small>Dein nächstes Ziel</small><b>${esc(nx.name)}</b><span>${fmtD(nx.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div></div>
+    <div class="cd-top"><span class="cd-ic">${nx.icon}</span><div class="grow"><small>${ci ? (ci === 1 ? 'Danach' : `Ziel ${ci + 1}`) : 'Dein nächstes Ziel'}</small><b>${esc(nx.name)}</b><span>${fmtD(nx.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div>${nav}</div>
     <div class="cd-mid"><div class="cd-n">${n > 0 ? `<b>${nf(n)}</b><span>${n === 1 ? 'Tag' : 'Tage'}<small>${wkTxt(n)}</small></span>` : '<b>🎉</b><span>Heute<small>ist es so weit</small></span>'}</div>${kg}</div>
     ${profileSVG(p)}
     <div class="cd-foot"><span>Start</span><span><b>${nf(p * 100)} %</b> der Etappe geschafft</span><span>Ziel</span></div>
-  </button>`;
+  </div>`;
 }
 // Etappenprofil: Weg vom Startgewicht (links) zum Ziel (rechts); gelb = schon geschafft, Punkt = du
 const PROF = [[0,.72],[.06,.66],[.12,.7],[.2,.5],[.27,.56],[.34,.36],[.4,.44],[.47,.28],[.54,.4],[.6,.2],[.66,.3],[.72,.12],[.78,.26],[.85,.18],[.92,.34],[1,.3]];
@@ -1836,6 +1839,7 @@ const ACT = {
     if (!kg || kg < 30 || kg > 300) return toast('Das Gewicht passt nicht ganz – magst du es nochmal eingeben?');
     commit(() => { S.weights = S.weights.filter(w => w.date !== y); S.weights.push({ date: y, kg }); }, true, y); yAfter();
   },
+  cdstep: b => { UI.cdI = Math.max(0, (UI.cdI || 0) + +b.dataset.n); render(); },
   herogoal: b => { UI.heroGoal = b.dataset.id; render(); },
   herostep: b => {
     const t = today(), up = S.events.slice().sort((a, c) => a.date < c.date ? -1 : 1).filter(e => (e.end || e.date) >= t);

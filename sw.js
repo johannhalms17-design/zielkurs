@@ -1,6 +1,6 @@
 // Offline-Cache: immer zuerst die neueste Version laden, ohne Netz aus dem Cache
-const CACHE = 'zielkurs-v105';
-const FILES = ['./', 'index.html', 'styles.css?v=105', 'app.js?v=105', 'ph.js?v=105', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2'];
+const CACHE = 'zielkurs-v106';
+const FILES = ['./', 'index.html', 'styles.css?v=106', 'app.js?v=106', 'ph.js?v=106', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp', 'fonts/outfit-latin-wght-normal.woff2', 'fonts/doto-latin-wght-normal.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

@@ -918,3 +918,13 @@ body{background:var(--bg)}
 #top .datenav button{color:rgba(255,255,255,.75)}
 #top .dlabel{color:#fff}
 #top .lvl-top b{color:var(--ink)}
+/* Ziele: nötiges Abnahmetempo vs. dein Tempo */
+.g-pace{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 2px}
+.g-pace>div{border:2px solid var(--ink);border-radius:var(--r-sm);padding:8px 10px;display:flex;flex-direction:column;line-height:1.25}
+.g-pace small{font-size:11.5px;color:var(--text2)}
+.g-pace b{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.gp-need{background:var(--violet2)}
+.gp-is{background:#fff}.gp-is.ok{background:#DCFCE7}.gp-is.low{background:var(--pink)}
+.g-need{display:inline-block;margin:4px 0 2px;font-size:11.5px;font-weight:700;border:1.5px solid var(--ink);border-radius:999px;padding:0 8px;background:#fff}
+.g-need.ok{background:#DCFCE7}.g-need.low{background:var(--pink)}
+.g-row small{display:block}

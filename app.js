@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 109;
+const APP_BUILD = 110;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -952,6 +952,10 @@ function goalsCard() {
   const planTxt = k => k.plan == null || sortedW().length < 2 ? '' : Math.abs(k.plan) < 0.1 ? '<span class="good">genau im Plan</span>'
     : k.plan < 0 ? `<span class="good">${nf(-k.plan, 1)} kg vor Plan</span>` : `<span class="bad">${nf(k.plan, 1)} kg hinter Plan</span>`;
   const [nx, ...more] = up, n = diffDays(t, nx.date), k = kgInfo(nx), perWk = k?.rest != null && n > 0 ? k.rest / (n / 7) : null;
+  const ws = sortedW(), ref = last ? (ws.filter(w => diffDays(w.date, last.date) >= 21).at(-1) || ws[0]) : null;
+  const rate = ref && last && diffDays(ref.date, last.date) >= 7 ? (ref.kg - last.kg) / (diffDays(ref.date, last.date) / 7) : null;
+  const needOf = (e, kk) => { const m = diffDays(t, e.date); return kk?.rest != null && kk.rest > 0 && m > 0 ? kk.rest / (m / 7) : null; };
+  const needTag = v => v == null ? '' : `<span class="g-need ${rate == null ? '' : rate >= v ? 'ok' : 'low'}">${nf(v, 2)} kg/Wo. nötig</span>`;
   const bars = (e, kk, thin) => `<div class="g-bars ${thin ? 'thin' : ''}">
       <div class="g-bl"><small>⏳ Zeit</small><div class="g-bar"><i style="width:${prog(e) * 100}%"></i></div></div>
       ${kk?.p != null ? `<div class="g-bl"><small>⚖️ Gewicht</small><div class="g-bar kg"><i style="width:${kk.p * 100}%"></i></div></div>` : ''}</div>`;
@@ -968,10 +972,12 @@ function goalsCard() {
         <div class="now"><small>Aktuell</small><b>${nf(last.kg, 1)}</b></div><span class="g-arr">→</span>
         <div class="tg"><small>Ziel</small><b>${nf(k.tg, 1)}</b></div></div>
       <div class="g-meta"><span>${k.lost >= 0 ? `<b class="good">−${nf(k.lost, 1)} kg</b> verloren` : `<b class="bad">+${nf(-k.lost, 1)} kg</b>`}</span>
-        <span>${k.rest > 0 ? `noch <b>${nf(k.rest, 1)} kg</b> · ${nf(perWk, 2)}/Wo.` : '<b class="good">✓ Zielgewicht erreicht</b>'}</span>${planTxt(k) ? `<span>${planTxt(k)}</span>` : ''}</div>`
+        <span>${k.rest > 0 ? `noch <b>${nf(k.rest, 1)} kg</b>` : '<b class="good">✓ Zielgewicht erreicht</b>'}</span>${planTxt(k) ? `<span>${planTxt(k)}</span>` : ''}</div>
+      ${perWk != null && k.rest > 0 ? `<div class="g-pace"><div class="gp-need"><small>Nötig ab jetzt</small><b>${nf(perWk, 2)} kg</b><small>pro Woche</small></div>
+        <div class="gp-is ${rate == null ? '' : rate >= perWk ? 'ok' : 'low'}"><small>${rate == null ? 'Dein Tempo' : 'Dein Tempo (4 Wo.)'}</small><b>${rate == null ? '–' : (rate >= 0 ? '' : '+') + nf(Math.abs(rate), 2) + ' kg'}</b><small>${rate == null ? 'ab 2 Wiegungen' : rate >= perWk ? '✓ reicht' : 'zu langsam'}</small></div></div>` : ''}`
       : nx.isGoal ? `<div class="g-meta"><span>${k ? `Ziel <b>${nf(k.tg, 1)} kg</b> · ` : ''}Dein Gewichtsverlauf startet mit dem ersten Wiegen am ${WD_LONG[S.weighDay]}</span></div>` : ''}
     ${more.length ? `<div class="g-line">${more.map(e => { const m = diffDays(t, e.date), kk = kgInfo(e); return `<div class="g-row"><span class="g-dot">${e.icon}</span>
-      <div class="grow"><b>${esc(e.name)}</b><small>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}${kk ? ` · Ziel ${nf(kk.tg, 1)} kg${kk.rest != null ? (kk.rest > 0 ? ` · noch ${nf(kk.rest, 1)} kg` : ' · ✓') : ''}` : ''}</small>${bars(e, kk, true)}</div>
+      <div class="grow"><b>${esc(e.name)}</b><small>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}${kk ? ` · Ziel ${nf(kk.tg, 1)} kg${kk.rest != null ? (kk.rest > 0 ? ` · noch ${nf(kk.rest, 1)} kg` : ' · ✓') : ''}` : ''}</small>${needTag(needOf(e, kk))}${bars(e, kk, true)}</div>
       <div class="g-days"><b>${nf(m)}</b><small>Tage</small></div></div>`; }).join('')}</div>` : ''}
     <div class="motto">„${esc(motto())}“</div>
   </div>`;

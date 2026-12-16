@@ -934,3 +934,10 @@ body{background:var(--bg)}
 .cd-arr{width:32px;height:32px;border-radius:50%;border:2px solid var(--ink);background:#fff;color:var(--ink);font-size:20px;line-height:1;font-weight:700;display:grid;place-items:center;padding:0 0 2px;box-shadow:0 2px 0 var(--ink)}
 .cd-arr:disabled{opacity:.35;box-shadow:none}
 .cd-arr:not(:disabled):active{transform:translateY(2px);box-shadow:none}
+/* Erreichte Ziele deutlich: kräftiges Lime, Balken voll in Tinte */
+.gt.hit{background:var(--lime)}
+.gt.hit small{color:var(--ink)}
+.gt.hit .gt-bar{background:rgba(24,24,27,.15)}
+.gt.hit .gt-bar i{background:var(--ink)}
+.gt-water.hit{background:var(--mint);outline:3px solid var(--lime);outline-offset:-5px}
+.gt-ok{width:24px;height:24px;font-size:13px;top:-9px;right:-7px}

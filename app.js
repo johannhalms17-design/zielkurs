@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 111;
+const APP_BUILD = 112;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -828,8 +828,8 @@ function dayCard(d, dp, x, t, g) {
     treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, 'var(--acc2)', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true, '+' + BONUS_XP + ' XP'),
     extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, 'var(--acc2)', '➕', 'Bonus', 'Extra', true, '+' + EXTRA_XP + ' XP');
   // Kacheln (Hauptziele) und Chips (Nebenziele) – Tippen öffnet wie bisher das jeweilige Fenster
-  const tile = (target, key, pr, icon, val, sub, lbl) => {
-    const h1 = hitOf(key), w = Math.round(clamp(pr, 0, 1) * 100);
+  const tile = (target, key, pr, icon, val, sub, lbl, force) => {
+    const h1 = hitOf(key) || !!force, w = Math.round(clamp(pr, 0, 1) * 100);
     return `<div class="gt gt-${key} ${h1 ? 'hit' : ''}" data-act="goto" data-to="${target}" role="button" tabindex="0">
       <span class="gt-ic">${icon}</span><b>${val}</b><small>${sub ? sub + ' · ' : ''}${lbl}</small><i class="gt-bar"><i style="width:${w}%"></i></i>${h1 ? '<i class="gt-ok">✓</i>' : ''}</div>`;
   };
@@ -838,8 +838,9 @@ function dayCard(d, dp, x, t, g) {
   const waterT = `<div class="gt gt-water ${hitOf('water') ? 'hit' : ''}" data-act="goto" data-to="sheet:qwater" role="button" tabindex="0">
       <small class="gt-lbl">Wasser</small><span class="gt-ic">💧</span><b>${nf(x.water / 1000, 1)} l</b><small>/ ${nf(g.water / 1000, 1)} l</small>
       <button class="gt-add" data-act="water" data-n="250">+ 250 ml</button>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
-  const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
-  const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte');
+  const kLow = t.kcal > 0 && t.kcal < kcalMin();
+  const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', kLow ? `ab ${nf(kcalMin())}` : 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
+  const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte', s >= g.steps);
   const sleepT = tile('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + 'h' : '–', '', 'Schlaf');
   const trainDone = st === 'done' || (dp.pause && sickTrain(d));
   const chips = [

@@ -410,14 +410,14 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 107;
+const APP_BUILD = 108;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
 const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
 // Farbdesigns, die mit dem Level freigeschaltet werden
 const THEMES = [
-  { id: 'standard', name: 'Tramuntana', lvl: 1, acc: '#0B7A75', acc2: '#0B7A75' },
+  { id: 'standard', name: 'Level-Up', lvl: 1, acc: '#16A34A', acc2: '#4F46E5' },
   { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#1D5FA8', acc2: '#1D5FA8' },
   { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#B4532A', acc2: '#B4532A' },
   { id: 'gold', name: 'Gold', lvl: 10, acc: '#8A6A12', acc2: '#8A6A12' },
@@ -824,11 +824,32 @@ function dayCard(d, dp, x, t, g) {
         + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, 'var(--acc2)', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
     treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, 'var(--acc2)', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true, '+' + BONUS_XP + ' XP'),
     extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, 'var(--acc2)', '➕', 'Bonus', 'Extra', true, '+' + EXTRA_XP + ' XP');
-  // Ringe gleichmäßig verteilen: 3 pro Reihe bis 6 Ringe, sonst 4
-  const row = its => { const n = (its.match(/class="gl-i/g) || []).length, cols = n <= 3 ? n : n === 4 ? 4 : n <= 6 ? 3 : 4; return `<div class="gl-row" style="--cols:${cols}">${its}</div>`; };
-  // Pause-Tag: Sport-Ringe (Schritte, Training, Laufband, Extra) unter einem Trennstrich, zählen heute nicht als Ziel
-  if (dp.pause) return `<div class="card daycard">${head}${row(water + kcal + sleep + supps + weigh)}<div class="gl-sep"><span>Sport · freiwillig, je +${SICK_XP} XP</span></div>${row(steps + train + treadI + extra)}</div>`;
-  return `<div class="card daycard">${head}${row([water, kcal, steps, sleep, supps, p.type === 'rest' ? '' : item('sheet:qtrain', 'train', trainP, 'var(--acc2)', p.icon, st === 'done' ? '✓' : 'offen', p.label), weigh, treadI, extra].join(''))}</div>`;
+  // Kacheln (Hauptziele) und Chips (Nebenziele) – Tippen öffnet wie bisher das jeweilige Fenster
+  const tile = (target, key, pr, icon, val, sub, lbl) => {
+    const h1 = hitOf(key), w = Math.round(clamp(pr, 0, 1) * 100);
+    return `<div class="gt gt-${key} ${h1 ? 'hit' : ''}" data-act="goto" data-to="${target}" role="button" tabindex="0">
+      <span class="gt-ic">${icon}</span><b>${val}</b><small>${sub ? sub + ' · ' : ''}${lbl}</small><i class="gt-bar"><i style="width:${w}%"></i></i>${h1 ? '<i class="gt-ok">✓</i>' : ''}</div>`;
+  };
+  const chip = (target, key, done, icon, lbl, state, bonus) => `<button class="gchip ${done ? 'hit' : ''} ${bonus ? 'bonus' : ''}" data-act="goto" data-to="${target}"><span class="gc-ic">${icon}</span>${lbl}<em>${done ? '✓' : state}</em></button>`;
+  const kg = isWeighDay(d) ? S.weights.find(w => w.date === d)?.kg : undefined, phd = (S.photoDays?.[d] || 0) > 0;
+  const waterT = `<div class="gt gt-water ${hitOf('water') ? 'hit' : ''}" data-act="goto" data-to="sheet:qwater" role="button" tabindex="0">
+      <small class="gt-lbl">Wasser</small><span class="gt-ic">💧</span><b>${nf(x.water / 1000, 1)} l</b><small>/ ${nf(g.water / 1000, 1)} l</small>
+      <button class="gt-add" data-act="water" data-n="250">+ 250 ml</button>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
+  const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
+  const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte');
+  const sleepT = tile('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + 'h' : '–', '', 'Schlaf');
+  const trainDone = st === 'done' || (dp.pause && sickTrain(d));
+  const chips = [
+    chip('sheet:qsupps', 'supps', x.supps, '💊', 'Supps', 'offen'),
+    p.type === 'rest' ? '' : chip('sheet:qtrain', 'train', trainDone, p.icon, p.label, dp.pause ? 'Bonus' : 'offen', dp.pause),
+    isWeighDay(d) ? chip('sheet:weigh', 'weigh', kg != null, '⚖️', 'Wiegen', 'offen') : '',
+    isWeighDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
+    p.type !== 'gym' ? '' : chip('sheet:qtread', 'tread', tread, '⛰️', 'Laufband', '+' + BONUS_XP + ' XP', true),
+    chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Bonus', '+', true)].join('');
+  const score = `<div class="card dc-score ${curse ? 'cursed' : ''} ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
+  const pauseNote = dp.pause ? `<p class="gt-note">Pause-Tag: Schritte und Training sind freiwillig und bringen je +${SICK_XP} XP.</p>` : '';
+  return `${score}<div class="sec"><h2>Tagesziele</h2><span>${hit} / ${all}</span></div>${pauseNote}
+    <div class="gtiles">${waterT}${kcalT}${stepsT}${sleepT}</div><div class="gchips">${chips}</div>`;
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
@@ -1085,12 +1106,13 @@ function weekStrip(d) {
 function vEssen(d) {
   const x = R(d), t = totals(x), g = S.goals, cg = carbGoal();
   const over = t.kcal > g.kcal;
-  let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card nutri"><div class="hl"><b>${d === today() ? 'Heute gegessen' : 'An dem Tag gegessen'}</b><span>${over ? `<span class="bad">${nf(t.kcal - g.kcal)} kcal über dem Ziel</span>` : `noch <b>${nf(g.kcal - t.kcal)} kcal</b> offen`}</span></div>
-    <div class="mrow kc-row"><div class="hl"><b>Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
-    <div class="mrow"><div class="hl"><b>Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
-    <div class="mrow"><div class="hl"><b>Fett</b><span>${nf(t.f)} / ${g.fatMin}–${g.fatMax} g</span></div>${bar(t.f, g.fatMax, t.f > g.fatMax ? 'over' : 'purple')}</div>
-    <div class="mrow"><div class="hl"><b>Kohlenhydrate</b><span>${nf(t.c)} / ~${nf(cg)} g</span></div>${bar(t.c, cg, 'blue')}</div>
-    <button class="btn wide" data-act="addmeal">+ Mahlzeit hinzufügen</button></div>`;
+  const kp = Math.round(clamp(t.kcal / g.kcal, 0, 1) * 100);
+  const mchip = (k, lbl, v, goal) => `<div class="mchip mc-${k}"><small>${lbl}</small><b>${v} / ${goal}</b></div>`;
+  let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card nutri2"><div class="n2-lbl">${d === today() ? 'Heute gegessen' : 'An dem Tag gegessen'}</div>
+    <div class="gauge ${over ? 'over' : ''} ${kp ? '' : 'zero'}"><svg viewBox="0 0 200 110" aria-hidden="true"><path class="ga-bg" d="M15 100a85 85 0 0 1 170 0" pathLength="100"/><path class="ga-fg" d="M15 100a85 85 0 0 1 170 0" pathLength="100" style="stroke-dasharray:${kp} 100"/></svg>
+      <div class="ga-v"><b>${nf(t.kcal)}</b><span>/ ${nf(g.kcal)} kcal</span><small>${over ? `<span class="bad">${nf(t.kcal - g.kcal)} kcal über dem Ziel</span>` : `noch ${nf(g.kcal - t.kcal)} kcal offen`}</small></div></div>
+    <div class="mchips">${mchip('p', 'Eiweiß', nf(t.p), nf(g.protein) + ' g')}${mchip('f', 'Fett', nf(t.f), g.fatMin + '–' + g.fatMax + ' g')}${mchip('c', 'Kohlenhydrate', nf(t.c), '~' + nf(cg) + ' g')}</div>
+    <button class="btn wide go" data-act="addmeal">🍽️ Mahlzeit hinzufügen</button></div>`;
   const std =(S.standardDay || []).map(id => S.mealTpls.find(t => t.id === id)).filter(Boolean);
   const src = copySource(d);
   if (src) {
@@ -1104,7 +1126,11 @@ function vEssen(d) {
       <div class="kc">${nf(m.kcal)} kcal</div><button class="mini" data-act="starmeal" data-id="${m.id}" title="Als Vorlage speichern">⭐</button><button class="mini" data-act="delmeal" data-id="${m.id}" title="Löschen">✕</button></div>`).join('')
     : emptyState('🍽️', 'Noch keine Mahlzeiten', 'Per Strichcode, aus einer Vorlage oder von Hand eintragen.', '<button class="btn sm" data-act="addmeal">+ Mahlzeit hinzufügen</button>');
   h += `</div>`;
-  h += secHead('Trinken') + waterCard(x, g);
+  const wp = Math.round(clamp(x.water / g.water, 0, 1) * 100);
+  h += secHead('Wasser & Hydration') + `<div class="card hydro"><div class="n2-lbl">Wasser trinken</div>
+    <div class="hy-top"><span class="hy-ic">💧</span><div class="grow"><b>${nf(x.water / 1000, 2)} l</b><span> / ${nf(g.water / 1000, 1)} l</span></div><b class="hy-pct">${wp} %</b></div>
+    <div class="hy-bar"><i style="width:${wp}%"></i></div>
+    <div class="hy-btns"><button class="hyb b1" data-act="water" data-n="250"><b>+ 250 ml</b><small>Glas</small></button><button class="hyb b2" data-act="water" data-n="500"><b>+ 500 ml</b><small>Flasche</small></button><button class="hyb b3" data-act="water" data-n="750"><b>+ 750 ml</b><small>Kanne</small></button><button class="hyb b4" data-act="goto" data-to="sheet:qwater"><b>＋</b><small>Eigene Menge</small></button></div></div>`;
   return h;
 }
 // Lebensmittel, Gerichte & Standard-Tag verwalten (steht unter „Mehr“)
@@ -1306,7 +1332,7 @@ function vFortschritt() {
   h += secHead('Aktivität & Erholung') + `<div class="bento2">`;
   h += `<div class="card"><div class="hl"><b>Schritte</b>${rngSel}</div>
     ${stat(sDays.map(x => x.v), S.goals.steps, fSteps)}
-    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#0B7A75', colorLow: '#B6D9D6', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#22C55E', colorLow: '#BBF7D0', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   const zDays = span.map(d => ({ d, v: R(d).sleepH ?? null, pause: !!R(d).pause }));
   const fSleep = v => nf(v, 1) + ' h';
@@ -1319,7 +1345,7 @@ function vFortschritt() {
         <small>${q.length ? `${q.length} ${q.length === 1 ? 'Nacht' : 'Nächte'} bewertet` : 'Sterne im Schlaf-Popup vergeben'}</small></div>`;
       return stat(zDays.map(x => x.v), S.goals.sleep, fSleep, extra);
     })()}
-    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#52525B', colorLow: '#D4D4D8', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#8B5CF6', colorLow: '#DDD6FE', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   h += `</div>`;
 

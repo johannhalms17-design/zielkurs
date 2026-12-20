@@ -410,14 +410,14 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 112;
+const APP_BUILD = 113;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
 const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
 // Farbdesigns, die mit dem Level freigeschaltet werden
 const THEMES = [
-  { id: 'standard', name: 'Level-Up', lvl: 1, acc: '#16A34A', acc2: '#4F46E5' },
+  { id: 'standard', name: 'Glut', lvl: 1, acc: '#e78d36', acc2: '#e78d36' },
   { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#1D5FA8', acc2: '#1D5FA8' },
   { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#B4532A', acc2: '#B4532A' },
   { id: 'gold', name: 'Gold', lvl: 10, acc: '#8A6A12', acc2: '#8A6A12' },
@@ -644,18 +644,16 @@ function headerHTML() {
 function vHeute(d) {
   const x = R(d), g = S.goals, t = totals(x), dp = dayPoints(d);
   let h = '';
-  h += greetHTML(d, dp);
   // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
   const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
   if (ccTop) h += cc;
+  h += `<div class="pgrid">${heroCard(d, dp)}${brainCard()}</div>`;
   h += countdownBar();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
-  const q = questCard(d), qn = questsOf(d).filter(z => z.done).length;
-  h += `<div class="bento">
-    <section class="b-main">${dayCard(d, dp, x, t, g)}${dayStrip(d)}${cc && !ccTop ? `<div class="cc-wrap">${cc}</div>` : ''}</section>
-    <section class="b-side">${q ? secHead('Quests', `${qn} / ${QUEST_MAX}`) + q : ''}</section>
-  </div>`;
+  h += dayCard(d, dp, x, t, g, true) + dayStrip(d) + (cc && !ccTop ? `<div class="cc-wrap">${cc}</div>` : '');
+  const half = c => c.replace('class="card pc ', 'class="card pc half ');
+  h += `<div class="pgrid">${top3Card(d)}${planCard(d)}${half(waterCard2(d, x, g))}${half(sleepCard2(d, x, g))}${moveCard(d, x)}${habitsCard(d)}${half(readCard(d, x))}${half(yearCard(d))}${checkinCard(d, x)}${listCard(d)}${streakCard(d)}${lineCard(d, x)}</div>`;
   if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? 'Pause beenden' : '🤒 Krank? Als Pause-Tag markieren'}</button>`;
   return h;
 }
@@ -788,7 +786,7 @@ function streakList() {
 }
 // Eine Karte für den Tag: oben Punkte & Weg zum perfekten Tag, darunter alle Ziele als Ringe zum Antippen.
 // Erreichtes Ziel = Kreis füllt sich mit seiner Ringfarbe; offen = weiß mit Fortschrittsring.
-function dayCard(d, dp, x, t, g) {
+function dayCard(d, dp, x, t, g, compact = false) {
   const st = trainStatus(d), p = planInfo(planOf(d)), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
   const trainP = st === 'done' ? 1 : p.type === 'gym' && x.gym ? x.gym.ex.filter(e => e.done).length / Math.max(1, x.gym.ex.length) : 0;
   const item = (target, key, pr, col, icon, val, lbl, bonus, xpTxt = '+XP') => {
@@ -853,7 +851,7 @@ function dayCard(d, dp, x, t, g) {
   const score = `<div class="card dc-score ${curse ? 'cursed' : ''} ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
   const pauseNote = dp.pause ? `<p class="gt-note">Pause-Tag: Schritte und Training sind freiwillig und bringen je +${SICK_XP} XP.</p>` : '';
   return `${score}<div class="sec"><h2>Tagesziele</h2><span>${hit} / ${all}</span></div>${pauseNote}
-    <div class="gtiles">${waterT}${kcalT}${stepsT}${sleepT}</div><div class="gchips">${chips}</div>`;
+    <div class="gtiles ${compact ? 'two' : ''}">${compact ? kcalT + stepsT : waterT + kcalT + stepsT + sleepT}</div><div class="gchips">${chips}</div>`;
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
@@ -1196,7 +1194,7 @@ function vTraining(d) {
   const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
   const wi = weekInfo(weekStart(d));
   const wkF = weekStrip(d);
-  let h = '';
+  let h = weekCal(d);
   // Tageskarte: Symbol, Titel, Erklärung, Buttons (eigene Variante für Krankheitstag und Ruhetag)
   const SHIELD = SHIELD_X(28);
   const MOON = SHIELD_H(28);
@@ -1314,6 +1312,7 @@ function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
   let h = secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
+  h += section2027();
   h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
@@ -1553,6 +1552,14 @@ function renderSheet() {
   } else if (s.kind === 'streaks') {
     body = shHead('Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
+  } else if (s.kind === 'block') {
+    const b = s.id ? PL().blocks.find(z => z.id === s.id) : null, o = b || { t: '', date: s.date || SEL, start: s.start || '09:00', dur: 60, type: 'termin' };
+    body = shHead(b ? 'Block bearbeiten' : 'Neuer Block') + `
+      <label class="fld" style="flex-direction:column;align-items:stretch;gap:6px"><span>Was?</span><input id="bk-t" value="${esc(o.t)}" placeholder="z. B. Deep Work" enterkeyhint="done"></label>
+      <div class="formgrid" style="margin:10px 0"><label class="fld">Tag<input id="bk-d" type="date" value="${o.date}"></label><label class="fld">Beginn<input id="bk-s" type="time" step="900" value="${o.start}"></label>
+      <label class="fld">Dauer<select id="bk-u">${[15, 30, 45, 60, 90, 120, 180, 240].map(m => `<option value="${m}" ${m === o.dur ? 'selected' : ''}>${m < 60 ? m + ' min' : nf(m / 60, m % 60 ? 1 : 0) + ' h'}</option>`).join('')}</select></label>
+      <label class="fld">Art<select id="bk-y">${blockTypes().map(([k, l]) => `<option value="${k}" ${k === o.type ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="btnrow"><button class="btn wide" data-act="blksave">Speichern</button></div>${b ? '<div class="btnrow"><button class="btn danger wide" data-act="blkdel">Block löschen</button></div>' : ''}`;
   } else if (s.kind === 'qwater') {
     body = shHead(`Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
       + `<button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
@@ -2327,6 +2334,338 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) plan
 // Level-30-Test zurückgenommen: falls der Bonus schon angekommen ist, wieder entfernen
 if ('xpBoost' in S || 'boost30' in S) { delete S.xpBoost; delete S.boost30; save(); }
 BOOTED = true;
+/* =========================================================
+   Planer: Kopf frei, Top 3, Tagesplan, Wasser, Schlaf, Bewegung, Gewohnheiten,
+   Lesen, Check-in, Liste, Serien, Ein Satz am Tag, Jahreskarte, Wochenkalender, 2027
+   Neue Daten liegen in S.planner (global) und in den Tagesdaten (top3, moveMin, pages, mood, energy, line, hab)
+   ========================================================= */
+function PL() {
+  const p = S.planner || (S.planner = {});
+  p.list ||= []; p.habits ||= []; p.streaks ||= []; p.blocks ||= [];
+  p.book ||= { title: '', goal: 20 };
+  p.areas ||= { body: 5, mind: 5, work: 5, money: 5, family: 5, love: 5, fun: 5, growth: 5 };
+  if (p.moveGoal == null) p.moveGoal = 30;
+  if (p.glass == null) p.glass = 500;
+  return p;
+}
+function planAreas() {
+  return [['body', 'Körper'], ['mind', 'Kopf'], ['work', 'Arbeit'], ['money', 'Geld'], ['family', 'Familie'], ['love', 'Liebe'], ['fun', 'Spaß'], ['growth', 'Wachstum']];
+}
+function blockTypes() { return [['fokus', 'Fokus'], ['bewegung', 'Bewegung'], ['termin', 'Termin'], ['privat', 'Privat']]; }
+const hmTxt = s => { const [h, m] = (s || '0:0').split(':').map(Number); return `${h}:${pad(m || 0)}`; };
+// Karte mit Titelzeile (Icon im roten Quadrat, Titel in Versalien, rechts ein Zähler)
+const pc = (k, ic, title, right, body, cls = '') => `<section class="card pc pc-${k} ${cls}"><header class="pc-h"><span class="pc-ic">${ic}</span><h3>${title}</h3>${right ? `<span class="pc-r">${right}</span>` : ''}</header>${body}</section>`;
+const ckBtn = (on, act, attrs) => `<button class="ck ${on ? 'on' : ''}" data-act="${act}" ${attrs} aria-pressed="${on}" aria-label="${on ? 'Erledigt' : 'Offen'}">${on ? '✓' : ''}</button>`;
+
+/* ---------- Text sortieren: Termine, Gewohnheiten, Aufgaben ---------- */
+function parseThought(line, base) {
+  const s = line.trim(); if (!s) return null;
+  const low = s.toLowerCase();
+  const rec = /(^|\s)(jeden|jede|jeder|täglich|taeglich|immer|every|daily)(\s|$)/.test(low);
+  let hh = null, mm = 0, m, timeTxt = '';
+  if ((m = low.match(/\b(\d{1,2})[:.](\d{2})\s*(uhr|h)?\b/))) { hh = +m[1]; mm = +m[2]; timeTxt = m[0]; }
+  else if ((m = low.match(/\b(\d{1,2})\s*(uhr|h)\b/))) { hh = +m[1]; timeTxt = m[0]; }
+  else if ((m = low.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/))) { hh = (+m[1] % 12) + (m[3] === 'pm' ? 12 : 0); mm = +(m[2] || 0); timeTxt = m[0]; }
+  if (hh != null && (hh > 23 || mm > 59)) { hh = null; timeTxt = ''; }
+  let dur = 60; const dm = low.match(/\b(\d{1,3})\s*(min|minuten)\b/); if (dm) dur = clamp(+dm[1], 5, 600);
+  const FULL = { sonntag: 0, montag: 1, dienstag: 2, mittwoch: 3, donnerstag: 4, freitag: 5, samstag: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+  const SHORT = { so: 0, mo: 1, di: 2, mi: 3, do: 4, fr: 5, sa: 6, sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  let date = null, dayTxt = '';
+  if (/(^|\s)(heute|today)(\s|$)/.test(low)) { date = base; dayTxt = low.match(/heute|today/)[0]; }
+  else if (/übermorgen/.test(low)) { date = addDays(base, 2); dayTxt = 'übermorgen'; }
+  else if (/(^|\s)(morgen|tomorrow)(\s|$)/.test(low)) { date = addDays(base, 1); dayTxt = low.match(/morgen|tomorrow/)[0]; }
+  else {
+    for (const w of low.match(/[a-zäöü]+/g) || []) {
+      const t = FULL[w] ?? (hh != null ? SHORT[w] : undefined);
+      if (t != null) { date = addDays(base, (t - dow(base) + 7) % 7); dayTxt = w; break; }
+    }
+  }
+  let title = s;
+  [timeTxt, dm?.[0], dayTxt].filter(Boolean).forEach(x => { title = title.replace(new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' '); });
+  title = title.replace(/(^|\s)(um|am|an|at|on|jeden tag|jeden|jede|jeder|täglich|every day|every|daily|immer)(?=\s|$)/gi, ' ').replace(/\s{2,}/g, ' ').trim() || s;
+  title = title[0].toUpperCase() + title.slice(1);
+  if (rec) return { kind: 'habit', t: title };
+  if (hh != null || date) return { kind: 'block', t: title, date: date || base, start: hh != null ? `${pad(hh)}:${pad(mm)}` : '09:00', dur };
+  return { kind: 'task', t: s };
+}
+function addParsed(items) {
+  const p = PL(), n = { block: 0, habit: 0, task: 0 };
+  items.filter(Boolean).forEach(it => {
+    n[it.kind]++;
+    if (it.kind === 'block') p.blocks.push({ id: uid(), t: it.t, date: it.date, start: it.start, dur: it.dur, type: 'termin', done: false });
+    else if (it.kind === 'habit') p.habits.push({ id: uid(), name: it.t });
+    else p.list.push({ id: uid(), t: it.t, done: false });
+  });
+  return n;
+}
+const sortMsg = n => [n.block ? `${n.block} Termin${n.block > 1 ? 'e' : ''}` : '', n.habit ? `${n.habit} Gewohnheit${n.habit > 1 ? 'en' : ''}` : '', n.task ? `${n.task} Aufgabe${n.task > 1 ? 'n' : ''}` : ''].filter(Boolean).join(', ');
+
+/* ---------- Heute: Karten ---------- */
+function heroCard(d, dp) {
+  const dt = parse(d), mon = dt.toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').toUpperCase(), day = dt.getDate();
+  const h = new Date().getHours(), name = (PL().name || '').trim();
+  const greet = d !== today() ? WD_LONG[dt.getDay()] : (h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht') + (name ? `, ${esc(name)}` : '');
+  const pct = dp.all ? Math.round(dp.hit / dp.all * 100) : 0;
+  const y = dt.getFullYear(), left = diffDays(d, `${y + 1}-01-01`), len = diffDays(`${y}-01-01`, `${y + 1}-01-01`);
+  const nx = nextUp(d);
+  return `<section class="card pc hero">
+    <div class="hero-l"><div class="hero-date"><span>${mon}</span><b>${day}</b></div>
+      <p class="hero-g">${greet}.</p><p class="hero-n">${nx ? `Als Nächstes: <b>${esc(nx)}</b>` : 'Für heute ist nichts mehr geplant.'}</p></div>
+    <div class="hero-ring"><div class="mring" style="--p:${pct / 100}"><span><b>${pct}<small>%</small></b><em>heute</em></span></div></div>
+    <div class="hero-f"><div class="hero-fl"><span><b>${nf(left)}</b> ${left === 1 ? 'Tag' : 'Tage'} bis ${y + 1}</span><span>${esc(dt.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</span></div>
+      <div class="pbar"><i style="width:${(1 - left / len) * 100}%"></i></div></div>
+  </section>`;
+}
+function nextUp(d) {
+  const now = d === today() ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
+  const b = PL().blocks.filter(z => z.date === d && !z.done && hm(z.start) + z.dur > now).sort((a, c) => hm(a.start) - hm(c.start))[0];
+  if (b) return `${b.t} um ${hmTxt(b.start)}`;
+  const t = (R(d).top3 || []).find(z => !z.done);
+  return t ? t.t : '';
+}
+function brainCard() {
+  const ex = ['Zahnarzt Di 16 Uhr', 'Mama anrufen Sa 10 Uhr', 'Jeden Tag 18 Uhr spazieren', 'Blumen kaufen'];
+  return pc('brain', '🌟', 'Kopf frei', 'ein Gedanke pro Zeile', `
+    <textarea id="brain" class="brain" rows="4" data-chg="brain" placeholder="Alles raus, was dir im Kopf herumgeht …">${esc(PL().brain || '')}</textarea>
+    <div class="brain-f"><div class="chips2">${ex.map(c => `<button class="chip2" data-act="brainex" data-t="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <button class="btn acc" data-act="brainsort">Sortieren</button></div>
+    <p class="pc-hint">Mit Uhrzeit oder Wochentag wird es ein Termin, mit „jeden“ oder „täglich“ eine Gewohnheit, alles andere landet auf der Liste.</p>`, 'w2');
+}
+function top3Card(d) {
+  const it = R(d).top3 || [], n = it.filter(z => z.done).length;
+  return pc('top3', '🎯', 'Top 3', `${n}/${Math.max(3, it.length)}`, `<div class="tl">${it.map((z, i) => `<div class="tk ${z.done ? 'on' : ''}">${ckBtn(z.done, 't3tog', `data-i="${i}"`)}<span class="tk-t">${esc(z.t)}</span><button class="tk-x" data-act="t3del" data-i="${i}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
+    ${it.length < 3 ? `<div class="pin-row"><input id="t3in" class="pin" placeholder="${it.length ? 'Noch etwas Wichtiges …' : 'Das Wichtigste heute …'}" enterkeyhint="done"><button class="pin-b" data-act="t3add" aria-label="Hinzufügen">+</button></div>` : ''}`);
+}
+function planCard(d) {
+  const bl = PL().blocks.filter(z => z.date === d).sort((a, c) => hm(a.start) - hm(c.start)), n = bl.filter(z => z.done).length;
+  const grp = [['Morgens', 0, 720], ['Nachmittags', 720, 1020], ['Abends', 1020, 1440]];
+  const rows = grp.map(([lbl, a, b]) => { const g = bl.filter(z => hm(z.start) >= a && hm(z.start) < b); return g.length ? `<div class="pl-g">${lbl}</div>` + g.map(z => `<div class="pl-r ${z.done ? 'on' : ''}"><span class="pl-t">${hmTxt(z.start)}</span><i class="pl-dot t-${z.type}"></i><button class="pl-n" data-act="blkedit" data-id="${z.id}"><b>${esc(z.t)}</b><small>${z.dur} min</small></button>${ckBtn(z.done, 'pltog', `data-id="${z.id}"`)}</div>`).join('') : ''; }).join('');
+  return pc('plan', '📅', 'Tagesplan', bl.length ? `${n} von ${bl.length}` : '', `${rows || '<p class="pc-empty">Noch nichts geplant. Schreib unten einen Termin mit Uhrzeit hinein.</p>'}
+    <div class="pin-row"><input id="planin" class="pin" placeholder="Zu heute: Mittag mit Sam 13 Uhr" enterkeyhint="done"><button class="pin-b" data-act="planadd" aria-label="Hinzufügen">+</button></div>`, 'tall');
+}
+function waterCard2(d, x, g) {
+  const gl = PL().glass, goalN = Math.max(1, Math.round(g.water / gl)), cnt = x.water / gl, fill = clamp(x.water / g.water, 0, 1), hit = x.water >= g.water;
+  return pc('water', '💧', 'Wasser', hit ? '<b class="pc-ok">✓</b>' : '', `
+    <div class="wt2"><button class="glass2" data-act="goto" data-to="sheet:qwater" aria-label="Wasser genau eintragen" style="--f:${fill}"><i></i></button>
+      <div class="wt2-r"><div class="pnum">${nf(cnt, cnt % 1 ? 1 : 0)}<small>/${goalN}</small></div><small class="pc-sub">${nf(x.water / 1000, 1)} von ${nf(g.water / 1000, 1)} l</small>
+        <div class="dots">${Array.from({ length: goalN }, (_, i) => `<i class="${i < Math.floor(cnt + 1e-9) ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="pm"><button class="pmb" data-act="water" data-n="-${gl}" aria-label="Ein Glas weniger">−</button><button class="pmb acc" data-act="water" data-n="${gl}" aria-label="Ein Glas mehr">+</button></div></div></div>`);
+}
+function sleepCard2(d, x, g) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6)), vals = days.map(z => R(z).sleepH), have = vals.filter(v => v != null);
+  const avg = have.length ? have.reduce((a, b) => a + b, 0) / have.length : null, mx = Math.max(10, ...have), hit = x.sleepH != null && x.sleepH >= g.sleep;
+  const LET = ['S', 'M', 'D', 'M', 'D', 'F', 'S'];
+  return pc('sleep', '🌙', 'Schlaf', avg == null ? '' : `<span title="Durchschnitt der letzten 7 Nächte">Ø ${nf(avg, 1)} h</span>`, `
+    <div class="sl-top"><div class="pnum">${x.sleepH == null ? '–' : nf(x.sleepH, x.sleepH % 1 ? 1 : 0)}<small>h</small></div>${hit ? '<b class="pc-ok">✓ Ziel</b>' : ''}
+      <div class="pm"><button class="pmb" data-act="sleepstep" data-n="-0.5" aria-label="Eine halbe Stunde weniger">−</button><button class="pmb acc" data-act="sleepstep" data-n="0.5" aria-label="Eine halbe Stunde mehr">+</button></div></div>
+    <div class="sl-bars" style="--g:${g.sleep / mx * 100}%">${days.map((z, i) => `<div class="sl-b ${z === d ? 'cur' : ''}"><i style="height:${vals[i] == null ? 4 : vals[i] / mx * 100}%" title="${vals[i] == null ? 'kein Eintrag' : nf(vals[i], 1) + ' h'}"></i><small>${LET[parse(z).getDay()]}</small></div>`).join('')}</div>
+    <button class="pc-link" data-act="goto" data-to="sheet:sleep">Qualität eintragen</button>`);
+}
+function moveCard(d, x) {
+  const goal = PL().moveGoal, m = x.moveMin || 0;
+  return pc('move', '🏃', 'Bewegung', `Ziel ${goal} min`, `
+    <div class="mv2"><div class="mring" style="--p:${clamp(m / goal, 0, 1)}"><span><b>${m}</b><em>min</em></span></div>
+      <div class="mv2-b"><button class="btn acc big" data-act="movep" data-n="10">+ 10 Minuten</button><button class="btn ghost" data-act="movep" data-n="5">+ 5</button>
+      ${(x.moveLog || []).length ? '<button class="pc-link" data-act="moveundo">Rückgängig</button>' : ''}</div></div>`);
+}
+function habDone(z, dd) {
+  if (z.q) return !!questsOf(dd).find(q => q.id === z.id)?.done;
+  return (R(dd).hab || []).includes(z.id);
+}
+function habStreak(z, d) { let k = habDone(z, d) ? d : addDays(d, -1), n = 0; while (n < 400 && habDone(z, k)) { n++; k = addDays(k, -1); } return n; }
+function habitsCard(d) {
+  const qs = d === today() ? ensureQuests(d) : questsOf(d);
+  const list = [...qs.map((q, i) => ({ id: q.id, name: QTXT[q.id] || q.text, q: true, i })), ...PL().habits];
+  const days = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6)), n = list.filter(z => habDone(z, d)).length;
+  const rows = list.map(z => { const on = habDone(z, d); return `<div class="hb ${on ? 'on' : ''}">${z.q ? ckBtn(on, 'questtoggle', `data-i="${z.i}"`) : ckBtn(on, 'habtog', `data-id="${z.id}"`)}
+      <span class="hb-n">${esc(z.name)}${z.q ? ` <em>+${QUEST_XP} XP</em>` : ''}</span><span class="hb-dots">${days.map(k => `<i class="${habDone(z, k) ? 'on' : ''} ${k === d ? 'cur' : ''}"></i>`).join('')}</span><b class="hb-s">${habStreak(z, d)}T</b>
+      ${z.q ? '' : `<button class="tk-x" data-act="habdel" data-id="${z.id}" aria-label="Gewohnheit löschen">✕</button>`}</div>`; }).join('');
+  return pc('habits', '✅', 'Gewohnheiten', `${n}/${list.length} heute`, `<div class="hbl">${rows}</div>
+    <div class="pin-row"><input id="habin" class="pin" placeholder="Neue Gewohnheit, z. B. Handy um 22 Uhr weg" enterkeyhint="done"><button class="pin-b" data-act="habadd" aria-label="Hinzufügen">+</button></div>`, 'w2');
+}
+function readCard(d, x) {
+  const b = PL().book, pg = x.pages || 0;
+  return pc('read', '📚', 'Lesen', '', `<input class="bk-title" data-chg="book" value="${esc(b.title || '')}" placeholder="Welches Buch liest du gerade?">
+    <div class="pnum">${pg}<small>/${b.goal} Seiten</small></div><div class="pbar"><i style="width:${clamp(pg / b.goal, 0, 1) * 100}%"></i></div>
+    <div class="pm"><button class="pmb" data-act="pagep" data-n="-1" aria-label="Eine Seite weniger">−</button><button class="pmb acc" data-act="pagep" data-n="1" aria-label="Eine Seite mehr">+</button><button class="pmb wide" data-act="pagep" data-n="5">+5</button></div>`);
+}
+function checkinCard(d, x) {
+  const row = (k, lbl, names) => `<div class="ci-l">${lbl}</div><div class="ci-r">${names.map((nm, i) => `<button class="ci ${x[k] === i + 1 ? 'on' : ''}" data-act="ci" data-k="${k}" data-v="${i + 1}" aria-pressed="${x[k] === i + 1}"><span class="ci-bars">${[1, 2, 3, 4, 5].map(j => `<i class="${j <= i + 1 ? 'f' : ''}"></i>`).join('')}</span><small>${nm}</small></button>`).join('')}</div>`;
+  return pc('check', '⚡', 'Check-in', '', row('mood', 'Stimmung', ['Mies', 'Schwach', 'Okay', 'Gut', 'Super']) + row('energy', 'Energie', ['Leer', 'Niedrig', 'Stabil', 'Hoch', 'Voll']));
+}
+function listCard(d) {
+  const l = PL().list, open = l.filter(z => !z.done), done = l.filter(z => z.done);
+  const row = z => `<div class="tk ${z.done ? 'on' : ''}">${ckBtn(z.done, 'listtog', `data-id="${z.id}"`)}<span class="tk-t">${esc(z.t)}</span>${z.done ? '' : `<button class="tk-x up" data-act="list2top" data-id="${z.id}" title="In die Top 3 von heute">↑</button>`}<button class="tk-x" data-act="listdel" data-id="${z.id}" aria-label="Löschen">✕</button></div>`;
+  return pc('list', '📋', 'Die Liste', `${open.length} offen`, `<div class="pin-row"><input id="listin" class="pin" placeholder="Etwas ohne feste Uhrzeit …" enterkeyhint="done"><button class="pin-b" data-act="listadd" aria-label="Hinzufügen">+</button></div>
+    <div class="tl">${open.map(row).join('')}${done.map(row).join('')}</div>${done.length ? `<button class="pc-link" data-act="listclear">Erledigte entfernen (${done.length})</button>` : ''}`);
+}
+function nextMark(n) { return [3, 7, 14, 21, 30, 60, 90, 180, 365, 730].find(m => m > n) || n + 365; }
+function streakCard(d) {
+  const st = PL().streaks;
+  const rows = st.map(z => { const n = Math.max(0, diffDays(z.start, d)), nx = nextMark(n), prev = [0, 3, 7, 14, 21, 30, 60, 90, 180, 365].filter(m => m <= n).at(-1) || 0;
+    return `<div class="sk"><b class="pnum sm">${n}</b><div class="grow"><span class="sk-n">${esc(z.name)}</span><small>Tage · nächste Marke bei ${nx}</small><div class="pbar"><i style="width:${(n - prev) / (nx - prev) * 100}%"></i></div></div>
+      <button class="pmb" data-act="strreset" data-id="${z.id}" title="Zurücksetzen" aria-label="Serie zurücksetzen">↺</button><button class="tk-x" data-act="strdel" data-id="${z.id}" aria-label="Serie löschen">✕</button></div>`; }).join('');
+  return pc('streaks', '🔥', 'Serien', '', `${rows || '<p class="pc-empty">Eine Serie zählt die Tage, seit du etwas durchziehst – z. B. „Kein Handy im Bett“.</p>'}
+    <div class="pin-row"><input id="strin" class="pin" placeholder="Neue Serie, z. B. Kein Zucker unter der Woche" enterkeyhint="done"><button class="pin-b" data-act="stradd" aria-label="Hinzufügen">+</button></div>`);
+}
+function lineCard(d, x) {
+  const prev = Array.from({ length: 30 }, (_, i) => addDays(d, -i - 1)).filter(z => R(z).line).slice(0, 4);
+  return pc('line', '✍️', 'Ein Satz am Tag', '', `<input id="pline" class="pin line" data-chg="pline" value="${esc(x.line || '')}" placeholder="Was ist heute erinnernswert?">
+    ${prev.length ? `<div class="ln-l">${prev.map(z => `<p><b>${esc(fmtD(z, { weekday: 'short', day: 'numeric' }))}</b> ${esc(R(z).line)}</p>`).join('')}</div>` : ''}`, 'w2');
+}
+function yearCard(d) {
+  const y = parse(d).getFullYear() + 1, p = PL(), last = sortedW().at(-1), t = today();
+  const evs = S.events.filter(e => e.isGoal && (e.end || e.date) >= t).sort((a, b) => a.date < b.date ? -1 : 1);
+  const reached = e => { const tg = eventTarget(e); return tg != null && last && last.kg <= tg; };
+  return pc('year', '🏁', String(y), '', `<div class="yr-w" style="--n:${Math.max(6, (p.word || 'Konsequent').length)}">${esc((p.word || 'Konsequent').toUpperCase())}</div>
+    <p class="yr-g">${evs[0] ? esc(evs[0].name) : 'Leg unter Fortschritt dein Ziel fest.'}</p>
+    ${evs.slice(0, 3).map(e => `<div class="yr-m ${reached(e) ? 'on' : ''}"><i></i><span>${esc(e.name)}</span><small>${esc(fmtD(e.date, { day: 'numeric', month: 'short' }))}</small></div>`).join('')}
+    <button class="pc-link" data-act="goto" data-to="fortschritt:#sec-2027">Wort und Ziele bearbeiten</button>`);
+}
+
+/* ---------- Wochenkalender ---------- */
+function weekCal(d) {
+  const ws = addDays(weekStart(d), 7 * (UI.wkOff || 0)), days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), H0 = 6, H1 = 23, t = today();
+  const bl = PL().blocks.filter(z => z.date >= ws && z.date <= days[6]);
+  const head = days.map(z => `<div class="wc-h ${z === t ? 'now' : ''}"><small>${esc(fmtD(z, { weekday: 'short' }).replace('.', '').toUpperCase())}</small><b>${parse(z).getDate()}</b></div>`).join('');
+  const all = days.map(z => { const p = planInfo(planOf(z)); return `<div class="wc-a">${p.type !== 'rest' ? `<span>${esc(p.label)}</span>` : ''}</div>`; }).join('');
+  const cols = days.map(z => `<div class="wc-c ${z === t ? 'now' : ''}" data-act="wkslot" data-d="${z}">${bl.filter(b => b.date === z).map(b => { const top = (hm(b.start) - H0 * 60) / 60, h = Math.max(.5, b.dur / 60);
+    return top + h < 0 || top > H1 - H0 ? '' : `<button class="wc-b t-${b.type} ${b.done ? 'done' : ''} ${b.dur < 75 ? 'short' : ''}" data-act="blkedit" data-id="${b.id}" style="top:calc(${Math.max(0, top)} * var(--hh));height:calc(${h} * var(--hh) - 3px)"><b>${esc(b.t)}</b><small>${hmTxt(b.start)}</small></button>`; }).join('')}</div>`).join('');
+  const hours = Array.from({ length: H1 - H0 }, (_, i) => `<span>${H0 + i}</span>`).join('');
+  // Woche in Zahlen
+  const mins = bl.reduce((a, b) => a + b.dur, 0), dn = bl.filter(b => b.done).length;
+  const past = days.filter(z => z <= t), sl = past.map(z => R(z).sleepH).filter(v => v != null), wa = past.map(z => R(z).water);
+  const tr = days.filter(z => planInfo(planOf(z)).type !== 'rest'), trd = tr.filter(z => trainStatus(z) === 'done').length;
+  const lbl = UI.wkOff ? `${esc(fmtD(ws, { day: 'numeric', month: 'short' }))} – ${esc(fmtD(days[6], { day: 'numeric', month: 'short' }))}` : 'Diese Woche';
+  return pc('week', '📆', 'Woche', `<span class="wc-nav"><button class="pmb" data-act="wkoff" data-n="-1" aria-label="Vorige Woche">‹</button>${lbl}<button class="pmb" data-act="wkoff" data-n="1" aria-label="Nächste Woche">›</button></span>`, `
+    <div class="pin-row"><input id="wkin" class="pin" placeholder="Schreib es einfach hin: Zahnarzt Fr 15 Uhr" enterkeyhint="done"><button class="pin-b" data-act="wkadd" aria-label="Eintragen">+</button></div>
+    <div class="wc-wrap"><div class="wc" style="--rows:${H1 - H0}"><div class="wc-corner"></div>${head}<div class="wc-corner"></div>${all}<div class="wc-hours">${hours}</div>${cols}</div></div>
+    <p class="pc-hint">Tippe in eine freie Stelle, um einen Block anzulegen, oder auf einen Block, um ihn zu ändern.</p>
+    <div class="wn"><div class="wn-h">Die Woche in Zahlen</div><div class="wn-g">
+      <div><b class="pnum sm">${nf(mins / 60, mins % 60 ? 1 : 0)}</b><small>Stunden geplant</small></div>
+      <div><b class="pnum sm">${bl.length ? Math.round(dn / bl.length * 100) : 0}<em>%</em></b><small>Blöcke erledigt</small></div>
+      <div><b class="pnum sm">${trd}<em>/${tr.length}</em></b><small>Trainings</small></div>
+      <div><b class="pnum sm">${sl.length ? nf(sl.reduce((a, b) => a + b, 0) / sl.length, 1) : '–'}<em>h</em></b><small>Ø Schlaf</small></div>
+      <div><b class="pnum sm">${wa.length ? nf(wa.reduce((a, b) => a + b, 0) / wa.length / 1000, 1) : '–'}<em>l</em></b><small>Ø Wasser</small></div></div></div>`, 'wfull');
+}
+
+/* ---------- 2027: Lebensbereiche, Jahresraster, Ziele ---------- */
+function radarSVG(vals) {
+  const A = planAreas(), cx = 150, cy = 140, r = 100, pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / A.length; return [cx + Math.cos(a) * r * v / 10, cy + Math.sin(a) * r * v / 10]; };
+  const ring = v => A.map((_, i) => pt(i, v).map(n => n.toFixed(1)).join(',')).join(' ');
+  const poly = A.map(([k], i) => pt(i, vals[k]).map(n => n.toFixed(1)).join(',')).join(' ');
+  return `<svg class="radar" viewBox="0 0 300 280" role="img" aria-label="Lebensbereiche im Überblick">
+    ${[2.5, 5, 7.5, 10].map(v => `<polygon class="rd-g" points="${ring(v)}"/>`).join('')}
+    ${A.map((_, i) => { const [x, y] = pt(i, 10); return `<line class="rd-g" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join('')}
+    <polygon class="rd-p" points="${poly}"/>
+    ${A.map(([k], i) => { const [x, y] = pt(i, vals[k]); return `<circle class="rd-d" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"/>`; }).join('')}
+    ${A.map(([k, l], i) => { const [x, y] = pt(i, 12.6); return `<text class="rd-t" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle">${l.toUpperCase()} ${vals[k]}</text>`; }).join('')}</svg>`;
+}
+function section2027() {
+  const p = PL(), A = planAreas(), t = today(), y = parse(t).getFullYear(), ny = y + 1;
+  const low = A.reduce((m, a) => p.areas[a[0]] < p.areas[m[0]] ? a : m, A[0]);
+  const avg = A.reduce((s, [k]) => s + p.areas[k], 0) / A.length;
+  const rows = A.map(([k, l]) => `<div class="ab"><span class="ab-l">${l}</span><div class="ab-segs" data-k="${k}">${Array.from({ length: 10 }, (_, i) => `<button class="ab-seg ${i < p.areas[k] ? 'on' : ''}" data-act="areaset" data-k="${k}" data-v="${i + 1}" aria-label="${l} auf ${i + 1}"></button>`).join('')}</div><b class="ab-v">${p.areas[k]}</b></div>`).join('');
+  const len = diffDays(`${y}-01-01`, `${ny}-01-01`), past = diffDays(`${y}-01-01`, t);
+  const grid = Array.from({ length: len }, (_, i) => `<i class="${i < past ? 'on' : i === past ? 'now' : ''}"></i>`).join('');
+  return secHead(String(ny), 'dein Jahr').replace('class="sec"', 'id="sec-2027" class="sec"') + `<div class="y27">
+    ${pc('areas', '📈', 'Lebensbereiche', `Ø ${nf(avg, 1)}`, `<p class="pc-hint top">Tippe auf ein Segment oder zieh über die Leiste.</p><div class="abl">${rows}</div>`)}
+    ${pc('radar', '🎯', 'Rad des Lebens', '', `${radarSVG(p.areas)}<p class="rd-low">Am niedrigsten gerade: <b>${low[1]}</b>. Fang dort an.</p>`)}
+    ${pc('ygrid', '📅', `Jahr ${y}`, `${past} von ${len} Tagen`, `<div class="yg">${grid}</div>`, 'wfull')}
+    ${pc('ygoals', '🏁', `Ziele für ${ny}`, '', `<div class="formgrid"><label class="fld">Dein Name<input data-chg="pname" value="${esc(p.name || '')}" placeholder="für die Begrüßung"></label><label class="fld">Dein Wort für ${ny}<input data-chg="pword" value="${esc(p.word || '')}" placeholder="z. B. Konsequent"></label>
+      <label class="fld full">Was willst du ${ny} erreichen?<textarea class="brain" rows="5" data-chg="pgoals" placeholder="Ein Ziel pro Zeile, z. B. Halbmarathon laufen">${esc(p.goals || '')}</textarea></label></div>
+      <p class="pc-hint">Füg deine Ziele ein und kopier sie mit dem Button als Prompt. Claude stellt dir dann die Rückfragen, die sie konkret machen.</p>
+      <button class="btn acc" data-act="goalprompt">Als Prompt für Claude kopieren</button>`, 'wfull')}
+  </div>`;
+}
+
+/* ---------- Aktionen ---------- */
+Object.assign(ACT, {
+  brainex: b => { const ta = $('#brain'); if (!ta) return; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + b.dataset.t; PL().brain = ta.value; save(); ta.focus(); },
+  brainsort: () => {
+    const ta = $('#brain'), txt = ta ? ta.value : (PL().brain || '');
+    const items = txt.split('\n').map(l => parseThought(l, SEL)).filter(Boolean);
+    if (!items.length) return toast('Schreib zuerst ein paar Gedanken hinein – einen pro Zeile.');
+    const n = addParsed(items); PL().brain = ''; if (ta) ta.value = ''; save();
+    toast(`Sortiert: ${sortMsg(n)}`); render();
+  },
+  t3add: () => { const i = $('#t3in'), v = i?.value.trim(); if (!v) return i?.focus(); commit(() => { const x = W(SEL); (x.top3 ||= []).push({ t: v, done: false }); }); setTimeout(() => $('#t3in')?.focus(), 0); },
+  t3tog: b => commit(() => { const z = W(SEL).top3?.[+b.dataset.i]; if (z) z.done = !z.done; }),
+  t3del: b => commit(() => { W(SEL).top3?.splice(+b.dataset.i, 1); }),
+  planadd: () => {
+    const i = $('#planin'), v = i?.value.trim(); if (!v) return i?.focus();
+    const it = parseThought(v, SEL), nh = d => d === today() ? `${pad(Math.min(23, new Date().getHours() + 1))}:00` : '09:00';
+    const b = it.kind === 'block' ? { ...it, date: SEL } : { t: it.t, start: nh(SEL), dur: 60 };
+    PL().blocks.push({ id: uid(), t: b.t, date: SEL, start: b.start, dur: b.dur, type: 'termin', done: false }); save(); render(); setTimeout(() => $('#planin')?.focus(), 0);
+  },
+  pltog: b => { const z = PL().blocks.find(y => y.id === b.dataset.id); if (z) { z.done = !z.done; save(); render(); } },
+  blkedit: b => openSheet({ kind: 'block', id: b.dataset.id }),
+  wkslot: (b, e) => { const y = e.clientY - b.getBoundingClientRect().top, hh = parseFloat(getComputedStyle(b).getPropertyValue('--hh')) || 34; openSheet({ kind: 'block', date: b.dataset.d, start: `${pad(clamp(6 + Math.floor(y / hh), 0, 23))}:00` }); },
+  wkoff: b => { UI.wkOff = (UI.wkOff || 0) + +b.dataset.n; render(); },
+  wkadd: () => { const i = $('#wkin'), v = i?.value.trim(); if (!v) return i?.focus(); const it = parseThought(v, today()); const n = addParsed([it.kind === 'habit' ? it : it]); save(); toast(`Eingetragen: ${sortMsg(n)}`); render(); },
+  blksave: () => {
+    const s = UI.sheet, p = PL(), t = $('#bk-t').value.trim() || 'Block', o = { t, date: $('#bk-d').value || today(), start: $('#bk-s').value || '09:00', dur: +$('#bk-u').value, type: $('#bk-y').value };
+    if (s.id) Object.assign(p.blocks.find(z => z.id === s.id) || {}, o); else p.blocks.push({ id: uid(), done: false, ...o });
+    save(); UI.sheet = null; render();
+  },
+  blkdel: () => { const p = PL(); p.blocks = p.blocks.filter(z => z.id !== UI.sheet.id); save(); UI.sheet = null; render(); },
+  sleepstep: b => commit(() => { const x = W(SEL); x.sleepH = clamp(Math.round(((x.sleepH ?? 7) + +b.dataset.n) * 4) / 4, 0, 14); }),
+  movep: b => commit(() => { const x = W(SEL), n = +b.dataset.n; x.moveMin = (x.moveMin || 0) + n; (x.moveLog ||= []).push(n); }),
+  moveundo: () => commit(() => { const x = W(SEL), n = (x.moveLog || []).pop(); if (n) x.moveMin = Math.max(0, (x.moveMin || 0) - n); }),
+  habtog: b => commit(() => { const x = W(SEL), h = (x.hab ||= []), id = b.dataset.id; x.hab = h.includes(id) ? h.filter(z => z !== id) : [...h, id]; }),
+  habadd: () => { const i = $('#habin'), v = i?.value.trim(); if (!v) return i?.focus(); PL().habits.push({ id: uid(), name: v }); save(); render(); },
+  habdel: b => { const p = PL(), z = p.habits.find(y => y.id === b.dataset.id); if (z && confirm(`Gewohnheit „${z.name}“ löschen?`)) { p.habits = p.habits.filter(y => y !== z); save(); render(); } },
+  pagep: b => commit(() => { const x = W(SEL); x.pages = Math.max(0, (x.pages || 0) + +b.dataset.n); }),
+  ci: b => commit(() => { const x = W(SEL), k = b.dataset.k, v = +b.dataset.v; x[k] = x[k] === v ? null : v; }),
+  listadd: () => { const i = $('#listin'), v = i?.value.trim(); if (!v) return i?.focus(); PL().list.unshift({ id: uid(), t: v, done: false }); save(); render(); setTimeout(() => $('#listin')?.focus(), 0); },
+  listtog: b => { const z = PL().list.find(y => y.id === b.dataset.id); if (z) { z.done = !z.done; save(); render(); } },
+  listdel: b => { const p = PL(); p.list = p.list.filter(y => y.id !== b.dataset.id); save(); render(); },
+  listclear: () => { const p = PL(); p.list = p.list.filter(y => !y.done); save(); render(); },
+  list2top: b => {
+    if (!canEdit(SEL)) return toast(LOCK_MSG());
+    const p = PL(), z = p.list.find(y => y.id === b.dataset.id), x = W(SEL); if (!z) return;
+    if ((x.top3 || []).length >= 3) return toast('Deine Top 3 sind schon voll.');
+    (x.top3 ||= []).push({ t: z.t, done: false }); p.list = p.list.filter(y => y !== z); save(); toast('In die Top 3 verschoben'); render();
+  },
+  stradd: () => { const i = $('#strin'), v = i?.value.trim(); if (!v) return i?.focus(); PL().streaks.push({ id: uid(), name: v, start: today() }); save(); render(); },
+  strreset: b => { const z = PL().streaks.find(y => y.id === b.dataset.id); if (z && confirm(`„${z.name}“ wieder bei 0 beginnen?`)) { z.start = today(); save(); render(); } },
+  strdel: b => { const p = PL(), z = p.streaks.find(y => y.id === b.dataset.id); if (z && confirm(`Serie „${z.name}“ löschen?`)) { p.streaks = p.streaks.filter(y => y !== z); save(); render(); } },
+  areaset: b => { PL().areas[b.dataset.k] = +b.dataset.v; save(); render(); },
+  goalprompt: async () => {
+    const p = PL(), ny = parse(today()).getFullYear() + 1, g = (p.goals || '').trim();
+    if (!g) return toast('Schreib zuerst deine Ziele in das Feld.');
+    const txt = `Hier sind meine Ziele für ${ny}:\n${g}\n\nMein Wort für das Jahr: ${p.word || '–'}\nMeine Lebensbereiche (1–10): ${planAreas().map(([k, l]) => `${l} ${p.areas[k]}`).join(', ')}\n\nStell mir bitte nacheinander Rückfragen, bis jedes Ziel konkret, messbar und mit einem Datum versehen ist. Danach schlag mir für jedes Ziel den ersten kleinen Schritt für diese Woche vor.`;
+    try { await navigator.clipboard.writeText(txt); toast('Prompt kopiert – jetzt in Claude einfügen.'); } catch (e) { toast('Kopieren hat nicht geklappt. Markier den Text im Feld und kopier ihn selbst.'); }
+  },
+});
+Object.assign(CHG, {
+  brain: t => { PL().brain = t.value; save(); },
+  book: t => { PL().book.title = t.value.trim(); save(); },
+  pline: t => { W(SEL).line = t.value.trim(); save(); render(); },
+  pname: t => { PL().name = t.value.trim(); save(); },
+  pword: t => { PL().word = t.value.trim(); save(); },
+  pgoals: t => { PL().goals = t.value; save(); },
+});
+['t3add', 't3tog', 't3del', 'sleepstep', 'movep', 'moveundo', 'habtog', 'pagep', 'ci', 'planadd'].forEach(a => DAY_ACT.add(a));
+DAY_CHG.add('pline');
+// Enter in den Eingabezeilen fügt hinzu
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const m = { t3in: 't3add', planin: 'planadd', listin: 'listadd', habin: 'habadd', strin: 'stradd', wkin: 'wkadd' }[e.target.id];
+  if (!m) return;
+  e.preventDefault();
+  if (DAY_ACT.has(m) && !canEdit(SEL)) return toast(LOCK_MSG());
+  ACT[m](e.target, e);
+});
+// Lebensbereiche: über die Segmente ziehen
+document.addEventListener('pointerdown', e => { const s = e.target.closest('.ab-segs'); if (s) UI.areaDrag = s.dataset.k; });
+document.addEventListener('pointermove', e => {
+  if (!UI.areaDrag) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ab-seg');
+  if (el && el.dataset.k === UI.areaDrag && PL().areas[UI.areaDrag] !== +el.dataset.v) { PL().areas[UI.areaDrag] = +el.dataset.v; save(); render(); }
+});
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { UI.areaDrag = null; }));
+
 render();
 // Neuer Totenkopf seit dem letzten Öffnen? Einmal deutlich melden
 checkSkulls();

@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 127;
+const APP_BUILD = 128;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1017,6 +1017,7 @@ function dayCard(d, dp, x, t, g, compact = false) {
       <span class="cl-top"><span class="cl-t">${dp.perfect ? 'Perfekter Tag' : open === 1 ? 'Noch 1 Ziel' : `Noch ${open} Ziele`}</span>
         ${sub ? `<span class="cl-s">${sub}</span>` : ''}</span>
       <span class="cl-hill" role="img" aria-label="${hit} von ${all} Zielen geschafft">${stages.map((z, k) => `<span class="stg k-${z.key} ${z.hit ? 'hit' : ''}" style="--p:${z.hit ? 1 : Math.min(.94, Math.max(0, part[z.key] || 0)).toFixed(3)};--a:${climb(k).toFixed(1)}%;--b:${climb(k + 1).toFixed(1)}%;--k:${Math.round(k / Math.max(1, all - 1) * 100)}%"><i>${z.icon}</i></span>`).join('')}</span>
+      <span class="cl-ok" aria-hidden="true">${stages.map(z => `<i class="${z.hit ? 'on' : ''}">${z.hit ? '✓' : ''}</i>`).join('')}</span>
       <span class="cl-f"><span>${d === today() ? 'Heute' : 'An dem Tag'} <b>${nf(dayEarned(d))}</b> von ${nf(dayMax(d))} XP</span>${mult > 1 ? `<span>Serie <b>×${mtxt(mult)}</b></span>` : ''}</span>
       ${curse ? `<span class="cl-curse"><span class="cl-sk">${'<i>💀</i>'.repeat(curse)}</span><span>${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst. ${curse === 1 ? 'Eine Zusatzeinheit hebt den Fluch auf.' : 'Jede Zusatzeinheit nimmt einen Totenkopf weg.'}</span></span>` : ''}
     </button>`;

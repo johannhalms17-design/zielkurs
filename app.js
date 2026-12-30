@@ -455,6 +455,92 @@ function questCard(d) {
     ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : ''}" data-act="questtoggle" data-i="${i}">
       <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(QTXT[q.id] || q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}</div>`;
 }
+/* ----- Side Quests: Quests über Wochen oder Monate, unabhängig vom Gewicht und von den Tagespunkten -----
+   num = Zahl erreichen (from0 → to, Stand val) · freq = per× pro Woche (days) · steps = Teilschritte abhaken */
+const SQ_TYPES = [['num', 'Zahl erreichen'], ['freq', 'Regelmäßig'], ['steps', 'In Schritten']];
+const sideAll = () => S.side ||= [];
+const sideOf = id => sideAll().find(z => z.id === id);
+const sqNum = v => nf(v, v % 1 ? (Math.abs(v * 10 % 1) > 1e-6 ? 2 : 1) : 0);
+const sqWeek = (q, d = today()) => Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)).filter(z => q.days?.[z]).length;
+function sideInfo(q) {
+  const t = today(), left = q.due ? diffDays(t, q.due) : null, all = q.due ? Math.max(1, diffDays(q.start, q.due)) : 0;
+  const time = q.due ? clamp(diffDays(q.start, t) / all, 0, 1) : 0, due = q.due ? fmtD(q.due, { day: 'numeric', month: 'short', year: q.due.slice(0, 4) === t.slice(0, 4) ? undefined : 'numeric' }) : '';
+  let p = 0, main = '', full = false;
+  if (q.type === 'num') {
+    p = clamp((q.val - q.from0) / (q.to - q.from0), 0, 1); full = p >= 1;
+    main = `${sqNum(q.val)} von ${sqNum(q.to)}${q.unit ? ' ' + esc(q.unit) : ''}`;
+  } else if (q.type === 'steps') {
+    const n = q.steps.filter(z => z.on).length; p = n / Math.max(1, q.steps.length); full = n > 0 && n === q.steps.length;
+    main = `${n} von ${q.steps.length} Schritten`;
+  } else {
+    const n = sqWeek(q); p = Math.min(1, n / q.per);
+    main = `Diese Woche ${n} von ${q.per}`;
+  }
+  // Plan: so weit wie die Zeit? Wenn nicht, sagt die Zeile, was ab jetzt nötig ist
+  let plan = '', ok = true;
+  if (q.done) plan = `geschafft am ${fmtD(q.done, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  else if (full) plan = 'Ziel erreicht';
+  else if (left != null && left < 0) { plan = `Datum vorbei (${due})`; ok = false; }
+  else if (q.type === 'freq') plan = due ? `bis ${due}` : '';
+  else if (left != null) {
+    ok = p >= time - .02;
+    const per = left > 60 ? ['Monat', left / 30.44] : ['Woche', Math.max(1, left / 7)];
+    plan = ok ? `im Plan, bis ${due}` : q.type === 'num' ? `bis ${due} nötig: ${nf(Math.abs(q.to - q.val) / per[1], 1)}${q.unit ? ' ' + esc(q.unit) : ''} pro ${per[0]}` : `hinter dem Plan, bis ${due}`;
+  }
+  return { p, main, plan, ok, full, next: q.type === 'steps' ? q.steps.find(z => !z.on) : null };
+}
+function sideRow(q) {
+  const i = sideInfo(q), day = !!q.days?.[today()];
+  const btn = q.done ? '<span class="sq-ok">✓</span>' : i.full ? `<button class="btn sm" data-act="sqdone" data-id="${q.id}">Abschließen</button>`
+    : q.type === 'num' ? `<button class="sq-b" data-act="sqopen" data-id="${q.id}" aria-label="Stand eintragen: ${esc(q.t)}">+</button>`
+    : q.type === 'freq' ? `<button class="ck ${day ? 'on' : ''}" data-act="sqday" data-id="${q.id}" aria-pressed="${day}" aria-label="Heute gemacht: ${esc(q.t)}">${day ? '✓' : ''}</button>`
+    : i.next ? `<button class="ck" data-act="sqstep" data-id="${q.id}" data-s="${i.next.id}" aria-label="Erledigt: ${esc(i.next.t)}"></button>` : '';
+  return `<div class="sq ${q.done ? 'fin' : ''}"><button class="sq-m" data-act="sqopen" data-id="${q.id}"><b>${esc(q.t)}</b>
+      <small>${i.next && !q.done ? 'Als Nächstes: ' + esc(i.next.t) : i.main}${i.plan && !(i.next && i.ok) ? `<em class="${i.ok ? '' : 'late'}">${i.plan}</em>` : ''}</small>
+      <span class="sq-bar"><i style="width:${Math.round((q.done ? 1 : i.p) * 100)}%"></i></span></button><span class="sq-a">${btn}</span></div>`;
+}
+// Offene zuerst, dann nach Datum
+const sideSort = l => l.slice().sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0);
+function sideToday() {
+  const l = sideSort(sideAll().filter(q => !q.done));
+  if (!l.length) return '<button class="sq-new" data-act="sqnew">+ Side Quest starten</button>';
+  return secHead('Side Quests', l.length > 4 ? `4 von ${l.length}` : '') + `<div class="card side">${l.slice(0, 4).map(sideRow).join('')}
+    <button class="sq-new" data-act="${l.length > 4 ? 'goto' : 'sqnew'}" data-to="fortschritt:#sec-side">${l.length > 4 ? 'Alle ansehen' : '+ Side Quest starten'}</button></div>`;
+}
+function sideCard() {
+  const o = sideSort(sideAll().filter(q => !q.done)), f = sideAll().filter(q => q.done).sort((a, b) => a.done < b.done ? 1 : -1);
+  return secHead('Side Quests', f.length ? `${f.length} geschafft` : '') + `<div class="card side" id="sec-side">${o.length || f.length ? '' : '<p class="muted" style="margin:0 0 6px">Quests, die länger dauern als einen Tag: Bücher lesen, Geld sparen, ein Projekt abschließen.</p>'}
+    ${o.map(sideRow).join('')}<button class="sq-new" data-act="sqnew">+ Side Quest starten</button>${f.map(sideRow).join('')}</div>`;
+}
+function sideForm(s) {
+  const f = s.f, inp = (k, l, a = '') => `<label class="fld"><span>${l}</span><input data-sq="${k}" value="${esc(f[k] ?? '')}" ${a}></label>`, dec = 'type="number" inputmode="decimal" step="any"';
+  return `${s.id ? '' : `<div class="seg seg4">${SQ_TYPES.map(([v, l]) => `<button class="${f.type === v ? 'on' : ''}" data-act="sqtype" data-v="${v}" aria-pressed="${f.type === v}">${l}</button>`).join('')}</div>`}
+    <div class="formgrid"><label class="fld full"><span>Was willst du schaffen?</span><input data-sq="t" maxlength="80" value="${esc(f.t || '')}" placeholder="${{ num: 'z. B. 12 Bücher lesen', freq: 'z. B. Dehnen', steps: 'z. B. Fotobuch fertig machen' }[f.type]}"></label>
+    ${f.type === 'num' ? inp('from0', 'Start', dec) + inp('to', 'Ziel', dec) + inp('unit', 'Einheit (frei)', 'maxlength="12" placeholder="Bücher, €, km"')
+      : f.type === 'freq' ? `<label class="fld"><span>Wie oft pro Woche?</span><select data-sq="per">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${+f.per === n ? 'selected' : ''}>${n}×</option>`).join('')}</select></label>`
+      : `<label class="fld full"><span>Schritte, einer pro Zeile</span><textarea class="brain" rows="5" data-sq="steps" placeholder="Bilder aussuchen&#10;Seiten gestalten&#10;Bestellen">${esc(f.steps || '')}</textarea></label>`}
+    ${inp('due', 'Bis wann? (freiwillig)', 'type="date"')}</div>
+    <div class="btnrow" style="margin-top:14px"><button class="btn wide" data-act="sqsave">${s.id ? 'Speichern' : 'Side Quest starten'}</button></div>`;
+}
+function sideDetail(q) {
+  const i = sideInfo(q), day = !!q.days?.[today()];
+  let h = `<p class="sq-st"><b>${i.main}</b>${i.plan ? `<span class="${i.ok ? 'muted' : 'bad'}">${i.plan}</span>` : ''}</p><span class="sq-bar big"><i style="width:${Math.round((q.done ? 1 : i.p) * 100)}%"></i></span>`;
+  if (!q.done && q.type === 'num') h += `<div class="inrow" style="margin-top:16px"><input id="sqVal" type="number" inputmode="decimal" step="any" value="${q.val}" aria-label="Neuer Stand"><button class="btn" data-act="sqval" data-id="${q.id}">Stand speichern</button></div>
+      <div class="quick" style="margin-top:8px">${(Math.abs(q.to - q.from0) >= 1000 ? [50, 100, 500] : Math.abs(q.to - q.from0) >= 100 ? [5, 10, 50] : [1, 2, 5]).map(n => `<button data-act="sqadd" data-id="${q.id}" data-n="${q.to < q.from0 ? -n : n}">${q.to < q.from0 ? '−' : '+'}${n}</button>`).join('')}</div>`;
+  if (!q.done && q.type === 'freq') h += `<div class="btnrow" style="margin-top:16px"><button class="btn wide ${day ? 'ghost' : ''}" data-act="sqday" data-id="${q.id}">${day ? 'Heute doch nicht' : 'Heute gemacht'}</button></div>
+      <p class="muted" style="font-size:13px">Insgesamt ${Object.keys(q.days || {}).length}× seit ${esc(fmtD(q.start, { day: 'numeric', month: 'long' }))}.</p>`;
+  if (q.type === 'steps') h += `<div class="tl" style="margin-top:10px">${q.steps.map(z => `<div class="tk ${z.on ? 'on' : ''}"><button class="ck ${z.on ? 'on' : ''}" ${q.done ? 'disabled' : ''} data-act="sqstep" data-id="${q.id}" data-s="${z.id}" aria-pressed="${!!z.on}" aria-label="${esc(z.t)}">${z.on ? '✓' : ''}</button><span class="tk-t">${esc(z.t)}</span></div>`).join('')}</div>`;
+  if (q.type === 'num' && q.log?.length) h += `<div class="sq-log">${q.log.slice(-5).reverse().map(l => `<div class="lrow"><span>${esc(fmtD(l.d))}</span><b>${sqNum(l.v)}${q.unit ? ' ' + esc(q.unit) : ''}</b></div>`).join('')}</div>`;
+  return h + `<div class="btnrow" style="margin-top:18px">${q.done ? `<button class="btn ghost" data-act="sqdone" data-id="${q.id}">Wieder öffnen</button>`
+    : `<button class="btn ghost" data-act="sqedit" data-id="${q.id}">Bearbeiten</button><button class="btn ${i.full ? '' : 'ghost'}" data-act="sqdone" data-id="${q.id}">Abschließen</button>`}<button class="btn danger" data-act="sqdel" data-id="${q.id}">Löschen</button></div>`;
+}
+const sqRead = () => $$('#sheet [data-sq]').forEach(e => { UI.sheet.f[e.dataset.sq] = e.value; });
+function sqSet(q, v) {
+  const t = today(), l = q.log ||= [], e = l.find(z => z.d === t); q.val = v;
+  if (e) e.v = v; else l.push({ d: t, v });
+  if (sideInfo(q).full) toast(`Ziel erreicht: <b>${esc(q.t)}</b>`); sqDraw();
+}
+const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
 const EXTRA_XP = 100;
 // Pause-Tag (krank): Sport und Schritte zählen nicht als Ziel – schafft man sie trotzdem, gibt es je +50 XP Bonus
@@ -487,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 125;
+const APP_BUILD = 126;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -744,6 +830,7 @@ function vHeute(d) {
   h += dayCard(d, dp, x, t, g) + (extra('strip') ? dayStrip(d) : '');
   const q = questCard(d);
   if (q) h += secHead('Quests', `${questsOf(d).filter(z => z.done).length} / ${QUEST_MAX}`) + q;
+  if (d === today()) h += sideToday();
   if (cc && !ccTop) h += `<div class="cc-wrap">${cc}</div>`;
   // Kleine Karten stehen nur dann nebeneinander, wenn beide eingeschaltet sind
   const on = (k, f) => extra(k) ? f() : '', half = c => c.replace('class="card pc ', 'class="card pc half ');
@@ -1532,6 +1619,7 @@ function recapHTML(d) {
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
   let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals', 'id="sec-goals" class="card goals');
+  h += sideCard();
   h += section2027();
   h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht, Trend & Zielkurve</b>${hasTargets() ? '' : `<span>−${nf(S.lossPerWeek, 2)} kg/Woche</span>`}</div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
@@ -1810,6 +1898,10 @@ function renderSheet() {
     body = shHead('To-do bearbeiten') + `<label class="fld" style="flex-direction:column;align-items:stretch;gap:6px"><span>Was?</span><input id="te-t" value="${esc(z.t)}"></label>
       <div class="formgrid" style="margin:10px 0"><label class="fld">Priorität<select id="te-p">${prioOpts(z.prio || 2)}</select></label><label class="fld">Deadline<input id="te-d" type="date" value="${z.due || ''}"></label></div>
       <div class="btnrow"><button class="btn wide" data-act="todosave">Speichern</button></div>`;
+  } else if (s.kind === 'sqform') {
+    body = shHead(s.id ? 'Side Quest bearbeiten' : 'Neue Side Quest') + sideForm(s);
+  } else if (s.kind === 'side') {
+    const q = sideOf(s.id); body = q ? shHead(esc(q.t)) + sideDetail(q) : shHead('Side Quest');
   } else if (s.kind === 'sort') {
     body = shHead('Passt das so?') + s.items.map((it, i) => `<div class="so-r"><div><b>${esc(it.t)}</b><small>${it.kind === 'block' ? `${it.rep ? repTxt(it.rep) : esc(fmtD(it.date))}, ${hmTxt(it.start)} Uhr` : it.kind === 'habit' ? 'täglich abhaken' : 'ohne Datum'}</small></div>
       <select data-chg="sortkind" data-i="${i}" aria-label="Art">${[['block', 'Termin'], ['habit', 'Gewohnheit'], ['task', 'To-do']].map(([k, l]) => `<option value="${k}" ${k === it.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')
@@ -2312,6 +2404,33 @@ const ACT = {
   },
   addmeal: () => openSheet({ kind: 'meal', tab: S.mealTpls.length ? 'tpl' : 'food', q: '', food: null, grams: 100, tpl: null, portion: 1, newType: 'food' }),
   sheetclose: () => closeSheet(),
+  sqnew: () => openSheet({ kind: 'sqform', f: { type: 'num', from0: 0, per: 2 } }),
+  sqopen: b => openSheet({ kind: 'side', id: b.dataset.id }),
+  sqtype: b => { sqRead(); UI.sheet.f.type = b.dataset.v; renderSheet(); },
+  sqedit: b => { const q = sideOf(b.dataset.id); openSheet({ kind: 'sqform', id: q.id, f: { ...q, steps: (q.steps || []).map(z => z.t).join('\n') } }); },
+  sqsave: () => {
+    sqRead(); const s = UI.sheet, f = s.f, t = (f.t || '').trim(); if (!t) return toast('Gib deiner Side Quest einen Namen.');
+    const q = s.id ? sideOf(s.id) : { id: uid(), type: f.type, start: today() }, n = { t, due: f.due || null };
+    if (n.due && n.due <= q.start) return toast('Das Datum muss in der Zukunft liegen.');
+    if (f.type === 'num') {
+      n.from0 = num(f.from0) ?? 0; n.to = num(f.to); n.unit = (f.unit || '').trim();
+      if (n.to == null || n.to === n.from0) return toast('Trag eine Zielzahl ein, die vom Start abweicht.');
+      n.val = s.id && !(q.val === q.from0) ? q.val : n.from0; q.log ||= [];
+    } else if (f.type === 'freq') { n.per = clamp(+f.per || 1, 1, 7); q.days ||= {}; }
+    else {
+      const l = (f.steps || '').split('\n').map(z => z.trim()).filter(Boolean); if (!l.length) return toast('Schreib mindestens einen Schritt auf.');
+      const old = (q.steps || []).slice(); // Häkchen bleiben, wenn der Text gleich ist
+      n.steps = l.map(z => { const i = old.findIndex(o => o.t === z); return i >= 0 ? old.splice(i, 1)[0] : { id: uid(), t: z }; });
+    }
+    Object.assign(q, n); if (!s.id) sideAll().push(q);
+    save(); closeSheet(); render(); toast(s.id ? 'Gespeichert' : `Side Quest gestartet: <b>${esc(t)}</b>`);
+  },
+  sqval: b => { const v = num($('#sqVal').value); if (v == null) return toast('Trag eine Zahl ein.'); sqSet(sideOf(b.dataset.id), v); },
+  sqadd: b => { const q = sideOf(b.dataset.id); sqSet(q, Math.round((q.val + +b.dataset.n) * 100) / 100); },
+  sqday: b => { const q = sideOf(b.dataset.id), t = today(); q.days ||= {}; if (q.days[t]) delete q.days[t]; else { q.days[t] = 1; if (sqWeek(q) === q.per) toast(`<b>${esc(q.t)}</b>: Woche geschafft`); } sqDraw(); },
+  sqstep: b => { const q = sideOf(b.dataset.id), z = q.steps.find(y => y.id === b.dataset.s); z.on = z.on ? null : today(); if (z.on) toast(`Erledigt: <b>${esc(z.t)}</b>`); sqDraw(); },
+  sqdone: b => { const q = sideOf(b.dataset.id); if (q.done) q.done = null; else { q.done = today(); if (UI.sheet) closeSheet(); toast(`Side Quest geschafft: <b>${esc(q.t)}</b>`, 'lvl'); confetti(); } sqDraw(); },
+  sqdel: b => { const q = sideOf(b.dataset.id); if (!confirm(`„${q.t}“ mit allen Einträgen löschen?`)) return; S.side = sideAll().filter(z => z !== q); closeSheet(); sqDraw(); },
   sheettab: b => { UI.sheet.tab = b.dataset.t; if (b.dataset.t === 'scan') { UI.sheet.scan = 'cam'; UI.sheet.camErr = null; } renderSheet(); },
   scanstart: () => { Object.assign(UI.sheet, { tab: 'scan', scan: 'cam', camErr: null, prod: null }); renderSheet(); },
   scanlookup: b => lookupEAN(b.dataset.ean || $('#scanEan')?.value),

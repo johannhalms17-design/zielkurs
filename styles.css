@@ -1341,3 +1341,15 @@ button.closedline{display:block;width:100%;background:none;border:0;font:inherit
 .jr-d{margin:0 0 18px}.jr-d ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:14px}.jr-d li b{color:var(--text)}
 .jr-t{margin:0 0 6px;font-size:13px;color:var(--muted)}.quick.jr-w{justify-content:flex-start;margin-bottom:10px}
 .jr-e{border-top:1px solid var(--ln);padding:10px 0}.jr-e small,.jr-l small{display:block;color:var(--muted);font-size:13px}.jr-e p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.jr-l{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Side Quests */
+.sq{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln)}
+.sq-m{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:var(--text);font:inherit}
+.sq-m b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.sq-m small{display:block;font-size:13px;color:var(--muted)}.sq-m em{display:block;font-style:normal}.sq-m .late{color:var(--rose)}
+.sq-bar{display:block;height:6px;margin-top:8px;border-radius:3px;background:var(--track);overflow:hidden}.sq-bar i{display:block;height:100%;border-radius:3px;background:var(--acc)}.sq-bar.big{height:10px;border-radius:5px}
+.sq-a{flex:none;display:grid;place-items:center;min-width:44px;min-height:44px}.sq .ck{width:32px;height:32px}
+.sq-b{width:40px;height:40px;border-radius:50%;border:1px solid var(--line2);background:var(--card2);color:var(--text);font-size:20px;line-height:1}
+.sq-ok{color:var(--acc);font-weight:700}.sq.fin .sq-m b{color:var(--muted)}
+.sq-new{display:block;width:100%;min-height:44px;background:none;border:0;color:var(--acc);font:inherit;font-size:14.5px;font-weight:600;text-align:center;padding:10px 0 2px}
+.sq-st{margin:0 0 4px}.sq-st b,.sq-st span{display:block}.sq-st b{font-size:20px}.sq-log{margin-top:12px}
+.quick button{min-height:40px}

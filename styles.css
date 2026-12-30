@@ -1327,3 +1327,5 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 .ws-g em{font-style:normal;font-size:13px;color:var(--c-amber2);min-height:18px}.ws-g input{width:96px;flex:none;text-align:right}
 /* Quests: Zeilen liegen direkt auf der Karte, kein eigener Balken dahinter */
 .quest .q-row{background:transparent}
+/* Kein Zoomen mit zwei Fingern oder Doppeltippen, Scrollen bleibt */
+html,body{touch-action:pan-x pan-y}

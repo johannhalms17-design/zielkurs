@@ -1,9 +1,21 @@
-// Offline-Cache: immer zuerst die neueste Version laden, ohne Netz aus dem Cache
-const CACHE = 'zielkurs-v119';
-const FILES = ['./', 'index.html', 'styles.css?v=119', 'app.js?v=119', 'ph.js?v=119', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2'];
+// Start sofort aus dem Cache, auch ohne oder mit schlechtem Netz. Eine neue Version wird im Hintergrund komplett geladen
+// (neue Nummer in CACHE) und übernimmt erst, wenn alle Dateien da sind.
+const CACHE = 'zielkurs-v120';
+const FILES = ['./', 'index.html', 'styles.css?v=120', 'app.js?v=120', 'ph.js?v=120', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2'];
 
+const VER = CACHE.split('-v')[1];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const got = await Promise.all(FILES.map(async f => {
+      const r = await fetch(new Request(f, { cache: 'reload' })); if (!r.ok) throw new Error(f);
+      // Liefert der Server noch eine alte Datei aus, die Installation abbrechen – der nächste Start versucht es wieder
+      const mark = f === './' || f === 'index.html' ? `app.js?v=${VER}` : f.startsWith('app.js') ? `APP_BUILD = ${VER};` : '';
+      if (mark && !(await r.clone().text()).includes(mark)) throw new Error('alter Stand: ' + f);
+      return [f, r];
+    }));
+    const c = await caches.open(CACHE); await Promise.all(got.map(([f, r]) => c.put(f, r)));
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', e => {
   // 'zielkurs-state' hält die Erinnerungs-Einstellung und bleibt erhalten
@@ -12,15 +24,13 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(caches.open(CACHE).then(async c => {
-    try {
-      const r = await fetch(req, { cache: 'no-cache' });
-      if (r.ok) c.put(req, r.clone());
-      return r;
-    } catch (err) {
-      return (await c.match(req, { ignoreSearch: true })) || Response.error();
-    }
-  }));
+  const nav = req.mode === 'navigate', dev = location.hostname === 'localhost'; // Vorschau am PC: immer frisch
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE), hit = () => nav ? c.match('index.html') : c.match(req);
+    if (!dev) { const h = await hit(); if (h) return h; }
+    try { return await fetch(req, { cache: 'no-cache' }); }
+    catch (err) { return (await hit()) || (await c.match(req, { ignoreSearch: true })) || Response.error(); }
+  })());
 });
 
 /* ---------- Abend-Erinnerung ---------- */

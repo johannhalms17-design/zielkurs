@@ -473,7 +473,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 119;
+const APP_BUILD = 120;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -2470,12 +2470,23 @@ function confetti() {
 /* =========================================================
    Start
    ========================================================= */
-// Datum wechselt über Mitternacht, wenn die App offen bleibt
-document.addEventListener('visibilitychange', () => { if (!document.hidden && SEL < today() && SEL === addDays(today(), -1)) { SEL = today(); render(); } });
+// Neuer Kalendertag: Stand die App auf „Heute“, geht sie auf den neuen Tag mit – egal, wie lange sie offen oder im Hintergrund war.
+// Wer gerade tippt oder ein Fenster offen hat, wird nicht unterbrochen; beim Zurückkehren in die App gilt der neue Tag sofort.
+let DAY = today();
+function rollDay(back = false) {
+  const t = today(); if (t === DAY || (!back && (UI.sheet || isTyping()))) return;
+  if (SEL === DAY || SEL > t) { SEL = t; if (UI.sheet?.kind !== 'endday') UI.sheet = null; }
+  DAY = t; render(); checkSkulls(); planReminder(); snapNow().catch(() => { });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) rollDay(true); });
+setInterval(() => { if (!document.hidden) rollDay(); }, 20000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // Neue Version übernimmt → Seite einmal neu laden, damit sie sofort zu sehen ist
-  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false, waiting = false;
+  // Nie mitten in einer Eingabe neu laden: dann erst, wenn die App in den Hintergrund geht
+  const reload = () => { if (reloaded) return; if (!document.hidden && (UI.sheet || isTyping())) { waiting = true; return; } reloaded = true; location.reload(); };
+  document.addEventListener('visibilitychange', () => { if (waiting && document.hidden) reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl) reload(); });
   navigator.serviceWorker.register('sw.js').then(reg => {
     // Beim Zurückkehren in die App nach Updates schauen
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => { }); });

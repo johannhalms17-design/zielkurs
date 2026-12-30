@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 115;
+const APP_BUILD = 116;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -647,15 +647,22 @@ function vHeute(d) {
   // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
   const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
   if (ccTop) h += cc;
-  // Schlank: nur Kernzahlen zum Gewicht, Tagesziele, Quests (Ziele stehen unter Fortschritt). Die Planer-Karten (Kopf frei, Top 3, Lesen …), der Wochenkalender
-  // und der 2027-Bereich sind nur ausgeblendet: Code und Daten (S.planner) bleiben erhalten.
-  h += greetHTML(d, dp) + weightNumbers();
+  // Grundansicht: Kernzahlen zum Gewicht, Tagesziele, Quests. Alles Weitere schaltet man unter Mehr → Zusatzfunktionen ein (S.show).
+  h += extra('hero') ? `<div class="pgrid">${heroCard(d, dp)}</div>` : greetHTML(d, dp);
+  h += weightNumbers() + (extra('goalcd') ? countdownBar() : '');
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
-  h += dayCard(d, dp, x, t, g);
+  h += dayCard(d, dp, x, t, g) + (extra('strip') ? dayStrip(d) : '');
   const q = questCard(d);
   if (q) h += secHead('Quests', `${questsOf(d).filter(z => z.done).length} / ${QUEST_MAX}`) + q;
   if (cc && !ccTop) h += `<div class="cc-wrap">${cc}</div>`;
+  // Kleine Karten stehen nur dann nebeneinander, wenn beide eingeschaltet sind
+  const on = (k, f) => extra(k) ? f() : '', half = c => c.replace('class="card pc ', 'class="card pc half ');
+  const pair = (a, fa, b, fb) => extra(a) && extra(b) ? half(fa()) + half(fb()) : on(a, fa) + on(b, fb);
+  const cards = on('brain', brainCard) + on('top3', () => top3Card(d)) + on('plan', () => planCard(d))
+    + pair('water', () => waterCard2(d, x, g), 'sleep', () => sleepCard2(d, x, g)) + on('move', () => moveCard(d, x)) + on('habits', () => habitsCard(d))
+    + pair('read', () => readCard(d, x), 'motto', () => yearCard(d)) + on('check', () => checkinCard(d, x)) + on('streaks', () => streakCard(d)) + on('line', () => lineCard(d, x));
+  if (cards) h += secHead('Extras') + `<div class="pgrid">${cards}</div>`;
   if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? 'Pause beenden' : '🤒 Krank? Als Pause-Tag markieren'}</button>`;
   return h;
 }
@@ -1216,7 +1223,7 @@ function vTraining(d) {
   const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
   const wi = weekInfo(weekStart(d));
   const wkF = weekStrip(d);
-  let h = '';
+  let h = extra('week') ? weekCal(d) : '';
   // Tageskarte: Symbol, Titel, Erklärung, Buttons (eigene Variante für Krankheitstag und Ruhetag)
   const SHIELD = SHIELD_X(28);
   const MOON = SHIELD_H(28);
@@ -1334,6 +1341,7 @@ function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
   let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
+  h += section2027();
   h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
@@ -1392,6 +1400,24 @@ function vFortschritt() {
 
 /* ----- MEHR ----- */
 const fld = (label, path, val, attrs = '') => `<label class="fld"><span>${label}</span><input type="number" inputmode="decimal" data-set="${path}" value="${val ?? ''}" ${attrs}></label>`;
+// Zusatzfunktionen: alles, was nicht zur Grundansicht gehört. Ausgeschaltet wird nur ausgeblendet, Einträge bleiben gespeichert.
+const EXTRAS = [
+  ['Heute', [['hero', 'Datumskarte', 'großes Datum, Tagesring, Tage bis Neujahr'], ['goalcd', 'Countdown zu den Zielen', 'mit Pfeilen durch alle Ziele'],
+    ['strip', 'Wochenleiste', 'die letzten Tage mit Ringen'], ['brain', 'Kopf frei', 'Gedanken aufschreiben und einsortieren'], ['top3', 'Top 3', 'die drei wichtigsten Dinge des Tages'],
+    ['plan', 'Tagesplan', 'Termine mit Uhrzeit'], ['water', 'Wasser groß', 'Glas zum Auffüllen'], ['sleep', 'Schlaf groß', 'die letzten 7 Nächte'],
+    ['move', 'Bewegung', 'Minuten mit Ring'], ['habits', 'Eigene Gewohnheiten', 'täglich abhaken'], ['read', 'Lesen', 'Buch und Seiten'],
+    ['check', 'Check-in', 'Stimmung und Energie'], ['streaks', 'Serien', 'Tage seit du etwas durchziehst'], ['line', 'Ein Satz am Tag', 'kurzes Tagebuch']]],
+  ['Sport', [['week', 'Wochenkalender', 'Termine und Blöcke der Woche']]],
+  ['Fortschritt', [['areas', 'Lebensbereiche', 'acht Bereiche mit Netzdiagramm'], ['motto', 'Jahresmotto und Jahresziele', 'dazu eine Karte auf Heute']]],
+];
+const extra = k => !!S.show?.[k];
+function extrasCard() {
+  const all = EXTRAS.flatMap(g => g[1]), n = all.filter(z => extra(z[0])).length;
+  return secHead('Zusatzfunktionen', n ? `${n} an` : 'alle aus') + `<div class="card grp ${UI.open.has('gx') ? 'open' : ''}"><h3 data-act="grp" data-g="gx" role="button" tabindex="0">Funktionen ein- und ausschalten</h3>
+    <p class="muted" style="font-size:13px;margin:0 0 6px">Ausschalten blendet nur aus. Deine Einträge bleiben gespeichert.</p>
+    ${EXTRAS.map(([where, list]) => `<div class="ex-g">${where}</div>${list.map(([k, t, sub]) => `<button class="ex-r" role="switch" aria-checked="${extra(k)}" data-act="extratog" data-k="${k}"><span><b>${t}</b><small>${sub}</small></span><i class="sw ${extra(k) ? 'on' : ''}"></i></button>`).join('')}`).join('')}
+    ${n ? '<button class="btn ghost wide" data-act="extraoff" style="margin-top:12px">Alle ausschalten</button>' : ''}</div>`;
+}
 function vMehr() {
   const g = S.goals, tm = S.treadmill;
   let h = secHead('Deine Ziele', 'was jeden Tag zählt') + `<div class="card grp ${UI.open.has('g1') ? 'open' : ''}"><h3 data-act="grp" data-g="g1" role="button" tabindex="0">Tagesziele</h3><div class="formgrid">
@@ -1421,6 +1447,7 @@ function vMehr() {
       const pv = UI.themePv === th.id;
       return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">Mit jedem neuen Level kommen weitere Designs dazu.</p></div>`; }
+  h += extrasCard();
   h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Erinnerungen</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Erinnerungen</span>
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
@@ -1573,13 +1600,23 @@ function renderSheet() {
   } else if (s.kind === 'streaks') {
     body = shHead('Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
       <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
+  } else if (s.kind === 'todo') {
+    const z = PL().list.find(y => y.id === s.id) || { t: '' };
+    body = shHead('To-do bearbeiten') + `<label class="fld" style="flex-direction:column;align-items:stretch;gap:6px"><span>Was?</span><input id="te-t" value="${esc(z.t)}"></label>
+      <div class="formgrid" style="margin:10px 0"><label class="fld">Priorität<select id="te-p">${prioOpts(z.prio || 2)}</select></label><label class="fld">Deadline<input id="te-d" type="date" value="${z.due || ''}"></label></div>
+      <div class="btnrow"><button class="btn wide" data-act="todosave">Speichern</button></div>`;
+  } else if (s.kind === 'sort') {
+    body = shHead('Passt das so?') + s.items.map((it, i) => `<div class="so-r"><div><b>${esc(it.t)}</b><small>${it.kind === 'block' ? `${it.rep ? repTxt(it.rep) : esc(fmtD(it.date))}, ${hmTxt(it.start)} Uhr` : it.kind === 'habit' ? 'täglich abhaken' : 'ohne Datum'}</small></div>
+      <select data-chg="sortkind" data-i="${i}" aria-label="Art">${[['block', 'Termin'], ['habit', 'Gewohnheit'], ['task', 'To-do']].map(([k, l]) => `<option value="${k}" ${k === it.kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')
+      + '<div class="btnrow"><button class="btn wide" data-act="sortsave">Speichern</button></div>';
   } else if (s.kind === 'block') {
     const b = s.id ? PL().blocks.find(z => z.id === s.id) : null, o = b || { t: '', date: s.date || SEL, start: s.start || '09:00', dur: 60, type: 'termin' };
     body = shHead(b ? 'Block bearbeiten' : 'Neuer Block') + `
       <label class="fld" style="flex-direction:column;align-items:stretch;gap:6px"><span>Was?</span><input id="bk-t" value="${esc(o.t)}" placeholder="z. B. Deep Work" enterkeyhint="done"></label>
       <div class="formgrid" style="margin:10px 0"><label class="fld">Tag<input id="bk-d" type="date" value="${o.date}"></label><label class="fld">Beginn<input id="bk-s" type="time" step="900" value="${o.start}"></label>
       <label class="fld">Dauer<select id="bk-u">${[15, 30, 45, 60, 90, 120, 180, 240].map(m => `<option value="${m}" ${m === o.dur ? 'selected' : ''}>${m < 60 ? m + ' min' : nf(m / 60, m % 60 ? 1 : 0) + ' h'}</option>`).join('')}</select></label>
-      <label class="fld">Art<select id="bk-y">${blockTypes().map(([k, l]) => `<option value="${k}" ${k === o.type ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <label class="fld">Art<select id="bk-y">${blockTypes().map(([k, l]) => `<option value="${k}" ${k === o.type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="fld full">Wiederholung<select id="bk-r"><option value="">einmalig</option><option value="w" ${o.rep?.length ? 'selected' : ''}>${o.rep?.length ? repTxt(o.rep) : 'jede Woche'}</option></select></label></div>
       <div class="btnrow"><button class="btn wide" data-act="blksave">Speichern</button></div>${b ? '<div class="btnrow"><button class="btn danger wide" data-act="blkdel">Block löschen</button></div>' : ''}`;
   } else if (s.kind === 'qwater') {
     body = shHead(`Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
@@ -2384,7 +2421,7 @@ function parseThought(line, base) {
   const low = s.toLowerCase();
   const rec = /(^|\s)(jeden|jede|jeder|täglich|taeglich|immer|every|daily)(\s|$)/.test(low);
   let hh = null, mm = 0, m, timeTxt = '';
-  if ((m = low.match(/\b(\d{1,2})[:.](\d{2})\s*(uhr|h)?\b/))) { hh = +m[1]; mm = +m[2]; timeTxt = m[0]; }
+  if ((m = low.match(/\b(\d{1,2}):(\d{2})\s*(uhr|h)?\b/) || low.match(/\b(\d{1,2})\.(\d{2})\s*(uhr|h)\b/))) { hh = +m[1]; mm = +m[2]; timeTxt = m[0]; }
   else if ((m = low.match(/\b(\d{1,2})\s*(uhr|h)\b/))) { hh = +m[1]; timeTxt = m[0]; }
   else if ((m = low.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/))) { hh = (+m[1] % 12) + (m[3] === 'pm' ? 12 : 0); mm = +(m[2] || 0); timeTxt = m[0]; }
   if (hh != null && (hh > 23 || mm > 59)) { hh = null; timeTxt = ''; }
@@ -2392,36 +2429,54 @@ function parseThought(line, base) {
   const FULL = { sonntag: 0, montag: 1, dienstag: 2, mittwoch: 3, donnerstag: 4, freitag: 5, samstag: 6, sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
   const SHORT = { so: 0, mo: 1, di: 2, mi: 3, do: 4, fr: 5, sa: 6, sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
   let date = null, dayTxt = '';
-  if (/(^|\s)(heute|today)(\s|$)/.test(low)) { date = base; dayTxt = low.match(/heute|today/)[0]; }
-  else if (/übermorgen/.test(low)) { date = addDays(base, 2); dayTxt = 'übermorgen'; }
-  else if (/(^|\s)(morgen|tomorrow)(\s|$)/.test(low)) { date = addDays(base, 1); dayTxt = low.match(/morgen|tomorrow/)[0]; }
-  else {
-    for (const w of low.match(/[a-zäöü]+/g) || []) {
-      const t = FULL[w] ?? (hh != null ? SHORT[w] : undefined);
-      if (t != null) { date = addDays(base, (t - dow(base) + 7) % 7); dayTxt = w; break; }
-    }
+  // Datum wie 15.1., 12.01.2027 oder 15. Januar; ohne Jahr das nächste kommende
+  const rest = timeTxt ? low.replace(timeTxt, ' ') : low, MON = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
+  const dn = rest.match(/(?:^|\s)((\d{1,2})\.(\d{1,2})\.?(?:(20\d{2}))?)(?=\s|,|$)/), dt = rest.match(/(?:^|\s)((\d{1,2})\.?\s?(jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez)[a-zä]*\.?(?:\s(20\d{2}))?)(?=\s|,|$)/);
+  // „2.5“ ohne Punkt am Ende ist eher eine Zahl als ein Datum
+  const dm2 = dn && (dn[4] || dn[1].endsWith('.') || dn[3].length === 2) ? dn : dt;
+  if (dm2) {
+    const mo = dm2 === dn ? +dn[3] : MON.indexOf(dt[3]) + 1, da = +dm2[2], mk = y => `${y}-${pad(mo)}-${pad(da)}`, ok = v => mo >= 1 && mo <= 12 && da >= 1 && iso(parse(v)) === v;
+    let y = +dm2[4] || +base.slice(0, 4); if (!dm2[4] && mk(y) < base) y++;
+    if (ok(mk(y))) { date = mk(y); dayTxt = dm2[1]; }
   }
+  const words = low.match(/[a-zäöü]+/g) || [];
+  // Kürzel wie „Fr“ zählen mit Uhrzeit, bei Wiederholungen oder am Zeilenende (sonst wäre jedes „so“ ein Sonntag)
+  const wdOf = (w, i) => FULL[w] ?? (hh != null || rec || (i > 0 && i === words.length - 1) ? SHORT[w] : undefined);
+  const wds = [...new Set(words.map(wdOf).filter(v => v != null))], wdTxt = words.filter((w, i) => wdOf(w, i) != null);
+  if (rec && wds.length) { date = Array.from({ length: 7 }, (_, i) => addDays(base, i)).find(z => wds.includes(dow(z))); dayTxt = ''; }
+  else if (date) { /* Datum steht fest */ }
+  else if (/(^|\s)(heute|today)(\s|$)/.test(low)) { date = base; dayTxt = low.match(/heute|today/)[0]; }
+  else if (/übermorgen/.test(low)) { date = addDays(base, 2); dayTxt = 'übermorgen'; }
+  else if (!rec && /(^|\s)(morgen|tomorrow)(\s|$)/.test(low)) { date = addDays(base, 1); dayTxt = low.match(/morgen|tomorrow/)[0]; }
+  else if (wds.length) date = addDays(base, (wds[0] - dow(base) + 7) % 7);
   let title = s;
   [timeTxt, dm?.[0], dayTxt].filter(Boolean).forEach(x => { title = title.replace(new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' '); });
+  if (date) wdTxt.forEach(w => { title = title.replace(new RegExp(`(^|\\s)${w}[.,]?(?=\\s|$)`, 'i'), ' '); });
   title = title.replace(/(^|\s)(um|am|an|at|on|jeden tag|jeden|jede|jeder|täglich|every day|every|daily|immer)(?=\s|$)/gi, ' ').replace(/\s{2,}/g, ' ').trim() || s;
   title = title[0].toUpperCase() + title.slice(1);
+  if (rec && wds.length) return { kind: 'block', t: title, date, rep: wds, start: hh != null ? `${pad(hh)}:${pad(mm)}` : '09:00', dur };
   if (rec) return { kind: 'habit', t: title };
   if (hh != null || date) return { kind: 'block', t: title, date: date || base, start: hh != null ? `${pad(hh)}:${pad(mm)}` : '09:00', dur };
   return { kind: 'task', t: s };
 }
+// Termine eines Tages: einmalige und wöchentliche (rep = Wochentage, erledigt je Datum in doneOn)
+const blocksOn = d => PL().blocks.filter(z => z.rep?.length ? d >= z.date && z.rep.includes(dow(d)) : z.date === d)
+  .map(z => z.rep?.length ? { ...z, date: d, done: (z.doneOn || []).includes(d) } : z).sort((a, c) => hm(a.start) - hm(c.start));
+const repTxt = r => 'jeden ' + r.map(i => WD_LONG[i]).join(', ');
 function addParsed(items) {
   const p = PL(), n = { block: 0, habit: 0, task: 0 };
   items.filter(Boolean).forEach(it => {
     n[it.kind]++;
-    if (it.kind === 'block') p.blocks.push({ id: uid(), t: it.t, date: it.date, start: it.start, dur: it.dur, type: 'termin', done: false });
+    if (it.kind === 'block') p.blocks.push({ id: uid(), t: it.t, date: it.date, start: it.start, dur: it.dur, type: 'termin', done: false, ...(it.rep ? { rep: it.rep } : {}) });
     else if (it.kind === 'habit') p.habits.push({ id: uid(), name: it.t });
     else p.list.push({ id: uid(), t: it.t, done: false });
   });
   return n;
 }
-const sortMsg = n => [n.block ? `${n.block} Termin${n.block > 1 ? 'e' : ''}` : '', n.habit ? `${n.habit} Gewohnheit${n.habit > 1 ? 'en' : ''}` : '', n.task ? `${n.task} Aufgabe${n.task > 1 ? 'n' : ''}` : ''].filter(Boolean).join(', ');
+const sortMsg = n => [n.block ? `${n.block} Termin${n.block > 1 ? 'e' : ''}` : '', n.habit ? `${n.habit} Gewohnheit${n.habit > 1 ? 'en' : ''}` : '', n.task ? `${n.task} To-do${n.task > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
 
 /* ---------- Heute: Karten ---------- */
+const planYear = d => { const t = parse(d); return t.getFullYear() + (t.getMonth() === 11 ? 1 : 0); };
 function heroCard(d, dp) {
   const dt = parse(d), mon = dt.toLocaleDateString('de-DE', { month: 'short' }).replace('.', '').toUpperCase(), day = dt.getDate();
   const h = new Date().getHours(), name = (PL().name || '').trim();
@@ -2439,7 +2494,7 @@ function heroCard(d, dp) {
 }
 function nextUp(d) {
   const now = d === today() ? new Date().getHours() * 60 + new Date().getMinutes() : -1;
-  const b = PL().blocks.filter(z => z.date === d && !z.done && hm(z.start) + z.dur > now).sort((a, c) => hm(a.start) - hm(c.start))[0];
+  const b = blocksOn(d).filter(z => !z.done && hm(z.start) + z.dur > now)[0];
   if (b) return `${b.t} um ${hmTxt(b.start)}`;
   const t = (R(d).top3 || []).find(z => !z.done);
   return t ? t.t : '';
@@ -2450,7 +2505,7 @@ function brainCard() {
     <textarea id="brain" class="brain" rows="4" data-chg="brain" placeholder="Alles raus, was dir im Kopf herumgeht …">${esc(PL().brain || '')}</textarea>
     <div class="brain-f"><div class="chips2">${ex.map(c => `<button class="chip2" data-act="brainex" data-t="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       <button class="btn acc" data-act="brainsort">Sortieren</button></div>
-    <p class="pc-hint">Mit Uhrzeit oder Wochentag wird es ein Termin, mit „jeden“ oder „täglich“ eine Gewohnheit, alles andere landet auf der Liste.</p>`, 'w2');
+    <p class="pc-hint">Mit Uhrzeit, Datum oder Wochentag wird es ein Termin, mit „täglich“ eine Gewohnheit, alles andere ein To-do. Vor dem Speichern siehst du, was wohin kommt.</p>`, 'w2');
 }
 function top3Card(d) {
   const it = R(d).top3 || [], n = it.filter(z => z.done).length;
@@ -2458,7 +2513,7 @@ function top3Card(d) {
     ${it.length < 3 ? `<div class="pin-row"><input id="t3in" class="pin" placeholder="${it.length ? 'Noch etwas Wichtiges …' : 'Das Wichtigste heute …'}" enterkeyhint="done"><button class="pin-b" data-act="t3add" aria-label="Hinzufügen">+</button></div>` : ''}`);
 }
 function planCard(d) {
-  const bl = PL().blocks.filter(z => z.date === d).sort((a, c) => hm(a.start) - hm(c.start)), n = bl.filter(z => z.done).length;
+  const bl = blocksOn(d), n = bl.filter(z => z.done).length;
   const grp = [['Morgens', 0, 720], ['Nachmittags', 720, 1020], ['Abends', 1020, 1440]];
   const rows = grp.map(([lbl, a, b]) => { const g = bl.filter(z => hm(z.start) >= a && hm(z.start) < b); return g.length ? `<div class="pl-g">${lbl}</div>` + g.map(z => `<div class="pl-r ${z.done ? 'on' : ''}"><span class="pl-t">${hmTxt(z.start)}</span><i class="pl-dot t-${z.type}"></i><button class="pl-n" data-act="blkedit" data-id="${z.id}"><b>${esc(z.t)}</b><small>${z.dur} min</small></button>${ckBtn(z.done, 'pltog', `data-id="${z.id}"`)}</div>`).join('') : ''; }).join('');
   return pc('plan', '📅', 'Tagesplan', bl.length ? `${n} von ${bl.length}` : '', `${rows || '<p class="pc-empty">Noch nichts geplant. Schreib unten einen Termin mit Uhrzeit hinein.</p>'}
@@ -2495,13 +2550,12 @@ function habDone(z, dd) {
 }
 function habStreak(z, d) { let k = habDone(z, d) ? d : addDays(d, -1), n = 0; while (n < 400 && habDone(z, k)) { n++; k = addDays(k, -1); } return n; }
 function habitsCard(d) {
-  const qs = d === today() ? ensureQuests(d) : questsOf(d);
-  const list = [...qs.map((q, i) => ({ id: q.id, name: QTXT[q.id] || q.text, q: true, i })), ...PL().habits];
+  const list = PL().habits;
   const days = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6)), n = list.filter(z => habDone(z, d)).length;
   const rows = list.map(z => { const on = habDone(z, d); return `<div class="hb ${on ? 'on' : ''}">${z.q ? ckBtn(on, 'questtoggle', `data-i="${z.i}"`) : ckBtn(on, 'habtog', `data-id="${z.id}"`)}
       <span class="hb-n">${esc(z.name)}${z.q ? ` <em>+${QUEST_XP} XP</em>` : ''}</span><span class="hb-dots">${days.map(k => `<i class="${habDone(z, k) ? 'on' : ''} ${k === d ? 'cur' : ''}"></i>`).join('')}</span><b class="hb-s">${habStreak(z, d)}T</b>
       ${z.q ? '' : `<button class="tk-x" data-act="habdel" data-id="${z.id}" aria-label="Gewohnheit löschen">✕</button>`}</div>`; }).join('');
-  return pc('habits', '✅', 'Gewohnheiten', `${n}/${list.length} heute`, `<div class="hbl">${rows}</div>
+  return pc('habits', '✅', 'Gewohnheiten', `${n}/${list.length} heute`, `${rows ? `<div class="hbl">${rows}</div>` : '<p class="pc-empty">Noch keine Gewohnheit angelegt.</p>'}
     <div class="pin-row"><input id="habin" class="pin" placeholder="Neue Gewohnheit, z. B. Handy um 22 Uhr weg" enterkeyhint="done"><button class="pin-b" data-act="habadd" aria-label="Hinzufügen">+</button></div>`, 'w2');
 }
 function readCard(d, x) {
@@ -2519,11 +2573,23 @@ function yearGrid() {
   const t = today(), y = parse(t).getFullYear(), len = diffDays(`${y}-01-01`, `${y + 1}-01-01`), past = diffDays(`${y}-01-01`, t);
   return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card" role="img" aria-label="${past} von ${len} Tagen geschafft"><div class="yg">${Array.from({ length: len }, (_, i) => `<i class="${i < past ? 'on' : i === past ? 'now' : ''}"></i>`).join('')}</div></div>`;
 }
-// To-do-Reiter: eine einfache Liste (S.planner.list), ohne Termine und Sortieren
+// To-do-Reiter: Liste mit Priorität (1 hoch, 2 normal, 3 niedrig) und Deadline (S.planner.list).
+// Sortiert nach Priorität, dann nach Deadline; ohne Deadline zuletzt.
+const PRIOS = [[1, 'Hoch'], [2, 'Normal'], [3, 'Niedrig']];
+const prioOpts = v => PRIOS.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
+function dueTxt(due) {
+  const n = diffDays(today(), due);
+  return n < 0 ? `überfällig seit ${fmtD(due, { day: 'numeric', month: 'short' })}` : n === 0 ? 'heute fällig' : n === 1 ? 'morgen fällig'
+    : `bis ${fmtD(due, { weekday: 'short', day: 'numeric', month: 'short', ...(due.slice(0, 4) !== today().slice(0, 4) ? { year: 'numeric' } : {}) })}`;
+}
 function vTodo() {
-  const l = PL().list, open = l.filter(z => !z.done), done = l.filter(z => z.done);
-  const row = z => `<div class="tk ${z.done ? 'on' : ''}">${ckBtn(z.done, 'listtog', `data-id="${z.id}"`)}<span class="tk-t">${esc(z.t)}</span><button class="tk-x" data-act="listdel" data-id="${z.id}" aria-label="Löschen">✕</button></div>`;
-  return secHead('To-dos', open.length ? `${open.length} offen` : '') + `<div class="card todo"><div class="pin-row"><input id="listin" class="pin" placeholder="Was steht an?" aria-label="Neues To-do" enterkeyhint="done" autocomplete="off"><button class="pin-b" data-act="listadd" aria-label="Hinzufügen">+</button></div>
+  const l = PL().list, done = l.filter(z => z.done);
+  const open = l.filter(z => !z.done).sort((a, b) => (a.prio || 2) - (b.prio || 2) || (a.due || '9999').localeCompare(b.due || '9999'));
+  const late = open.filter(z => z.due && z.due < today()).length;
+  const row = z => { const pr = z.prio || 2, meta = [pr !== 2 ? `<em class="td-p p${pr}">${pr === 1 ? 'Hoch' : 'Niedrig'}</em>` : '', z.due ? `<em class="${!z.done && z.due <= today() ? 'late' : ''}">${esc(dueTxt(z.due))}</em>` : ''].join('');
+    return `<div class="tk ${z.done ? 'on' : ''}">${ckBtn(z.done, 'listtog', `data-id="${z.id}"`)}<button class="tk-t td-e" data-act="todoedit" data-id="${z.id}">${esc(z.t)}${meta && !z.done ? `<small>${meta}</small>` : ''}</button><button class="tk-x" data-act="listdel" data-id="${z.id}" aria-label="Löschen">✕</button></div>`; };
+  return secHead('To-dos', open.length ? `${open.length} offen${late ? `, ${late} überfällig` : ''}` : '') + `<div class="card todo"><div class="pin-row"><input id="listin" class="pin" placeholder="Was steht an?" aria-label="Neues To-do" enterkeyhint="done" autocomplete="off"><button class="pin-b" data-act="listadd" aria-label="Hinzufügen">+</button></div>
+    <div class="td-new"><label class="fld"><span>Priorität</span><select id="tdprio">${prioOpts(2)}</select></label><label class="fld"><span>Deadline</span><input id="tddue" type="date"></label></div>
     ${open.length ? `<div class="tl">${open.map(row).join('')}</div>` : `<p class="pc-empty">${done.length ? 'Alles erledigt.' : 'Noch nichts notiert.'}</p>`}</div>`
     + (done.length ? secHead('Erledigt', String(done.length)) + `<div class="card todo"><div class="tl">${done.map(row).join('')}</div><button class="pc-link" data-act="listclear">Erledigte entfernen</button></div>` : '');
 }
@@ -2548,7 +2614,7 @@ function lineCard(d, x) {
     ${prev.length ? `<div class="ln-l">${prev.map(z => `<p><b>${esc(fmtD(z, { weekday: 'short', day: 'numeric' }))}</b> ${esc(R(z).line)}</p>`).join('')}</div>` : ''}`, 'w2');
 }
 function yearCard(d) {
-  const y = parse(d).getFullYear() + 1, p = PL(), last = sortedW().at(-1), t = today();
+  const y = planYear(d), p = PL(), last = sortedW().at(-1), t = today();
   const evs = S.events.filter(e => e.isGoal && (e.end || e.date) >= t).sort((a, b) => a.date < b.date ? -1 : 1);
   const reached = e => { const tg = eventTarget(e); return tg != null && last && last.kg <= tg; };
   return pc('year', '🏁', String(y), '', `<div class="yr-w" style="--n:${Math.max(6, (p.word || 'Konsequent').length)}">${esc((p.word || 'Konsequent').toUpperCase())}</div>
@@ -2560,7 +2626,7 @@ function yearCard(d) {
 /* ---------- Wochenkalender ---------- */
 function weekCal(d) {
   const ws = addDays(weekStart(d), 7 * (UI.wkOff || 0)), days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), H0 = 6, H1 = 23, t = today();
-  const bl = PL().blocks.filter(z => z.date >= ws && z.date <= days[6]);
+  const bl = days.flatMap(blocksOn);
   const head = days.map(z => `<div class="wc-h ${z === t ? 'now' : ''}"><small>${esc(fmtD(z, { weekday: 'short' }).replace('.', '').toUpperCase())}</small><b>${parse(z).getDate()}</b></div>`).join('');
   const all = days.map(z => { const p = planInfo(planOf(z)); return `<div class="wc-a">${p.type !== 'rest' ? `<span>${esc(p.label)}</span>` : ''}</div>`; }).join('');
   const cols = days.map(z => `<div class="wc-c ${z === t ? 'now' : ''}" data-act="wkslot" data-d="${z}">${bl.filter(b => b.date === z).map(b => { const top = (hm(b.start) - H0 * 60) / 60, h = Math.max(.5, b.dur / 60);
@@ -2596,17 +2662,15 @@ function radarSVG(vals) {
     ${A.map(([k, l], i) => { const [x, y] = pt(i, 12.6); return `<text class="rd-t" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle">${l.toUpperCase()} ${vals[k]}</text>`; }).join('')}</svg>`;
 }
 function section2027() {
-  const p = PL(), A = planAreas(), t = today(), y = parse(t).getFullYear(), ny = y + 1;
+  if (!extra('areas') && !extra('motto')) return '';
+  const p = PL(), A = planAreas(), ny = planYear(today());
   const low = A.reduce((m, a) => p.areas[a[0]] < p.areas[m[0]] ? a : m, A[0]);
   const avg = A.reduce((s, [k]) => s + p.areas[k], 0) / A.length;
   const rows = A.map(([k, l]) => `<div class="ab"><span class="ab-l">${l}</span><div class="ab-segs" data-k="${k}">${Array.from({ length: 10 }, (_, i) => `<button class="ab-seg ${i < p.areas[k] ? 'on' : ''}" data-act="areaset" data-k="${k}" data-v="${i + 1}" aria-label="${l} auf ${i + 1}"></button>`).join('')}</div><b class="ab-v">${p.areas[k]}</b></div>`).join('');
-  const len = diffDays(`${y}-01-01`, `${ny}-01-01`), past = diffDays(`${y}-01-01`, t);
-  const grid = Array.from({ length: len }, (_, i) => `<i class="${i < past ? 'on' : i === past ? 'now' : ''}"></i>`).join('');
-  return secHead(String(ny), 'dein Jahr').replace('class="sec"', 'id="sec-2027" class="sec"') + `<div class="y27">
-    ${pc('areas', '📈', 'Lebensbereiche', `Ø ${nf(avg, 1)}`, `<p class="pc-hint top">Tippe auf ein Segment oder zieh über die Leiste.</p><div class="abl">${rows}</div>`)}
-    ${pc('radar', '🎯', 'Rad des Lebens', '', `${radarSVG(p.areas)}<p class="rd-low">Am niedrigsten gerade: <b>${low[1]}</b>. Fang dort an.</p>`)}
-    ${pc('ygrid', '📅', `Jahr ${y}`, `${past} von ${len} Tagen`, `<div class="yg">${grid}</div>`, 'wfull')}
-    ${pc('ygoals', '🏁', `Ziele für ${ny}`, '', `<div class="formgrid"><label class="fld">Dein Name<input data-chg="pname" value="${esc(p.name || '')}" placeholder="für die Begrüßung"></label><label class="fld">Dein Wort für ${ny}<input data-chg="pword" value="${esc(p.word || '')}" placeholder="z. B. Konsequent"></label>
+  return secHead(`Dein Plan für ${ny}`).replace('class="sec"', 'id="sec-2027" class="sec"') + `<div class="y27">
+    ${!extra('areas') ? '' : pc('areas', '📈', 'Lebensbereiche', `Ø ${nf(avg, 1)}`, `<p class="pc-hint top">Tippe auf ein Segment oder zieh über die Leiste.</p><div class="abl">${rows}</div>`)
+    + pc('radar', '🎯', 'Rad des Lebens', '', `${radarSVG(p.areas)}<p class="rd-low">Am niedrigsten gerade: <b>${low[1]}</b>. Fang dort an.</p>`)}
+    ${!extra('motto') ? '' : pc('ygoals', '🏁', `Ziele für ${ny}`, '', `<div class="formgrid"><label class="fld">Dein Name<input data-chg="pname" value="${esc(p.name || '')}" placeholder="für die Begrüßung"></label><label class="fld">Dein Wort für ${ny}<input data-chg="pword" value="${esc(p.word || '')}" placeholder="z. B. Konsequent"></label>
       <label class="fld full">Was willst du ${ny} erreichen?<textarea class="brain" rows="5" data-chg="pgoals" placeholder="Ein Ziel pro Zeile, z. B. Halbmarathon laufen">${esc(p.goals || '')}</textarea></label></div>
       <p class="pc-hint">Füg deine Ziele ein und kopier sie mit dem Button als Prompt. Claude stellt dir dann die Rückfragen, die sie konkret machen.</p>
       <button class="btn acc" data-act="goalprompt">Als Prompt für Claude kopieren</button>`, 'wfull')}
@@ -2615,13 +2679,23 @@ function section2027() {
 
 /* ---------- Aktionen ---------- */
 Object.assign(ACT, {
+  extratog: b => { const k = b.dataset.k; (S.show ||= {})[k] = !S.show[k]; save(); render(); },
+  extraoff: () => { S.show = {}; save(); render(); },
   brainex: b => { const ta = $('#brain'); if (!ta) return; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + b.dataset.t; PL().brain = ta.value; save(); ta.focus(); },
   brainsort: () => {
     const ta = $('#brain'), txt = ta ? ta.value : (PL().brain || '');
     const items = txt.split('\n').map(l => parseThought(l, SEL)).filter(Boolean);
     if (!items.length) return toast('Schreib zuerst ein paar Gedanken hinein – einen pro Zeile.');
-    const n = addParsed(items); PL().brain = ''; if (ta) ta.value = ''; save();
-    toast(`Sortiert: ${sortMsg(n)}`); render();
+    openSheet({ kind: 'sort', items, base: SEL });
+  },
+  sortsave: () => {
+    const n = addParsed(UI.sheet.items), sh = (S.show ||= {}), neu = [];
+    // Damit nichts verschwindet: die passende Ansicht einschalten
+    if (n.block && !sh.plan) { sh.plan = true; neu.push('Tagesplan'); }
+    if (n.block && !sh.week) { sh.week = true; neu.push('Wochenkalender'); }
+    if (n.habit && !sh.habits) { sh.habits = true; neu.push('Gewohnheiten'); }
+    PL().brain = ''; UI.sheet = null; save(); render();
+    toast(`Gespeichert: ${sortMsg(n)}${neu.length ? ` · eingeschaltet: ${neu.join(', ')}` : ''}`);
   },
   t3add: () => { const i = $('#t3in'), v = i?.value.trim(); if (!v) return i?.focus(); commit(() => { const x = W(SEL); (x.top3 ||= []).push({ t: v, done: false }); }); setTimeout(() => $('#t3in')?.focus(), 0); },
   t3tog: b => commit(() => { const z = W(SEL).top3?.[+b.dataset.i]; if (z) z.done = !z.done; }),
@@ -2629,16 +2703,19 @@ Object.assign(ACT, {
   planadd: () => {
     const i = $('#planin'), v = i?.value.trim(); if (!v) return i?.focus();
     const it = parseThought(v, SEL), nh = d => d === today() ? `${pad(Math.min(23, new Date().getHours() + 1))}:00` : '09:00';
-    const b = it.kind === 'block' ? { ...it, date: SEL } : { t: it.t, start: nh(SEL), dur: 60 };
-    PL().blocks.push({ id: uid(), t: b.t, date: SEL, start: b.start, dur: b.dur, type: 'termin', done: false }); save(); render(); setTimeout(() => $('#planin')?.focus(), 0);
+    const b = it.kind === 'block' ? it : { t: it.t, date: SEL, start: nh(SEL), dur: 60 };
+    addParsed([{ ...b, kind: 'block' }]); if (b.date !== SEL) toast(`Eingetragen für ${esc(fmtD(b.date))}`); save(); render(); setTimeout(() => $('#planin')?.focus(), 0);
   },
-  pltog: b => { const z = PL().blocks.find(y => y.id === b.dataset.id); if (z) { z.done = !z.done; save(); render(); } },
+  pltog: b => { const z = PL().blocks.find(y => y.id === b.dataset.id); if (z?.rep?.length) { const l = z.doneOn || []; z.doneOn = l.includes(SEL) ? l.filter(y => y !== SEL) : [...l, SEL]; } else if (z) z.done = !z.done; if (z) { save(); render(); } },
   blkedit: b => openSheet({ kind: 'block', id: b.dataset.id }),
   wkslot: (b, e) => { const y = e.clientY - b.getBoundingClientRect().top, hh = parseFloat(getComputedStyle(b).getPropertyValue('--hh')) || 34; openSheet({ kind: 'block', date: b.dataset.d, start: `${pad(clamp(6 + Math.floor(y / hh), 0, 23))}:00` }); },
   wkoff: b => { UI.wkOff = (UI.wkOff || 0) + +b.dataset.n; render(); },
   wkadd: () => { const i = $('#wkin'), v = i?.value.trim(); if (!v) return i?.focus(); const it = parseThought(v, today()); const n = addParsed([it.kind === 'habit' ? it : it]); save(); toast(`Eingetragen: ${sortMsg(n)}`); render(); },
   blksave: () => {
     const s = UI.sheet, p = PL(), t = $('#bk-t').value.trim() || 'Block', o = { t, date: $('#bk-d').value || today(), start: $('#bk-s').value || '09:00', dur: +$('#bk-u').value, type: $('#bk-y').value };
+    const old = s.id && p.blocks.find(z => z.id === s.id);
+    // Wöchentlich: die gewählten Wochentage behalten, bei geändertem Startdatum gilt dessen Wochentag
+    o.rep = $('#bk-r').value === 'w' ? (old?.rep?.length && old.date === o.date ? old.rep : [dow(o.date)]) : null;
     if (s.id) Object.assign(p.blocks.find(z => z.id === s.id) || {}, o); else p.blocks.push({ id: uid(), done: false, ...o });
     save(); UI.sheet = null; render();
   },
@@ -2651,7 +2728,9 @@ Object.assign(ACT, {
   habdel: b => { const p = PL(), z = p.habits.find(y => y.id === b.dataset.id); if (z && confirm(`Gewohnheit „${z.name}“ löschen?`)) { p.habits = p.habits.filter(y => y !== z); save(); render(); } },
   pagep: b => commit(() => { const x = W(SEL); x.pages = Math.max(0, (x.pages || 0) + +b.dataset.n); }),
   ci: b => commit(() => { const x = W(SEL), k = b.dataset.k, v = +b.dataset.v; x[k] = x[k] === v ? null : v; }),
-  listadd: () => { const i = $('#listin'), v = i?.value.trim(); if (!v) return i?.focus(); PL().list.unshift({ id: uid(), t: v, done: false }); save(); render(); setTimeout(() => $('#listin')?.focus(), 0); },
+  listadd: () => { const i = $('#listin'), v = i?.value.trim(); if (!v) return i?.focus(); PL().list.unshift({ id: uid(), t: v, done: false, prio: +$('#tdprio')?.value || 2, due: $('#tddue')?.value || '' }); save(); render(); setTimeout(() => $('#listin')?.focus(), 0); },
+  todoedit: b => openSheet({ kind: 'todo', id: b.dataset.id }),
+  todosave: () => { const z = PL().list.find(y => y.id === UI.sheet.id), t = $('#te-t').value.trim(); if (!t) return $('#te-t').focus(); if (z) Object.assign(z, { t, prio: +$('#te-p').value, due: $('#te-d').value }); save(); UI.sheet = null; render(); },
   listtog: b => { const z = PL().list.find(y => y.id === b.dataset.id); if (z) { z.done = !z.done; save(); render(); } },
   listdel: b => { const p = PL(); p.list = p.list.filter(y => y.id !== b.dataset.id); save(); render(); },
   listclear: () => { const p = PL(); p.list = p.list.filter(y => !y.done); save(); render(); },
@@ -2666,7 +2745,7 @@ Object.assign(ACT, {
   strdel: b => { const p = PL(), z = p.streaks.find(y => y.id === b.dataset.id); if (z && confirm(`Serie „${z.name}“ löschen?`)) { p.streaks = p.streaks.filter(y => y !== z); save(); render(); } },
   areaset: b => { PL().areas[b.dataset.k] = +b.dataset.v; save(); render(); },
   goalprompt: async () => {
-    const p = PL(), ny = parse(today()).getFullYear() + 1, g = (p.goals || '').trim();
+    const p = PL(), ny = planYear(today()), g = (p.goals || '').trim();
     if (!g) return toast('Schreib zuerst deine Ziele in das Feld.');
     const txt = `Hier sind meine Ziele für ${ny}:\n${g}\n\nMein Wort für das Jahr: ${p.word || '–'}\nMeine Lebensbereiche (1–10): ${planAreas().map(([k, l]) => `${l} ${p.areas[k]}`).join(', ')}\n\nStell mir bitte nacheinander Rückfragen, bis jedes Ziel konkret, messbar und mit einem Datum versehen ist. Danach schlag mir für jedes Ziel den ersten kleinen Schritt für diese Woche vor.`;
     try { await navigator.clipboard.writeText(txt); toast('Prompt kopiert – jetzt in Claude einfügen.'); } catch (e) { toast('Kopieren hat nicht geklappt. Markier den Text im Feld und kopier ihn selbst.'); }
@@ -2674,6 +2753,11 @@ Object.assign(ACT, {
 });
 Object.assign(CHG, {
   brain: t => { PL().brain = t.value; save(); },
+  sortkind: t => {
+    const it = UI.sheet.items[+t.dataset.i]; it.kind = t.value;
+    if (it.kind === 'block') { it.date ||= UI.sheet.base; it.start ||= '09:00'; it.dur ||= 60; }
+    renderSheet();
+  },
   book: t => { PL().book.title = t.value.trim(); save(); },
   pline: t => { W(SEL).line = t.value.trim(); save(); render(); },
   pname: t => { PL().name = t.value.trim(); save(); },

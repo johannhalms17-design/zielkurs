@@ -1,7 +1,7 @@
 // Start sofort aus dem Cache, auch ohne oder mit schlechtem Netz. Eine neue Version wird im Hintergrund komplett geladen
 // (neue Nummer in CACHE) und übernimmt erst, wenn alle Dateien da sind.
-const CACHE = 'zielkurs-v122';
-const FILES = ['./', 'index.html', 'styles.css?v=122', 'app.js?v=122', 'ph.js?v=122', 'manifest.webmanifest', 'icons/fokus-192.png', 'icons/fokus-512.png', 'icons/fokus-maske-192.png', 'icons/fokus-maske-512.png', 'icons/fokus-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2'];
+const CACHE = 'zielkurs-v123';
+const FILES = ['./', 'index.html', 'styles.css?v=123', 'app.js?v=123', 'ph.js?v=123', 'manifest.webmanifest', 'icons/fokus2-192.png', 'icons/fokus2-512.png', 'icons/fokus2-maske-192.png', 'icons/fokus2-maske-512.png', 'icons/fokus2-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2'];
 
 const VER = CACHE.split('-v')[1];
 self.addEventListener('install', e => {
@@ -57,7 +57,7 @@ self.addEventListener('periodicsync', e => {
     let changed = false;
     for (const n of list) {
       if (mins < n.from || mins >= n.to || sent[n.k] === t || !open(n.d)) continue;
-      await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, icon: 'icons/fokus-192.png', badge: 'icons/fokus-192.png', data: { url: n.url } });
+      await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, icon: 'icons/fokus2-192.png', badge: 'icons/fokus2-192.png', data: { url: n.url } });
       sent[n.k] = t; changed = true;
     }
     if (changed) await c.put('zk-reminder.json', new Response(JSON.stringify({ ...info, sent }), { headers: { 'Content-Type': 'application/json' } }));

@@ -1,5 +1,5 @@
 /* =====================================================================
-   Life-Cockpit – Redesign „Tramuntana“
+   Fokus – Redesign „Tramuntana“
    Zinc-Grundtöne, eine Akzentfarbe (Petrol #0B7A75), Geist als einzige Schrift.
    Tiefe nur über 1px-Rahmen und Flächenkontrast; keine Verläufe, kein Glas, keine Glows.
    --acc  = erreicht/erledigt, --acc2 = primäre Aktion (beide = Akzent; je Design umschaltbar)
@@ -939,7 +939,6 @@ body{background:var(--bg)}
 .gt.hit small{color:var(--on-acc)}
 .gt.hit .gt-bar{background:rgba(24,24,27,.15)}
 .gt.hit .gt-bar i{background:var(--acc)}
-.gt-water.hit{background:var(--mint);outline:3px solid var(--lime);outline-offset:-5px}
 .gt-ok{width:24px;height:24px;font-size:13px;top:-9px;right:-7px}
 
 /* =====================================================================
@@ -1326,3 +1325,5 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 /* Wunschgewichte */
 .ws-g{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--ln)}.ws-g span{flex:1;min-width:0}.ws-g b,.ws-g small,.ws-g em{display:block}.ws-g small{color:var(--muted);font-size:13px}
 .ws-g em{font-style:normal;font-size:13px;color:var(--c-amber2);min-height:18px}.ws-g input{width:96px;flex:none;text-align:right}
+/* Quests: Zeilen liegen direkt auf der Karte, kein eigener Balken dahinter */
+.quest .q-row{background:transparent}

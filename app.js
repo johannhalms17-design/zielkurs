@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Life-Cockpit – Fitness- und Ziel-Tracker (offline, Daten lokal)
+   Fokus – Fitness- und Ziel-Tracker (offline, Daten lokal)
    ========================================================= */
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -473,7 +473,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 120;
+const APP_BUILD = 121;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1568,14 +1568,14 @@ function vMehr() {
        ['remind.morning', S.remind?.morning || '06:00', '🌅 Gestern abschließen', 'nur wenn gestern noch offen ist'],
        ['remind.lock', yLock(), '🔒 Gestern ist verfallen', 'ab dann ist gestern gesperrt']].map(([k, v, t, sub]) =>
       `<div class="inrow" style="align-items:center;margin-top:8px"><span class="grow">${t}<br><small class="muted">${sub}</small></span><input type="time" data-set="${k}" value="${esc(v)}" style="max-width:110px"></div>`).join('')}
-    <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
+    <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Fokus als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
   h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Ein Backup enthält alles, auch deine Fotos. Leg es am besten in Google Drive ab.</p>
     <p class="muted" style="font-size:13px">${S.lastBackup ? `Letztes Backup: ${esc(fmtD(S.lastBackup, { day: 'numeric', month: 'long', year: 'numeric' }))}` : 'Noch kein Backup gespeichert'}. Zusätzlich sichert die App täglich einen Stand auf diesem Gerät (ohne Fotos).</p>
     <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn ghost wide" data-act="snapload" style="margin-top:10px">Letzten gesicherten Stand laden</button>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
-    <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Lucide (ISC) · Schrift: Geist (SIL OFL)</p>`;
+    <p class="muted foot">Fokus · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Lucide (ISC) · Schrift: Geist (SIL OFL)</p>`;
   return h;
 }
 
@@ -2326,7 +2326,7 @@ const ACT = {
     parts.push(']}}');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
-    a.download = `zielkurs-backup-${today()}.json`; a.click();
+    a.download = `fokus-backup-${today()}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
     if (!miss) S.lastBackup = today(); save(); render();
     toast(miss ? '⚠️ Backup gespeichert, aber die Fotos ließen sich nicht lesen und fehlen darin.' : `Backup gespeichert${n ? ` · ${n} ${n === 1 ? 'Foto' : 'Fotos'} dabei` : ''}`, miss ? 'bad' : 'pts');
@@ -2339,7 +2339,7 @@ const ACT = {
   },
   rescuefile: () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([localStorage.getItem(RESCUE) || localStorage.getItem(KEY) || ''], { type: 'text/plain' }));
-    a.download = `zielkurs-rettung-${today()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    a.download = `fokus-rettung-${today()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
   },
   rescuedrop: () => { if (!confirm('Mit der leeren App weitermachen? Die unlesbaren Daten werden dabei endgültig gelöscht.')) return; localStorage.removeItem(RESCUE); NOSAVE = false; save(); render(); },
   reset: () => {
@@ -2553,7 +2553,7 @@ async function fireReminder(k) {
   if (sent[k] === t) return;
   S.remind.sent = { ...sent, [k]: t }; save();
   const reg = await navigator.serviceWorker?.getRegistration();
-  const opts = { body: r.body(r.d), tag: k === 'lapse' ? 'lapse' : 'endday', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: r.url } };
+  const opts = { body: r.body(r.d), tag: k === 'lapse' ? 'lapse' : 'endday', icon: 'icons/fokus-192.png', badge: 'icons/fokus-192.png', data: { url: r.url } };
   if (reg) reg.showNotification(r.title, opts); else new Notification(r.title, opts);
 }
 async function enableReminder(on) {

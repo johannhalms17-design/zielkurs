@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 113;
+const APP_BUILD = 114;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -647,13 +647,15 @@ function vHeute(d) {
   // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
   const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
   if (ccTop) h += cc;
-  h += `<div class="pgrid">${heroCard(d, dp)}${brainCard()}</div>`;
-  h += countdownBar();
+  // Schlank: nur Ziel, Tagesziele, Quests. Die Planer-Karten (Kopf frei, Top 3, Lesen …), der Wochenkalender
+  // und der 2027-Bereich sind nur ausgeblendet: Code und Daten (S.planner) bleiben erhalten.
+  h += greetHTML(d, dp) + countdownBar();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
-  h += dayCard(d, dp, x, t, g, true) + dayStrip(d) + (cc && !ccTop ? `<div class="cc-wrap">${cc}</div>` : '');
-  const half = c => c.replace('class="card pc ', 'class="card pc half ');
-  h += `<div class="pgrid">${top3Card(d)}${planCard(d)}${half(waterCard2(d, x, g))}${half(sleepCard2(d, x, g))}${moveCard(d, x)}${habitsCard(d)}${half(readCard(d, x))}${half(yearCard(d))}${checkinCard(d, x)}${listCard(d)}${streakCard(d)}${lineCard(d, x)}</div>`;
+  h += dayCard(d, dp, x, t, g);
+  const q = questCard(d);
+  if (q) h += secHead('Quests', `${questsOf(d).filter(z => z.done).length} / ${QUEST_MAX}`) + q;
+  if (cc && !ccTop) h += `<div class="cc-wrap">${cc}</div>`;
   if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? 'Pause beenden' : '🤒 Krank? Als Pause-Tag markieren'}</button>`;
   return h;
 }
@@ -1097,7 +1099,8 @@ function weekStrip(d) {
   const COL = { gym: 'var(--text2)', rad: 'var(--text2)', rest: 'var(--muted)', pause: 'var(--muted)' };
   let cells = '';
   for (let i = 0; i < 7; i++) {
-    const dd = addDays(ws, i), p = planInfo(planOf(dd)), st = trainStatus(dd), x = R(dd), fut = dd > t;
+    const dd = addDays(ws, i), p = planInfo(planOf(dd)), x = R(dd), fut = dd > t;
+    let st = trainStatus(dd); if (st === 'missed' && dd < (startDate() || t)) st = 'pre'; // vor dem Start: neutral statt ✗
     const kind = st === 'pause' || p.type === 'rest' ? 'pause' : p.type;
     const icon = st === 'pause' ? SHIELD_X(18) : p.type === 'rest' ? SHIELD_H(18) : p.icon;
     const name = st === 'pause' ? 'Krank' : p.type === 'gym' ? p.label : p.type === 'rad' ? 'Rad' : 'Pause';
@@ -1194,7 +1197,7 @@ function vTraining(d) {
   const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
   const wi = weekInfo(weekStart(d));
   const wkF = weekStrip(d);
-  let h = weekCal(d);
+  let h = '';
   // Tageskarte: Symbol, Titel, Erklärung, Buttons (eigene Variante für Krankheitstag und Ruhetag)
   const SHIELD = SHIELD_X(28);
   const MOON = SHIELD_H(28);
@@ -1312,7 +1315,6 @@ function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
   let h = secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
-  h += section2027();
   h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
@@ -1341,7 +1343,7 @@ function vFortschritt() {
   h += secHead('Aktivität & Erholung') + `<div class="bento2">`;
   h += `<div class="card"><div class="hl"><b>Schritte</b>${rngSel}</div>
     ${stat(sDays.map(x => x.v), S.goals.steps, fSteps)}
-    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#22C55E', colorLow: '#BBF7D0', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#22C55E', colorLow: '#23553A', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   const zDays = span.map(d => ({ d, v: R(d).sleepH ?? null, pause: !!R(d).pause }));
   const fSleep = v => nf(v, 1) + ' h';
@@ -1354,7 +1356,7 @@ function vFortschritt() {
         <small>${q.length ? `${q.length} ${q.length === 1 ? 'Nacht' : 'Nächte'} bewertet` : 'Sterne im Schlaf-Popup vergeben'}</small></div>`;
       return stat(zDays.map(x => x.v), S.goals.sleep, fSleep, extra);
     })()}
-    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#8B5CF6', colorLow: '#DDD6FE', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
+    ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#8B5CF6', colorLow: '#4A3D78', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
     <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
   h += `</div>`;
 
@@ -1436,15 +1438,15 @@ function drawBars(el, c) {
   const n = days.length, slot = (Wd - L - Rr) / n, bw = Math.max(2, Math.min(26, slot - (n > 40 ? 1 : 2)));
   const X = i => L + i * slot + (slot - bw) / 2, Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
   let g = '';
-  for (let v = 0; v <= y1 + 1e-9; v += st) g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E4E4E7"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#71717A">${c.fmtAxis ? c.fmtAxis(v) : nf(v)}</text>`;
+  for (let v = 0; v <= y1 + 1e-9; v += st) g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#3A2E33"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#71717A">${c.fmtAxis ? c.fmtAxis(v) : nf(v)}</text>`;
   const every = Math.ceil(n / 7);
   const xl = days.map((d, i) => (i % every === 0 || i === n - 1) && !(i !== n - 1 && n - 1 - i < every) ? `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#71717A">${n <= 7 ? WD[dow(d.d)] : fmtD(d.d, { day: '2-digit', month: '2-digit' })}</text>` : '').join('');
-  const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#E4E4E7"/>`
+  const bars = days.map((d, i) => d.v == null ? `<rect x="${X(i)}" y="${Y(0) - 2}" width="${bw}" height="2" rx="1" fill="#3A2E33"/>`
     : `<path d="M${X(i)},${Y(0)} V${Y(d.v) + Math.min(4, (Y(0) - Y(d.v)) / 2)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${Y(0)} Z" fill="${c.goal && d.v >= c.goal ? c.color : c.colorLow}"/>`).join('')
     + days.map((d, i) => { if (!d.pause) return ''; const k = Math.min(1, Math.max(.55, bw / 22));
       return `<g transform="translate(${X(i) + bw / 2},${Y(d.v || 0) - 11}) scale(${k})"><rect x="-8" y="-8" width="16" height="16" rx="4" fill="#B42318"/><circle r="5.6" fill="#fff"/><path d="M-1.2,-3.6h2.4v2.4h2.4v2.4h-2.4v2.4h-2.4v-2.4h-2.4v-2.4h2.4z" fill="#B91C1C"/></g>`; }).join('');
-  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#52525B" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#52525B">Ziel</text>` : '';
-  const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#18181B" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#18181B">Ø ${c.fmt(avg)}</text>`;
+  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#A39AA3" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#A39AA3">Ziel</text>` : '';
+  const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#F1EAE8" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#F1EAE8">Ø ${c.fmt(avg)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="${esc(c.label || '')}">${g}${xl}${bars}${goal}${av}<rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
   const move = ev => {
@@ -1477,18 +1479,18 @@ function drawChart(el, c) {
   const st = niceStep((y1 - y0) / 4);
   let g = '';
   for (let v = Math.ceil(y0 / st) * st; v <= y1; v += st) {
-    g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E4E4E7" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#71717A">${nf(v, st < 1 ? 1 : 0)}</text>`;
+    g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#3A2E33" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#71717A">${nf(v, st < 1 ? 1 : 0)}</text>`;
   }
   const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#71717A">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
   let ref = '';
   if (refAt) ref = `<line x1="${X(x0)}" y1="${Y(refAt(x0))}" x2="${X(x1)}" y2="${Y(refAt(x1))}" stroke="#A1A1AA" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#71717A">${esc(c.refLabel || 'Ziel')}</text>`;
-  if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#52525B" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#52525B">${esc(c.goalLabel || 'Ziel')}</text>`;
+  if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#A39AA3" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#A39AA3">${esc(c.goalLabel || 'Ziel')}</text>`;
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(ms(p.d)).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
-  const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="4" style="fill:var(--acc)" stroke="#FFFFFF" stroke-width="2"/>`).join('') : '';
+  const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="4" style="fill:var(--acc)" stroke="#1A1115" stroke-width="2"/>`).join('') : '';
   const lp = pts.at(-1);
-  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#18181B">${nf(lp.y, c.dec)}</text>`;
+  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#F1EAE8">${nf(lp.y, c.dec)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(c.unit)}">${g}${xl}${ref}<path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lastLbl}
-    <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#18181B" stroke-opacity=".35" stroke-width="1" style="display:none"/>
+    <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#F1EAE8" stroke-opacity=".35" stroke-width="1" style="display:none"/>
     <rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent" class="hit"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cx = el.querySelector('.cx');
   const move = ev => {

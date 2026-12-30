@@ -1250,3 +1250,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 .half .yr-w{font-size:min(44px,calc(270px / var(--n,10)))}
 .dots{gap:3px}.dots i{width:7px;height:7px}
 .wc-b:not(.short) b{white-space:normal;overflow-wrap:anywhere}
+.q-xp,.q-row.on .q-chk{color:var(--ink-dark)}
+.daycard.dc-gym,.daycard.dc-rad{color:var(--ink-dark);background:linear-gradient(180deg,var(--c-amber2),var(--c-amber))}
+.dc-gym .dc-ic,.dc-gym .dc-e,.dc-rad .dc-ic,.dc-rad .dc-e,.dc-gym .dc-txt p,.dc-rad .dc-txt p{color:var(--ink-dark)!important}
+.hyb.b2,.hyb.b3{background:rgba(255,255,255,.06)}
+.wd-tag,.ex.done .chk,.chk.on{color:var(--ink-dark)}
+:root{--violet:var(--c-amber)}
+.wd.st-pre{opacity:.45}

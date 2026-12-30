@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 132;
+const APP_BUILD = 133;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1202,7 +1202,7 @@ function jText(ds) {
 function journalCard() {
   const ds = jDays(), last = ds.filter(d => jOn(d).l).at(-1);
   return secHead('Meine Tage', ds.length ? `${ds.length} ${ds.length === 1 ? 'Tag' : 'Tage'} beantwortet` : '') + `<div class="card">${last ? `<p class="jr-l"><small>Zuletzt gelernt, ${esc(fmtD(last, { day: 'numeric', month: 'long' }))}</small>${esc(jOn(last).l)}</p>` : `<p class="muted" style="margin:0 0 12px">${ds.length ? 'Was gut war, was nicht und was du gelernt hast.' : 'Beende abends deinen Tag mit vier Fragen. Hier siehst du dann, was dich beschäftigt hat und woran du gewachsen bist.'}</p>`}
-    ${ds.length ? '<button class="btn ghost wide" data-act="journal">Rückblick öffnen</button>' : ''}</div>`;
+    ${ds.length ? '<button class="btn ghost wide" data-act="journal">Rückblick öffnen</button>' : ''}${(e => e ? `<button class="btn ghost wide" data-act="period" style="margin-top:10px">${isYearEnd(e) ? 'Jahresrückblick' : 'Monatsrückblick'} ${isYearEnd(e) ? e.slice(0, 4) : esc(perName(e))} ansehen</button>` : '')(perLast())}</div>`;
 }
 
 function edGo(n) { UI.ed = (UI.ed || 0) + n; document.activeElement?.blur?.(); renderSheet(); const el = $('#sheet .sh'); if (el) el.scrollTop = 0; }
@@ -1620,6 +1620,62 @@ function recapHTML(d) {
     <div class="btnrow"><button class="btn ghost" data-act="export">Backup speichern</button><button class="btn ${open ? 'ghost' : ''}" data-act="sheetclose">Fertig</button></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">${S.lastBackup ? `Letztes Backup: ${esc(short(S.lastBackup))}` : 'Noch kein Backup gespeichert'}</p>`;
 }
+// Monats- und Jahresrückblick: kommt von selbst, sobald der letzte Tag des Monats zu ist (beendet oder nach der Morgenfrist).
+// Im Dezember ist es der Jahresrückblick. S.perSeen = letzter gezeigter Zeitraum (sein letzter Tag).
+const monthEnd = d => addDays(addDays(d.slice(0, 8) + '01', 31).slice(0, 8) + '01', -1);
+const isYearEnd = e => e.slice(5) === '12-31';
+const perDays = e => { const st = startDate(); if (!st) return []; const from = isYearEnd(e) ? e.slice(0, 4) + '-01-01' : e.slice(0, 8) + '01', l = []; for (let d = from < st ? st : from; d <= e; d = addDays(d, 1)) l.push(d); return l; };
+const perName = e => isYearEnd(e) ? `Jahr ${e.slice(0, 4)}` : fmtD(e, { month: 'long' });
+// Letzter abgeschlossener Zeitraum; ganz kurze (weniger als 7 Tage dabei) zählen nicht
+function perLast() {
+  const t = today(), prev = addDays(t.slice(0, 8) + '01', -1), e = t === monthEnd(t) && R(t).closed ? t : prev;
+  return yPending(e) || perDays(e).length < 7 ? null : e;
+}
+function maybePeriod() {
+  const e = perLast(); if (!e || (S.perSeen || '') >= e || UI.sheet || isTyping()) return false;
+  S.perSeen = e; save(); openSheet({ kind: 'period', date: e }); return true;
+}
+// Gewicht zu einem Tag: Trend, sobald er belastbar ist, sonst die Waage
+const kgOn = w => { const t = trendAt(w.date); return t && t.n > 2 && t.span >= 7 ? r1(t.kg) : w.kg; };
+function periodHTML(e) {
+  const yr = isYearEnd(e), ds = perDays(e); if (!ds.length) return '<div class="empty">Für diesen Zeitraum gibt es keine Einträge.</div>';
+  const pts = ds.map(d => [d, dayPoints(d)]), perf = pts.filter(q => q[1].perfect).length;
+  const ws = sortedW(), a = ws.filter(w => w.date < ds[0]).at(-1) || ws.find(w => w.date <= e), z = ws.filter(w => w.date <= e && w.date >= ds[0]).at(-1);
+  let h = '';
+  if (a && z && a !== z) {
+    const x = kgOn(a), y = kgOn(z), df = r1(y - x);
+    h += `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg</i></b><span>Von ${nf(x, 1)} kg auf ${nf(y, 1)} kg</span></div>`;
+  }
+  h += `<p class="rc-s"><b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'} von ${ds.length}</p>`;
+  const avg = (f, l = ds) => { const v = l.map(f).filter(q => q != null && q > 0); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+  const rows = [['sleep', 'Schlaf', d => R(d).sleepH, v => nf(v, 1) + ' h'], ['supps', 'Supplements'], ['kcal', 'Nahrung', d => R(d).meals.length ? totals(R(d)).kcal : null, v => nf(v) + ' kcal'], ['water', 'Wasser', d => R(d).water, v => nf(v / 1000, 1) + ' l'], ['steps', 'Schritte', stepsOf, v => nf(v)], ['train', 'Sport']].map(([k, l, f, fm]) => {
+    const it = pts.map(q => q[1].items.find(i => i.key === k && !i.bonus)).filter(Boolean), n = it.length, c = it.filter(i => i.hit).length, m = f && avg(f);
+    return { l, n, c, html: n ? `<div class="rc-r"><b>${l}</b><span class="pr-b" aria-hidden="true"><i style="width:${c / n * 100}%"></i></span><em>${c} von ${n}</em>${m != null ? `<small>Ø ${fm(m)}</small>` : ''}</div>` : '' };
+  });
+  h += rows.map(q => q.html).join('');
+  const act = rows.filter(q => q.n).sort((p, q) => q.c / q.n - p.c / p.n), top = act[0], low = act.at(-1);
+  h += `<p class="rc-tip">${low.c === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `${top.c && top.c / top.n > low.c / low.n ? `Am stärksten: <b>${top.l}</b>. ` : ''}Am meisten Luft nach oben: <b>${low.l}</b>.`}</p>`;
+  if (yr) {
+    const ms = [...new Set(ds.map(d => d.slice(0, 7)))].map(m => {
+      const p = pts.filter(q => q[0].slice(0, 7) === m), all = p.reduce((n, q) => n + q[1].all, 0), w = ws.filter(q => q.date.slice(0, 7) === m).at(-1);
+      return `<tr><td>${esc(fmtD(m + '-01', { month: 'long' }))}</td><td class="r">${all ? nf(p.reduce((n, q) => n + q[1].hit, 0) / all * 100) + ' %' : '–'}</td><td class="r">${w ? nf(kgOn(w), 1) + ' kg' : '–'}</td></tr>`;
+    });
+    h += `<h4 class="pr-h">Monat für Monat</h4><table><tr><th>Monat</th><th class="r">Ziele geschafft</th><th class="r">Gewicht am Ende</th></tr>${ms.join('')}</table>`;
+  }
+  const sq = (S.side || []).filter(q => q.done && q.done >= ds[0] && q.done <= e);
+  if (sq.length) h += `<h4 class="pr-h">Geschaffte Side Quests</h4><ul class="pr-l">${sq.map(q => `<li>${esc(q.t)}</li>`).join('')}</ul>`;
+  const js = ds.filter(jHas);
+  if (js.length) {
+    const b = js.filter(d => jOn(d).b != null), up = b.filter(d => jOn(d).b === 1).length;
+    const wl = (k, t) => { const l = jWords(js, k).slice(0, 4); return l.length ? `<p class="pr-w"><small>${t}</small>${l.map(q => `${esc(q.w)} ${q.n}×`).join(', ')}</p>` : ''; };
+    h += `<h4 class="pr-h">Deine Abendfragen</h4>${b.length ? `<p class="pr-w">An <b>${up} von ${b.length} Tagen</b> besser als am Vortag</p>` : ''}${wl('g', 'Oft gut')}${wl('s', 'Oft scheiße')}`;
+    // Monat: die letzten 5 Erkenntnisse, Jahr: aus jedem Monat die letzte
+    const ll = js.filter(d => jOn(d).l), sh = yr ? ll.filter((d, i) => ll[i + 1]?.slice(0, 7) !== d.slice(0, 7)) : ll.slice(-5);
+    if (sh.length) h += `<h4 class="pr-h">${yr ? 'Gelernt, aus jedem Monat eins' : 'Das hast du gelernt'}</h4>${sh.map(d => `<div class="jr-e"><small>${esc(fmtD(d, { day: 'numeric', month: 'long' }))}</small><p>${esc(jOn(d).l)}</p></div>`).join('')}`;
+    h += '<button class="btn ghost wide" data-act="percopy" style="margin-top:12px">Alle Antworten als Text kopieren</button>';
+  }
+  return h + `<div class="btnrow" style="margin-top:12px"><button class="btn ghost" data-act="export">Backup speichern</button><button class="btn" data-act="sheetclose">Fertig</button></div>`;
+}
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
   let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals', 'id="sec-goals" class="card goals');
@@ -1888,6 +1944,8 @@ function renderSheet() {
     body = shHead('Wunschgewichte') + `<p class="muted" style="margin-top:0">Was willst du an dem Tag wiegen?${last ? ` Gerechnet ab heute mit ${nf(last.kg, 1)} kg${last.tr ? ' (Trend)' : ''}.` : ' Das nötige Tempo siehst du nach dem ersten Wiegen.'} ${wishOpen().length ? '<b>Einmal gespeichert, bleibt ein Wunschgewicht fest.</b> Leere Ziele richten sich nach den anderen, du kannst sie später festlegen.' : 'Deine Wunschgewichte stehen fest.'}</p>`
       + (l.map(e => `<label class="ws-g"><span><b>${esc(e.name)}</b><small>${esc(fmtD(e.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</small><em data-need="${esc(e.id)}">${wishNeed(e, e.target)}</em></span>${e.fix ? `<b class="wfix">🔒 ${nf(e.target, 1)} kg</b>` : `<input type="number" inputmode="decimal" step="0.5" data-wish="${esc(e.id)}" value="${e.target ?? ''}" placeholder="${eventTarget(e) != null ? nf(eventTarget(e), 1) : 'kg'}">`}</label>`).join('') || '<div class="empty">Leg zuerst unter „Mehr“ ein Ziel an.</div>')
       + `<div class="btnrow" style="margin-top:14px"><button class="btn wide" data-act="${wishOpen().length ? 'savewish' : 'sheetclose'}">${wishOpen().length ? 'Speichern' : 'Schließen'}</button></div>`;
+  } else if (s.kind === 'period') {
+    body = shHead(isYearEnd(s.date) ? `Dein Jahr ${s.date.slice(0, 4)}` : `Dein ${perName(s.date)}`) + periodHTML(s.date);
   } else if (s.kind === 'recap') {
     body = shHead('Dein Wochenrückblick') + recapHTML(s.date);
   } else if (s.kind === 'score') {
@@ -2291,7 +2349,7 @@ const ACT = {
     if (R(d).closed) { store(); UI.sheet = null; UI.cd = null; return render(), renderSheet(); }
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
     const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} beendet · ${dp.hit}/${dp.all} Ziele${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
-    if (durchTest(d)) confetti(); render(); if (isT) maybeRecap();
+    if (durchTest(d)) confetti(); render(); if (!(isT && maybeRecap())) maybePeriod();
   },
   ednext: () => { clearTimeout(JT); store(); edGo(1); },
   edback: () => { clearTimeout(JT); store(); edGo(-1); },
@@ -2310,6 +2368,8 @@ const ACT = {
     if (S.weights.length === 1 && !hasTargets() && wishGoals().length) return openSheet({ kind: 'wish' });
     maybeRecap();
   },
+  period: () => { const e = perLast(); if (e) openSheet({ kind: 'period', date: e }); },
+  percopy: async () => { try { await navigator.clipboard.writeText(jText(perDays(UI.sheet.date).filter(jHas))); toast('Kopiert', 'pts'); } catch (e) { toast('Kopieren hat nicht geklappt.'); } },
   recap: () => { const d = recapDate(); if (d) openSheet({ kind: 'recap', date: d }); },
   wmtog: b => { const i = +b.dataset.i, l = moreDays(S); freezeRules(); S.weighMore = l.includes(i) ? l.filter(z => z !== i) : [...l, i]; save(); render(); },
   savewish: () => {
@@ -2409,7 +2469,7 @@ const ACT = {
     UI.manOpen = false;
   },
   addmeal: () => openSheet({ kind: 'meal', tab: S.mealTpls.length ? 'tpl' : 'food', q: '', food: null, grams: 100, tpl: null, portion: 1, newType: 'food' }),
-  sheetclose: () => closeSheet(),
+  sheetclose: () => { const k = UI.sheet?.kind; closeSheet(); if (k === 'recap') maybePeriod(); },
   sqnew: () => openSheet({ kind: 'sqform', f: { type: 'num', from0: 0, per: 2 } }),
   sqopen: b => openSheet({ kind: 'side', id: b.dataset.id }),
   sqtype: b => { sqRead(); UI.sheet.f.type = b.dataset.v; renderSheet(); },
@@ -2698,7 +2758,7 @@ function rollDay(back = false) {
   if (SEL === DAY || SEL > t) { SEL = t; if (UI.sheet?.kind !== 'endday') UI.sheet = null; }
   DAY = t; render(); checkSkulls(); planReminder(); snapNow().catch(() => { });
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) rollDay(true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollDay(true); maybePeriod(); } });
 setInterval(() => { if (!document.hidden) rollDay(); }, 20000);
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // Neue Version übernimmt → Seite einmal neu laden, damit sie sofort zu sehen ist
@@ -3197,6 +3257,7 @@ render();
 checkSkulls();
 planReminder();
 openFromHash();
+maybePeriod();
 // Speicher als dauerhaft anmelden (Chrome entscheidet selbst) und den heutigen Stand sichern
 navigator.storage?.persist?.().catch(() => { });
 snapNow().catch(() => { });

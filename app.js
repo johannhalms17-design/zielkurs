@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 129;
+const APP_BUILD = 130;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1254,7 +1254,7 @@ function goalsCard() {
         <div><small>Noch abnehmen</small><b>${kk.rest == null ? '–' : done ? '<span class="good">✓ erreicht</span>' : nf(kk.rest, 1) + ' kg'}</b></div>
         <div><small>Ziel</small><b>${nf(kk.tg, 1)} kg</b></div>
         <div><small>Pro Woche</small><b class="${w != null && rate != null && rate < w ? 'bad' : ''}">${w == null ? '–' : nf(w, 2) + ' kg'}</b></div></div>` : ''}</div></div>`; }).join('')}</div>` : ''}
-    ${up.some(e => e.isGoal) ? `<button class="btn ghost wide" data-act="sheet" data-k="wish" style="margin-top:12px">${hasTargets() ? 'Wunschgewichte ändern' : 'Wunschgewichte eintragen'}</button>` : ''}
+    ${wishOpen().length ? `<button class="btn ghost wide" data-act="sheet" data-k="wish" style="margin-top:12px">${wishOpen().length === 1 ? 'Wunschgewicht' : 'Wunschgewichte'} festlegen</button>` : ''}
     <div class="motto">„${esc(motto())}“</div>
   </div>`;
 }
@@ -1584,6 +1584,8 @@ function rideCard(x) {
 /* ----- FORTSCHRITT ----- */
 function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}"></div>`; }
 // Wunschgewichte: kommende Ziele und das Tempo, das jedes davon ab heute verlangt
+// Ein Wunschgewicht wird einmal gespeichert und ist dann fest (e.fix = Datum); ältere Werte ohne fix lassen sich noch einmal bestätigen
+const wishOpen = () => wishGoals().filter(e => !e.fix);
 const wishGoals = () => S.events.filter(e => e.isGoal && e.date > today()).sort((a, b) => a.date < b.date ? -1 : 1);
 function wishNeed(e, kg) {
   const last = nowW(), wk = diffDays(today(), e.date) / 7; if (kg == null || !last || !(wk > 0)) return '';
@@ -1721,7 +1723,7 @@ function vMehr() {
       <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
     <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${EVIMG[e.id] ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
     <label class="fld"><span>Datum</span><input type="date" data-set="events.${i}.date" value="${e.date}"></label>
-    ${e.isGoal ? `<label class="fld"><span>Wunschgewicht (leer = laut Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
+    ${e.isGoal ? `<div class="fld"><span>Wunschgewicht</span>${e.fix ? `<b class="wfix">🔒 ${nf(e.target, 1)} kg</b>` : e.date > today() ? '<button class="btn sm ghost" data-act="sheet" data-k="wish">Festlegen</button>' : `<b class="wfix">${e.target != null ? nf(e.target, 1) + ' kg' : '–'}</b>`}</div>`
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
   </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}
     <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">+ Neues Ziel hinzufügen</button></div>`;
@@ -1883,9 +1885,9 @@ function renderSheet() {
     body = shHead(!ws.length ? '⚖️ Startgewicht' : isPhotoDay(SEL) ? '⚖️ Gewicht & Foto' : '⚖️ Gewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach wiegst du dich am ${weighTxt()}.</p>${weighForm()}`);
   } else if (s.kind === 'wish') {
     const l = wishGoals(), last = nowW();
-    body = shHead('Wunschgewichte') + `<p class="muted" style="margin-top:0">Was willst du an dem Tag wiegen?${last ? ` Gerechnet ab heute mit ${nf(last.kg, 1)} kg${last.tr ? ' (Trend)' : ''}.` : ' Das nötige Tempo siehst du nach dem ersten Wiegen.'} Leere Ziele richten sich nach den anderen.</p>`
-      + (l.map(e => `<label class="ws-g"><span><b>${esc(e.name)}</b><small>${esc(fmtD(e.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</small><em data-need="${esc(e.id)}">${wishNeed(e, e.target)}</em></span><input type="number" inputmode="decimal" step="0.5" data-wish="${esc(e.id)}" value="${e.target ?? ''}" placeholder="${eventTarget(e) != null ? nf(eventTarget(e), 1) : 'kg'}"></label>`).join('') || '<div class="empty">Leg zuerst unter „Mehr“ ein Ziel an.</div>')
-      + `<div class="btnrow" style="margin-top:14px"><button class="btn wide" data-act="${l.length ? 'savewish' : 'sheetclose'}">${l.length ? 'Speichern' : 'Schließen'}</button></div>`;
+    body = shHead('Wunschgewichte') + `<p class="muted" style="margin-top:0">Was willst du an dem Tag wiegen?${last ? ` Gerechnet ab heute mit ${nf(last.kg, 1)} kg${last.tr ? ' (Trend)' : ''}.` : ' Das nötige Tempo siehst du nach dem ersten Wiegen.'} ${wishOpen().length ? '<b>Einmal gespeichert, bleibt ein Wunschgewicht fest.</b> Leere Ziele richten sich nach den anderen, du kannst sie später festlegen.' : 'Deine Wunschgewichte stehen fest.'}</p>`
+      + (l.map(e => `<label class="ws-g"><span><b>${esc(e.name)}</b><small>${esc(fmtD(e.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</small><em data-need="${esc(e.id)}">${wishNeed(e, e.target)}</em></span>${e.fix ? `<b class="wfix">🔒 ${nf(e.target, 1)} kg</b>` : `<input type="number" inputmode="decimal" step="0.5" data-wish="${esc(e.id)}" value="${e.target ?? ''}" placeholder="${eventTarget(e) != null ? nf(eventTarget(e), 1) : 'kg'}">`}</label>`).join('') || '<div class="empty">Leg zuerst unter „Mehr“ ein Ziel an.</div>')
+      + `<div class="btnrow" style="margin-top:14px"><button class="btn wide" data-act="${wishOpen().length ? 'savewish' : 'sheetclose'}">${wishOpen().length ? 'Speichern' : 'Schließen'}</button></div>`;
   } else if (s.kind === 'recap') {
     body = shHead('Dein Wochenrückblick') + recapHTML(s.date);
   } else if (s.kind === 'score') {
@@ -2313,8 +2315,10 @@ const ACT = {
   savewish: () => {
     const v = $$('[data-wish]').map(i => [i, i.value.trim() === '' ? null : num(i.value)]), bad = v.find(([, k]) => k != null && (k < 40 || k > 250));
     if (bad) { bad[0].focus(); return toast('Trag bitte ein Gewicht zwischen 40 und 250 kg ein.'); }
-    v.forEach(([i, k]) => { const e = S.events.find(z => z.id === i.dataset.wish); if (e) e.target = k == null ? null : r1(k); });
-    save(); closeSheet(); render(); toast('Wunschgewichte gespeichert', 'pts');
+    const set = v.map(([i, k]) => [S.events.find(z => z.id === i.dataset.wish), k == null ? null : r1(k)]).filter(([e]) => e && !e.fix), neu = set.filter(([, k]) => k != null);
+    if (neu.length && !confirm(`Endgültig festlegen? Danach lässt es sich nicht mehr ändern.\n\n${neu.map(([e, k]) => `${e.name}: ${nf(k, 1)} kg`).join('\n')}`)) return;
+    set.forEach(([e, k]) => { e.target = k; if (k != null) e.fix = today(); });
+    save(); closeSheet(); render(); if (neu.length) toast(neu.length === 1 ? 'Wunschgewicht steht fest' : 'Wunschgewichte stehen fest', 'pts');
   },
   delweight: b => { if (confirm('Diesen Eintrag löschen?')) commit(() => { S.weights = S.weights.filter(w => w.date !== b.dataset.d); }); },
   addftp: () => {

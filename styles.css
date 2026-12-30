@@ -1424,3 +1424,8 @@ body:has([data-tab=essen].on){--room:#F6E6CE}body:has([data-tab=training].on){--
 .gt.hit{border-color:var(--green);box-shadow:inset 0 0 0 1.5px var(--green)}
 .gt-ok{width:28px;height:28px;font-size:15px;top:-11px;right:-8px}
 .gchip.hit{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+
+/* Spätere Ziele: nur noch abnehmen, Ziel, pro Woche */
+.g-line .g-row{align-items:flex-start;padding:14px 0}
+.g-3{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:8px}.g-3 b{font-size:16px}
+.g-meta span span{border:0;padding:0}

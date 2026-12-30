@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 128;
+const APP_BUILD = 129;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1229,8 +1229,7 @@ function goalsCard() {
   const [nx, ...more] = up, n = diffDays(t, nx.date), k = kgInfo(nx), perWk = k?.rest != null && n > 0 ? k.rest / (n / 7) : null;
   const rate = pace();
   const needOf = (e, kk) => { const m = diffDays(t, e.date); return kk?.rest != null && kk.rest > 0 && m > 0 ? kk.rest / (m / 7) : null; };
-  const needTag = v => v == null ? '' : `<span class="g-need ${rate == null ? '' : rate >= v ? 'ok' : 'low'}">${nf(v, 2)} kg/Wo. nötig</span>`;
-  const bars = (e, kk, thin) => `<div class="g-bars ${thin ? 'thin' : ''}">
+  const bars = (e, kk) => `<div class="g-bars">
       <div class="g-bl"><small>⏳ Zeit</small><div class="g-bar"><i style="width:${prog(e) * 100}%"></i></div></div>
       ${kk?.p != null ? `<div class="g-bl"><small>⚖️ Gewicht</small><div class="g-bar kg"><i style="width:${kk.p * 100}%"></i></div></div>` : ''}</div>`;
   const gimg = evImg(nx);
@@ -1250,9 +1249,11 @@ function goalsCard() {
       ${perWk != null && k.rest > 0 ? `<div class="g-pace"><div class="gp-need"><small>Nötig ab jetzt</small><b>${nf(perWk, 2)} kg</b><small>pro Woche</small></div>
         <div class="gp-is ${rate == null ? '' : rate >= perWk ? 'ok' : 'low'}"><small>${rate == null ? 'Dein Tempo' : 'Dein Tempo (Trend)'}</small><b>${rate == null ? '–' : (rate >= 0 ? '' : '+') + nf(Math.abs(rate), 2) + ' kg'}</b><small>${rate == null ? 'ab 2 Wiegungen' : rate >= perWk ? '✓ reicht' : 'zu langsam'}</small></div></div>` : ''}`
       : nx.isGoal ? `<div class="g-meta"><span>${k ? `Ziel <b>${nf(k.tg, 1)} kg</b>` : 'Noch ohne Zielgewicht'}${first ? '' : ' · Dein Gewichtsverlauf startet mit dem ersten Wiegen'}</span>${k ? '' : ''}</div>` : ''}
-    ${more.length ? `<div class="g-line">${more.map(e => { const m = diffDays(t, e.date), kk = kgInfo(e); return `<div class="g-row"><span class="g-dot">${e.icon}</span>
-      <div class="grow"><b>${esc(e.name)}</b><small>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}${kk ? ` · Ziel ${nf(kk.tg, 1)} kg${kk.rest != null ? (kk.rest > 0 ? ` · noch ${nf(kk.rest, 1)} kg` : ' · ✓') : ''}` : ''}</small>${needTag(needOf(e, kk))}${bars(e, kk, true)}</div>
-      <div class="g-days"><b>${nf(m)}</b><small>Tage</small></div></div>`; }).join('')}</div>` : ''}
+    ${more.length ? `<div class="g-line">${more.map(e => { const kk = kgInfo(e), w = needOf(e, kk), done = kk?.rest != null && kk.rest <= 0; return `<div class="g-row"><span class="g-dot">${e.icon}</span>
+      <div class="grow"><b>${esc(e.name)}</b><small>${fmtD(e.date, { day: 'numeric', month: 'long', year: 'numeric' })}</small>${kk ? `<div class="g-3">
+        <div><small>Noch abnehmen</small><b>${kk.rest == null ? '–' : done ? '<span class="good">✓ erreicht</span>' : nf(kk.rest, 1) + ' kg'}</b></div>
+        <div><small>Ziel</small><b>${nf(kk.tg, 1)} kg</b></div>
+        <div><small>Pro Woche</small><b class="${w != null && rate != null && rate < w ? 'bad' : ''}">${w == null ? '–' : nf(w, 2) + ' kg'}</b></div></div>` : ''}</div></div>`; }).join('')}</div>` : ''}
     ${up.some(e => e.isGoal) ? `<button class="btn ghost wide" data-act="sheet" data-k="wish" style="margin-top:12px">${hasTargets() ? 'Wunschgewichte ändern' : 'Wunschgewichte eintragen'}</button>` : ''}
     <div class="motto">„${esc(motto())}“</div>
   </div>`;

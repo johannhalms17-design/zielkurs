@@ -107,11 +107,37 @@ function defaults() {
     standardDay: MY_TPLS.map(t => t.id), seedV2: true, gymV2: true, gymV3: true, badges: {}, evV2: true, remind: { on: false, time: '22:00' }, photoCount: 0,
   };
 }
+// Unlesbare Daten werden nie überschrieben: Der Rohtext bleibt unter RESCUE liegen, bis du entschieden hast
+const RESCUE = 'zielkurs-rettung';
+let NOSAVE = false, SAVEFAIL = false;
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// Prüft die Form der Daten. Fehlendes wird ergänzt, Falsches löst einen Fehler aus.
+function checkData(s) {
+  if (!isObj(s) || !isObj(s.days)) throw new Error('days');
+  const d = defaults();
+  for (const k of Object.keys(d)) {
+    if (s[k] == null && d[k] != null) { delete s[k]; continue; }
+    if (Array.isArray(d[k]) ? !Array.isArray(s[k]) : isObj(d[k]) && !isObj(s[k])) throw new Error(k);
+  }
+  if (s.hist != null && !Array.isArray(s.hist)) delete s.hist;
+  if (s.planner != null && !isObj(s.planner)) delete s.planner;
+  const day = k => /^\d{4}-\d\d-\d\d$/.test(k || '');
+  for (const [k, x] of Object.entries(s.days)) {
+    if (!day(k) || !isObj(x)) { delete s.days[k]; continue; }
+    if (!Array.isArray(x.meals)) x.meals = [];
+    x.water ??= 0; x.steps ??= 0;
+    for (const g of ['gym', 'xgym']) if (x[g] && !Array.isArray(x[g].ex)) x[g] = null;
+  }
+  if (s.weights) s.weights = s.weights.filter(w => w && day(w.date) && typeof w.kg === 'number');
+  if (s.events) s.events = s.events.filter(e => e && day(e.date));
+  return s;
+}
 function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (!raw) return defaults();
-    const s = JSON.parse(raw), d = defaults();
+    const s = checkData(JSON.parse(raw)), d = defaults();
     // Migration: Fortbildung und Planstart sind keine Ziele mehr, Oktoberfest kommt dazu
     if (Array.isArray(s.events)) {
       s.events = s.events.filter(e => e.id !== 'fobi' && e.id !== 'start');
@@ -135,11 +161,20 @@ function load() {
       Object.values(s.days || {}).forEach(x => { if (x.gym && !x.gym.ex.some(e => e.done)) x.gym = null; });
     }
     return { ...d, ...s, goals: { ...d.goals, ...s.goals }, treadmill: { ...d.treadmill, ...s.treadmill } };
-  } catch (e) { return defaults(); }
+  } catch (e) {
+    try { if (raw && !localStorage.getItem(RESCUE)) localStorage.setItem(RESCUE, raw); } catch (err) { NOSAVE = true; }
+    return defaults();
+  }
 }
 let S = load();
+// Schreibt den Stand. Klappt das nicht (Speicher voll), bleibt er in der offenen App und oben steht eine Warnung.
+function store() {
+  if (NOSAVE) { SAVEFAIL = true; return false; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); SAVEFAIL = false; } catch (e) { SAVEFAIL = true; }
+  return !SAVEFAIL;
+}
 // Wiegetag war nach dem Zurücksetzen versehentlich Montag – einmalig auf Sonntag stellen (danach frei wählbar unter Mehr)
-if (!S.wdFix) { S.weighDay = 0; S.wdFix = true; localStorage.setItem(KEY, JSON.stringify(S)); }
+if (!S.wdFix) { S.weighDay = 0; S.wdFix = true; store(); }
 // Hintergrundbilder der Ziele: eigener Speicher-Schlüssel, bleibt nur auf diesem Gerät
 const EVIMG_KEY = 'zielkurs-evimg';
 let EVIMG = {}; try { EVIMG = JSON.parse(localStorage.getItem(EVIMG_KEY) || '{}'); } catch (e) { EVIMG = {}; }
@@ -160,7 +195,7 @@ async function setEvImg(id, file) {
 delete S.mt; // Rest der früheren Synchronisation
 // Speichern; nach dem Start wird dabei auch die Abend-Erinnerung neu geplant
 function save() {
-  localStorage.setItem(KEY, JSON.stringify(S));
+  store();
   if (BOOTED) planReminder();
 }
 let BOOTED = false;
@@ -177,12 +212,22 @@ const R = d => S.days[d] || EMPTY;
 const W = d => S.days[d] || (S.days[d] = { water: 0, steps: 0, sleepH: null, sleepQ: 0, meals: [], pause: false, gym: null, ride: null, plan: null });
 
 /* ---------- Plan & Training ---------- */
-const planOf = d => R(d).plan || S.weekPlan[dow(d)] || 'rest';
+// Ziele, Wochenplan, Wiegetag und Laufband gelten ab dem Tag der Änderung: Für frühere Tage liegt der alte Stand in S.hist
+// ([{ until, goals, weekPlan, weighDay, treadmill }], aufsteigend). So bleiben XP, Serien und Totenköpfe von damals, wie sie waren.
+function ruleOn(d) { return (d < today() && S.hist?.find(h => h.until >= d)) || S; }
+const G = d => ruleOn(d).goals;
+function freezeRules() {
+  const y = addDays(today(), -1), h = (S.hist ||= []), st = startDate();
+  if (!st || st > y || (h.length && h.at(-1).until >= y)) return;
+  h.push({ until: y, goals: { ...S.goals }, weekPlan: { ...S.weekPlan }, weighDay: S.weighDay, treadmill: { ...S.treadmill } });
+}
+const RULE_KEYS = ['goals', 'weekPlan', 'weighDay', 'treadmill'];
+const planOf = d => R(d).plan || ruleOn(d).weekPlan[dow(d)] || 'rest';
 function planInfo(p) {
   if (p === 'rest') return { type: 'rest', icon: '😴', label: 'Ruhetag' };
   if (p === 'rad') return { type: 'rad', icon: '🚴', label: 'Rad' };
   const k = p.split(':')[1];
-  return { type: 'gym', tpl: k, icon: '🏋️', label: S.templates[k]?.name || k };
+  return { type: 'gym', tpl: k, icon: '🏋️', label: S.templates[k]?.name || S.tplNames?.[k] || k };
 }
 const gymDone = x => !!(x.gym && x.gym.ex.length && x.gym.ex.every(e => e.done));
 function trainStatus(d, ignorePause = false) {
@@ -272,31 +317,49 @@ function weekAB(d) { const n = Math.floor(diffDays(AB_ANCHOR, weekStart(d)) / 7)
 
 /* ---------- Ernährung & Habits ---------- */
 const totals = x => x.meals.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: a.p + m.p, f: a.f + m.f, c: a.c + m.c }), { kcal: 0, p: 0, f: 0, c: 0 });
-const treadSteps = () => Math.round(S.treadmill.speed * S.treadmill.minutes / 60 * 1000 / S.treadmill.stride);
-const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps() : 0); };
-const carbGoal = () => Math.max(0, Math.round((S.goals.kcal - S.goals.protein * 4 - (S.goals.fatMin + S.goals.fatMax) / 2 * 9) / 4));
+const treadSteps = (d = today()) => { const t = ruleOn(d).treadmill; return t.stride > 0 ? Math.round(t.speed * t.minutes / 60 * 1000 / t.stride) : 0; };
+const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps(d) : 0); };
+const carbGoal = (d = today()) => { const g = G(d); return Math.max(0, Math.round((g.kcal - g.protein * 4 - (g.fatMin + g.fatMax) / 2 * 9) / 4)); };
 
 const HABITS = [
-  { key: 'water', icon: '💧', label: 'Wasser', pts: 10, test: d => R(d).water >= S.goals.water },
-  { key: 'kcal', icon: '🔥', label: 'Kalorien im Rahmen', pts: 25, test: d => { const x = R(d), t = totals(x); return x.meals.length > 0 && t.kcal <= S.goals.kcal && t.kcal >= kcalMin(); } },
-  { key: 'steps', icon: '👟', label: 'Schritte', pts: 10, test: d => stepsOf(d) >= S.goals.steps },
-  { key: 'sleep', icon: '🌙', label: 'Schlaf', pts: 10, test: d => R(d).sleepH != null && R(d).sleepH >= S.goals.sleep },
+  { key: 'water', icon: '💧', label: 'Wasser', pts: 10, test: d => R(d).water >= G(d).water },
+  { key: 'kcal', icon: '🔥', label: 'Kalorien im Rahmen', pts: 25, test: d => { const x = R(d), t = totals(x); return x.meals.length > 0 && t.kcal <= G(d).kcal && t.kcal >= kcalMin(d); } },
+  { key: 'steps', icon: '👟', label: 'Schritte', pts: 10, test: d => stepsOf(d) >= G(d).steps },
+  { key: 'sleep', icon: '🌙', label: 'Schlaf', pts: 10, test: d => R(d).sleepH != null && R(d).sleepH >= G(d).sleep },
   { key: 'supps', icon: '💊', label: 'Supplements', pts: 5, test: d => !!R(d).supps },
 ];
 // Kalorien zählen nur im Rahmen Mindestwert (Standard 2000) bis Ziel (Standard 2200)
-const kcalMin = () => S.goals.kcalMin ?? 2000;
+const kcalMin = (d = today()) => G(d).kcalMin ?? 2000;
 const HT = k => HABITS.find(h => h.key === k).test;
 
 /* ---------- Gewicht / Zielkurve ---------- */
 const sortedW = () => S.weights.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+// Kurve: vom Startgewicht durch die Wunschgewichte der Ziele, danach halten. Ohne Wunschgewicht: gleichmäßig S.lossPerWeek.
+const curvePts = s => S.events.filter(e => e.isGoal && e.target != null && e.date > s.date).sort((a, b) => a.date < b.date ? -1 : 1).map(e => ({ date: e.date, kg: e.target }));
+const hasTargets = () => S.events.some(e => e.isGoal && e.target != null);
 function targetAt(d) {
   const s = sortedW()[0]; if (!s) return null;
-  return s.kg - S.lossPerWeek * diffDays(s.date, d) / 7;
+  const pts = curvePts(s); if (!pts.length) return s.kg - S.lossPerWeek * diffDays(s.date, d) / 7;
+  let a = s;
+  for (const b of pts) { if (d <= b.date) { const n = diffDays(a.date, b.date); return n > 0 ? a.kg + (b.kg - a.kg) * Math.max(0, diffDays(a.date, d)) / n : b.kg; } a = b; }
+  return a.kg;
 }
-const eventTarget = e => e.target != null ? e.target : targetAt(e.date);
+// Zielgewicht eines Ziels: eigenes Wunschgewicht, sonst der Wert der Kurve an dem Tag (nur wenn irgendein Ziel eins hat)
+const eventTarget = e => e.target != null ? e.target : hasTargets() ? targetAt(e.date) : null;
+// Gewichtstrend: Ausgleichsgerade durch die Wiegungen der letzten 6 Wochen, neuere zählen mehr. Liefert Wert an d und kg pro Woche.
+function trendAt(d) {
+  const v = sortedW().filter(w => w.date <= d && diffDays(w.date, d) <= 42); if (v.length < 2) return null;
+  let n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const w of v) { const x = -diffDays(w.date, d), g = Math.exp(x / 14); n += g; sx += g * x; sy += g * w.kg; sxx += g * x * x; sxy += g * x * w.kg; }
+  const den = n * sxx - sx * sx; if (!(den > 1e-9)) return null;
+  const m = (n * sxy - sx * sy) / den;
+  return { kg: (sy - m * sx) / n, week: m * 7, span: diffDays(v[0].date, v.at(-1).date), n: v.length };
+}
+// Eigenes Abnahmetempo in kg pro Woche (positiv = weniger geworden), erst ab 7 Tagen Abstand
+function pace() { const l = sortedW().at(-1), t = l && trendAt(l.date); return t && t.span >= 7 ? -t.week : null; }
 
 /* ---------- Punkte, Level, Serien ---------- */
-const isWeighDay = d => dow(d) === S.weighDay;
+const isWeighDay = d => dow(d) === ruleOn(d).weighDay;
 function dayPoints(d, ignorePause = false) {
   const x = R(d), items = [];
   // Pause-Tag (krank): Training, Schritte und Laufband fallen weg, Essen/Wasser/Schlaf/Supps (und Wiegetag) zählen weiter
@@ -383,7 +446,7 @@ const EXTRA_XP = 100;
 // Pause-Tag (krank): Sport und Schritte zählen nicht als Ziel – schafft man sie trotzdem, gibt es je +50 XP Bonus
 const SICK_XP = 50;
 const sickTrain = d => R(d).pause && trainStatus(d, true) === 'done';
-const sickSteps = d => R(d).pause && stepsOf(d) >= S.goals.steps;
+const sickSteps = d => R(d).pause && stepsOf(d) >= G(d).steps;
 const sickBonus = d => (sickTrain(d) ? SICK_XP : 0) + (sickSteps(d) ? SICK_XP : 0);
 // 💀 Totenkopf: jeder Trainingstag ohne Einheit – bezahlt wird am Wochenende-Ende (Nacht auf Montag) mit XP (nie unter 0)
 const SKULL_XP = 100;
@@ -410,7 +473,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 118;
+const APP_BUILD = 119;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -576,19 +639,31 @@ const secHead = (t, sub = '') => `<div class="sec"><h2>${t}</h2>${sub ? `<span>$
 const emptyState = (icon, title, text = '', cta = '') => `<div class="es"><span class="es-ic">${icon}</span><b>${title}</b>${text ? `<p>${text}</p>` : ''}${cta}</div>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}"><i style="width:${clamp(max ? v / max * 100 : 0, 0, 100)}%"></i></div>`;
 
+const RESCUE_BTNS = `<div class="btnrow"><button class="btn" data-act="snapload">Letzten Stand laden</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>`;
+// Warnung oben in der App: Daten unlesbar oder Speichern fehlgeschlagen
+function safetyBar() {
+  let bad = NOSAVE; try { bad ||= !!localStorage.getItem(RESCUE); } catch (e) { }
+  if (bad) return `<div class="card alarm"><b>Deine Daten ließen sich nicht lesen</b><p>Sie sind noch da und werden nicht überschrieben. Lade den letzten gesicherten Stand oder ein Backup.</p>${RESCUE_BTNS}
+    <div class="btnrow"><button class="btn sm ghost" data-act="rescuefile">Rettungsdatei speichern</button><button class="btn sm ghost" data-act="rescuedrop">Leer weitermachen</button></div></div>`;
+  if (SAVEFAIL) return '<div class="card alarm"><b>Nicht gespeichert, der Speicher ist voll</b><p>Deine letzten Eingaben gehen verloren, wenn du die App schließt. Speicher jetzt ein Backup und mach danach Platz auf dem Handy oder entferne Zielbilder unter „Mehr“.</p><div class="btnrow"><button class="btn" data-act="export">Backup speichern</button></div></div>';
+  return '';
+}
+const crashCard = () => `<div class="card alarm"><b>Diese Ansicht lässt sich nicht anzeigen</b><p>Ein Eintrag ist fehlerhaft. Deine Daten sind noch da.</p>${RESCUE_BTNS}<div class="btnrow"><button class="btn sm ghost" data-act="rescuefile">Rettungsdatei speichern</button></div></div>`;
 function render() {
   DIRTY = false;
   applyTheme();
   $('#top').innerHTML = headerHTML();
   const pastBar = SEL !== today() && TAB !== 'mehr' && TAB !== 'todo'
     ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
+  const alarm = safetyBar();
   try { sessionStorage.setItem('zk-tab', TAB); } catch (e) { }
   const view = $('#view'), vk = TAB + SEL;
   view.classList.toggle('anim', vk !== UI.lastView); UI.lastView = vk; // Einblenden nur beim Wechsel, nicht bei jedem Haken
   const sy = window.scrollY, same = vk === UI.lastViewK, RSEL = '.mring,.ring,.stg';
   // Kreise bauen sich auf: beim Öffnen von 0, nach einer Eingabe vom alten Stand zum neuen
   const oldP = same ? [...view.querySelectorAll(RSEL)].map(e => e.style.getPropertyValue('--p')) : [];
-  view.innerHTML = pastBar + VIEWS[TAB](SEL);
+  let body; try { body = VIEWS[TAB](SEL); } catch (e) { console.error(e); CHARTS = {}; body = crashCard(); }
+  view.innerHTML = alarm + pastBar + body;
   if (same) window.scrollTo(0, sy); // gleiche Ansicht: Position halten
   UI.lastViewK = vk;
   growRings(view.querySelectorAll(RSEL), oldP);
@@ -642,7 +717,7 @@ function headerHTML() {
 
 /* ----- HEUTE ----- */
 function vHeute(d) {
-  const x = R(d), g = S.goals, t = totals(x), dp = dayPoints(d);
+  const x = R(d), g = G(d), t = totals(x), dp = dayPoints(d);
   let h = '';
   // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
   const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
@@ -773,16 +848,15 @@ function weightNumbers() {
   const goal = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => e.isGoal && e.date >= t && eventTarget(e) != null);
   const tg = goal ? eventTarget(goal) : null, need = tg != null ? first.kg - tg : null, rest = tg != null ? last.kg - tg : null;
   const wk = goal ? diffDays(t, goal.date) / 7 : 0, perWk = rest > 0 && wk > 0 ? rest / wk : null;
-  // Tempo wie in der Ziele-Karte: letzte vier Wochen, ab 7 Tagen Abstand
-  const ref = ws.filter(w => diffDays(w.date, last.date) >= 21).at(-1) || first, span = diffDays(ref.date, last.date);
-  const rate = span >= 7 ? (ref.kg - last.kg) / (span / 7) : null;
+  const rate = pace(), tr = ws.length > 2 ? trendAt(last.date) : null;
   const cell = (l, v, sub = '') => `<div><small>${l}</small><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-  return `<button class="card wnum" data-act="goto" data-to="fortschritt:#sec-goals">
+  return `<button class="card wnum" data-act="goto" data-to="${goal || !S.events.length ? 'fortschritt:#sec-goals' : 'sheet:wish'}">
     <div class="wn-top"><div><small>${lost < 0 ? 'Zugenommen' : 'Abgenommen'}</small><b class="wn-big">${nf(Math.abs(lost), 1)}<i> kg</i></b></div>
       ${rest == null ? '' : `<div class="wn-rest"><small>${rest > 0 ? 'Noch' : 'Zielgewicht'}</small><b>${rest > 0 ? `${nf(rest, 1)} kg` : '✓ erreicht'}</b></div>`}</div>
     ${need > 0 ? bar(Math.max(0, lost), need) : ''}
-    <div class="wn-row">${cell('Start', nf(first.kg, 1), esc(fmtD(first.date, { day: 'numeric', month: 'short' })))}${cell('Aktuell', nf(last.kg, 1), esc(fmtD(last.date, { day: 'numeric', month: 'short' })))}${tg == null ? '' : cell('Ziel', nf(tg, 1), `bis ${esc(fmtD(goal.date, { day: 'numeric', month: 'short' }))}`)}</div>
+    <div class="wn-row">${cell('Start', nf(first.kg, 1), esc(fmtD(first.date, { day: 'numeric', month: 'short' })))}${cell('Aktuell', nf(last.kg, 1), tr && tr.span >= 7 ? `Trend ${nf(tr.kg, 1)}` : esc(fmtD(last.date, { day: 'numeric', month: 'short' })))}${tg == null ? '' : cell('Ziel', nf(tg, 1), `bis ${esc(fmtD(goal.date, { day: 'numeric', month: 'short' }))}`)}</div>
     ${perWk == null ? '' : `<div class="wn-pace">${rate == null ? '' : `<span>Tempo <b>${rate < 0 ? '+' : ''}${nf(Math.abs(rate), 2)} kg/Woche</b></span>`}<span>nötig <b>${nf(perWk, 2)} kg/Woche</b></span></div>`}
+    ${goal || !S.events.length ? '' : '<div class="wn-cta">Wunschgewichte eintragen</div>'}
   </button>`;
 }
 function weightTile(d) {
@@ -790,7 +864,7 @@ function weightTile(d) {
   if (!ws.length) return `<button class="tile t-weight glow" data-act="sheet" data-k="weigh">
     <div class="t-top"><span>⚖️ Gewicht</span></div><div class="t-big">–</div><div class="t-sub">Noch kein Startgewicht</div><div class="t-cta">Jetzt wiegen</div></button>`;
   const last = ws.at(-1), lost = ws[0].kg - last.kg, diff = last.kg - targetAt(last.date);
-  const isDay = dow(d) === S.weighDay, done = S.weights.some(w => w.date === d) && (S.photoDays?.[d] || 0) > 0;
+  const isDay = isWeighDay(d), done = S.weights.some(w => w.date === d) && (S.photoDays?.[d] || 0) > 0;
   const due = isDay && !done;
   // Motivation: verloren vs. noch offen bis zum nächsten Ziel mit Zielgewicht
   const goal = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => e.isGoal && e.date >= today() && eventTarget(e) != null);
@@ -867,8 +941,8 @@ function dayCard(d, dp, x, t, g, compact = false) {
   const waterT = `<div class="gt gt-water ${hitOf('water') ? 'hit' : ''}" data-act="goto" data-to="sheet:qwater" role="button" tabindex="0">
       <small class="gt-lbl">Wasser</small><span class="gt-ic">💧</span><b>${nf(x.water / 1000, 1)} l</b><small>/ ${nf(g.water / 1000, 1)} l</small>
       <button class="gt-add" data-act="water" data-n="250">+ 250 ml</button>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
-  const kLow = t.kcal > 0 && t.kcal < kcalMin();
-  const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', kLow ? `ab ${nf(kcalMin())}` : 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
+  const kLow = t.kcal > 0 && t.kcal < kcalMin(d);
+  const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', kLow ? `ab ${nf(kcalMin(d))}` : 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
   const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte', s >= g.steps);
   const sleepT = tile('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + 'h' : '–', '', 'Schlaf');
   const trainDone = st === 'done' || (dp.pause && sickTrain(d));
@@ -902,7 +976,7 @@ function yesterdayOpen() {
 }
 // Alles, was an einem Tag noch offen ist – mit Eingabe direkt in der Zeile
 function openRows(y) {
-  const x = R(y), g = S.goals, t = totals(x), p = planInfo(planOf(y)), st = trainStatus(y), isT = y === today();
+  const x = R(y), g = G(y), t = totals(x), p = planInfo(planOf(y)), st = trainStatus(y), isT = y === today();
   const dpY = dayPoints(y), P = k => dpY.items.find(i => i.key === k)?.pts || 0;
   const rows = [];
   // Gestern lassen sich nur noch Wasser und Schritte nachtragen – alles andere ist zu
@@ -918,7 +992,7 @@ function openRows(y) {
   if (!x.meals.length) rows.push({ icon: '🍽️', pts: P('kcal'), title: 'Ernährung', info: 'Noch keine Mahlzeit drin', ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
   else {
     if (t.kcal > g.kcal) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `${nf(t.kcal - g.kcal)} kcal über dem Ziel`, ctl: '' });
-    else if (t.kcal < kcalMin()) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `erst ${nf(t.kcal)} kcal, mindestens ${nf(kcalMin())}`, ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
+    else if (t.kcal < kcalMin(y)) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `erst ${nf(t.kcal)} kcal, mindestens ${nf(kcalMin(y))}`, ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
   }
   if (!x.pause && stepsOf(y) < g.steps) rows.push({ icon: '👟', pts: P('steps'), title: 'Schritte', info: x.steps ? `${nf(stepsOf(y))} von ${nf(g.steps)}` : `noch nicht eingetragen${x.gym?.treadmill ? ` (+${nf(treadSteps())} Laufband zählt automatisch)` : ''}`,
     ctl: `<input type="number" inputmode="numeric" placeholder="Schritte von Handy oder Uhr" data-chg="ysteps" value="${x.steps || ''}"><button class="btn sm">Speichern</button>` });
@@ -932,9 +1006,9 @@ function openRows(y) {
     rows.push({ icon: '⛰️', pts: 0, title: 'Laufband', info: `${S.treadmill.minutes} Min. gelaufen? Zählt +${nf(treadSteps())} Schritte`, ctl: `<button class="btn sm" data-act="ytread">Gelaufen</button>`, bonus: true });
   if (!x.supps) rows.push({ icon: '💊', pts: P('supps'), title: 'Supplements', info: isT ? 'Heute genommen?' : 'Gestern genommen?', ctl: `<button class="btn sm" data-act="ysupps">Genommen</button>` });
   const wsY = weekStart(y);
-  if (dow(y) === S.weighDay && !S.weights.some(w => w.date === y))
+  if (isWeighDay(y) && !S.weights.some(w => w.date === y))
     rows.push({ icon: '⚖️', pts: P('weigh'), title: 'Wiegen', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag', ctl: `<input type="number" inputmode="decimal" step="0.1" placeholder="kg"><button class="btn sm" data-act="yweight">Speichern</button>` });
-  if (dow(y) === S.weighDay && !(S.photoDays?.[y] > 0))
+  if (isWeighDay(y) && !(S.photoDays?.[y] > 0))
     rows.push({ icon: '📸', pts: P('photo'), title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
   return rows;
 }
@@ -985,8 +1059,7 @@ function goalsCard() {
   const planTxt = k => k.plan == null || sortedW().length < 2 ? '' : Math.abs(k.plan) < 0.1 ? '<span class="good">genau im Plan</span>'
     : k.plan < 0 ? `<span class="good">${nf(-k.plan, 1)} kg vor Plan</span>` : `<span class="bad">${nf(k.plan, 1)} kg hinter Plan</span>`;
   const [nx, ...more] = up, n = diffDays(t, nx.date), k = kgInfo(nx), perWk = k?.rest != null && n > 0 ? k.rest / (n / 7) : null;
-  const ws = sortedW(), ref = last ? (ws.filter(w => diffDays(w.date, last.date) >= 21).at(-1) || ws[0]) : null;
-  const rate = ref && last && diffDays(ref.date, last.date) >= 7 ? (ref.kg - last.kg) / (diffDays(ref.date, last.date) / 7) : null;
+  const rate = pace();
   const needOf = (e, kk) => { const m = diffDays(t, e.date); return kk?.rest != null && kk.rest > 0 && m > 0 ? kk.rest / (m / 7) : null; };
   const needTag = v => v == null ? '' : `<span class="g-need ${rate == null ? '' : rate >= v ? 'ok' : 'low'}">${nf(v, 2)} kg/Wo. nötig</span>`;
   const bars = (e, kk, thin) => `<div class="g-bars ${thin ? 'thin' : ''}">
@@ -1007,11 +1080,12 @@ function goalsCard() {
       <div class="g-meta"><span>${k.lost >= 0 ? `<b class="good">−${nf(k.lost, 1)} kg</b> verloren` : `<b class="bad">+${nf(-k.lost, 1)} kg</b>`}</span>
         <span>${k.rest > 0 ? `noch <b>${nf(k.rest, 1)} kg</b>` : '<b class="good">✓ Zielgewicht erreicht</b>'}</span>${planTxt(k) ? `<span>${planTxt(k)}</span>` : ''}</div>
       ${perWk != null && k.rest > 0 ? `<div class="g-pace"><div class="gp-need"><small>Nötig ab jetzt</small><b>${nf(perWk, 2)} kg</b><small>pro Woche</small></div>
-        <div class="gp-is ${rate == null ? '' : rate >= perWk ? 'ok' : 'low'}"><small>${rate == null ? 'Dein Tempo' : 'Dein Tempo (4 Wo.)'}</small><b>${rate == null ? '–' : (rate >= 0 ? '' : '+') + nf(Math.abs(rate), 2) + ' kg'}</b><small>${rate == null ? 'ab 2 Wiegungen' : rate >= perWk ? '✓ reicht' : 'zu langsam'}</small></div></div>` : ''}`
-      : nx.isGoal ? `<div class="g-meta"><span>${k ? `Ziel <b>${nf(k.tg, 1)} kg</b> · ` : ''}Dein Gewichtsverlauf startet mit dem ersten Wiegen am ${WD_LONG[S.weighDay]}</span></div>` : ''}
+        <div class="gp-is ${rate == null ? '' : rate >= perWk ? 'ok' : 'low'}"><small>${rate == null ? 'Dein Tempo' : 'Dein Tempo (Trend)'}</small><b>${rate == null ? '–' : (rate >= 0 ? '' : '+') + nf(Math.abs(rate), 2) + ' kg'}</b><small>${rate == null ? 'ab 2 Wiegungen' : rate >= perWk ? '✓ reicht' : 'zu langsam'}</small></div></div>` : ''}`
+      : nx.isGoal ? `<div class="g-meta"><span>${k ? `Ziel <b>${nf(k.tg, 1)} kg</b>` : 'Noch ohne Zielgewicht'}${first ? '' : ' · Dein Gewichtsverlauf startet mit dem ersten Wiegen'}</span>${k ? '' : ''}</div>` : ''}
     ${more.length ? `<div class="g-line">${more.map(e => { const m = diffDays(t, e.date), kk = kgInfo(e); return `<div class="g-row"><span class="g-dot">${e.icon}</span>
       <div class="grow"><b>${esc(e.name)}</b><small>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}${kk ? ` · Ziel ${nf(kk.tg, 1)} kg${kk.rest != null ? (kk.rest > 0 ? ` · noch ${nf(kk.rest, 1)} kg` : ' · ✓') : ''}` : ''}</small>${needTag(needOf(e, kk))}${bars(e, kk, true)}</div>
       <div class="g-days"><b>${nf(m)}</b><small>Tage</small></div></div>`; }).join('')}</div>` : ''}
+    ${up.some(e => e.isGoal) ? `<button class="btn ghost wide" data-act="sheet" data-k="wish" style="margin-top:12px">${hasTargets() ? 'Wunschgewichte ändern' : 'Wunschgewichte eintragen'}</button>` : ''}
     <div class="motto">„${esc(motto())}“</div>
   </div>`;
 }
@@ -1063,9 +1137,9 @@ function weighTasks(d) {
       ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`;
 }
 function weightCard(d) {
-  const ws = sortedW(), isDay = dow(d) === S.weighDay;
+  const ws = sortedW(), isDay = isWeighDay(d);
   if (!ws.length) return `<div class="card weigh due"><div class="hl"><b>Startgewicht</b></div>
-    <p class="muted" style="margin:0 0 10px">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}</div>`;
+    <p class="muted" style="margin:0 0 10px">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}</div>`;
   const last = ws.at(-1), first = ws[0], tg = targetAt(last.date), diff = last.kg - tg, lost = first.kg - last.kg;
   const doneToday = S.weights.some(w => w.date === d) && (S.photoDays?.[d] || 0) > 0;
   let nextIn = (S.weighDay - dow(today()) + 7) % 7; if (nextIn === 0 && !isDay) nextIn = 7;
@@ -1080,9 +1154,9 @@ function weightCard(d) {
   </div>`;
 }
 // Wasser als füllende Leiste: antippen oder ziehen setzt die Menge (in 250-ml-Schritten)
-function waterBar(ml, d) {
+function waterBar(ml, d = today()) {
   // Leiste geht etwas über das Ziel hinaus, damit auch „mehr als genug“ eintragbar ist; Ziel ist markiert
-  const goal = S.goals.water, max = Math.max(Math.ceil(goal * 1.25 / 250) * 250, Math.ceil(ml / 250) * 250), p = clamp(ml / max, 0, 1), hit = ml >= goal;
+  const goal = G(d).water, max = Math.max(Math.ceil(goal * 1.25 / 250) * 250, Math.ceil(ml / 250) * 250), p = clamp(ml / max, 0, 1), hit = ml >= goal;
   const ticks = Array.from({ length: max / 250 - 1 }, (_, i) => { const v = (i + 1) * 250; return `<i style="left:${v / max * 100}%" class="${v === goal ? 'g' : v % 1000 ? '' : 'l'}"></i>`; }).join('');
   return `<div class="wbar ${hit ? 'hit' : ''}" data-wbar data-d="${d}" data-max="${max}" role="slider" aria-label="Wasser" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${ml}">
       <div class="wb-fill" style="width:${p * 100}%"><span class="wb-wave"></span></div><div class="wb-ticks">${ticks}</div>
@@ -1144,7 +1218,7 @@ function weekStrip(d) {
 
 /* ----- ESSEN ----- */
 function vEssen(d) {
-  const x = R(d), t = totals(x), g = S.goals, cg = carbGoal();
+  const x = R(d), t = totals(x), g = G(d), cg = carbGoal(d);
   const over = t.kcal > g.kcal;
   const kp = Math.round(clamp(t.kcal / g.kcal, 0, 1) * 100);
   const mchip = (k, lbl, v, goal) => `<div class="mchip mc-${k}"><small>${lbl}</small><b>${v} / ${goal}</b></div>`;
@@ -1341,21 +1415,57 @@ function rideCard(x) {
 
 /* ----- FORTSCHRITT ----- */
 function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}"></div>`; }
+// Wunschgewichte: kommende Ziele und das Tempo, das jedes davon ab heute verlangt
+const wishGoals = () => S.events.filter(e => e.isGoal && e.date > today()).sort((a, b) => a.date < b.date ? -1 : 1);
+function wishNeed(e, kg) {
+  const last = sortedW().at(-1), wk = diffDays(today(), e.date) / 7; if (kg == null || !last || !(wk > 0)) return '';
+  const v = (last.kg - kg) / wk; return v <= 0 ? 'schon erreicht' : `${nf(v, 2)} kg pro Woche nötig${v > 1 ? ', das ist sehr schnell' : ''}`;
+}
+document.addEventListener('input', ev => { const i = ev.target.dataset?.wish; if (!i) return; const e = S.events.find(z => z.id === i), o = $$('[data-need]').find(z => z.dataset.need === i); if (e && o) o.textContent = wishNeed(e, num(ev.target.value)); });
+// Wochenrückblick: die 7 Tage vor dem Wiegetag und das neue Gewicht. Öffnet sich nach dem Wiegen von selbst.
+const recapDate = () => sortedW().filter((w, i) => i && isWeighDay(w.date)).at(-1)?.date || null;
+function maybeRecap() {
+  const d = today(); if (recapDate() !== d || S.recapSeen === d) return false;
+  S.recapSeen = d; save(); openSheet({ kind: 'recap', date: d }); return true;
+}
+function recapHTML(d) {
+  const st = startDate(), win = o => Array.from({ length: 7 }, (_, i) => addDays(d, i - 7 - o)).filter(z => z >= st), days = win(0), prev = win(7);
+  const ws = sortedW(), i = ws.findIndex(w => w.date === d), w = ws[i], b = ws.filter(z => z.date <= addDays(d, -6)).at(-1) || (i > 0 ? ws[0] : null), tr = trendAt(d), df = w && b ? r1(w.kg - b.kg) : 0;
+  const avg = (l, f) => { const v = l.map(f).filter(z => z != null && z > 0); return v.length ? v.reduce((a, z) => a + z, 0) / v.length : null; };
+  const pts = days.map(z => [z, dayPoints(z)]), short = z => fmtD(z, { day: 'numeric', month: 'short' });
+  const kc = z => R(z).meals.length ? totals(R(z)).kcal : null;
+  // Punkte je Tag: erreicht, verpasst oder an dem Tag kein Ziel (Ruhetag, Pause)
+  const rows = [['sleep', 'Schlaf', z => R(z).sleepH, v => nf(v, 1) + ' h', .1], ['supps', 'Supplements'], ['kcal', 'Nahrung', kc, v => nf(v) + ' kcal', 25], ['water', 'Wasser', z => R(z).water, v => nf(v / 1000, 1) + ' l', 100], ['steps', 'Schritte', stepsOf, v => nf(v), 250], ['train', 'Sport']].map(([k, l, f, fmt, tol]) => {
+    const c = pts.map(([z, p]) => { const it = p.items.find(q => q.key === k && !q.bonus); return !it ? 0 : it.hit ? 2 : 1; }), n = c.filter(Boolean).length, h = c.filter(q => q === 2).length;
+    const a = f && avg(days, f), pa = f && avg(prev, f), up = a != null && pa != null && Math.abs(a - pa) >= tol ? (a > pa ? 'mehr' : 'weniger') : '';
+    return { l, n, h, html: `<div class="rc-r"><b>${l}</b><span class="rc-d" aria-hidden="true">${c.map(q => `<i class="${['off', '', 'on'][q]}"></i>`).join('')}</span><em>${n ? `${h} von ${n}` : 'frei'}</em>${a != null ? `<small>Ø ${fmt(a)}${up ? `, ${up} als in der Woche davor` : ''}</small>` : ''}</div>` };
+  });
+  const perf = pts.filter(q => q[1].perfect).length, act = rows.filter(q => q.n), low = act.slice().sort((a, c) => a.h / a.n - c.h / c.n)[0];
+  const tip = !low ? '' : low.h === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `Am meisten Luft nach oben: <b>${low.l}</b>, ${low.h} von ${low.n} ${low.n === 1 ? 'Tag' : 'Tagen'}.`;
+  const open = d === today() && !(S.photoDays?.[d] > 0);
+  return `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg</i></b><span>${w && b ? `${nf(w.kg, 1)} kg heute, ${nf(b.kg, 1)} kg am ${esc(short(b.date))}`.replace(' heute', d === today() ? ' heute' : '') : ''}</span>${tr && tr.n > 2 && tr.span >= 7 ? `<span>Trend: <b>${tr.week <= 0 ? '−' : '+'}${nf(Math.abs(tr.week), 2)} kg pro Woche</b></span>` : ''}</div>
+    ${days.length ? `<p class="rc-s">${esc(short(days[0]))} bis ${esc(short(days.at(-1)))}: <b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'}</p>${rows.map(q => q.html).join('')}<p class="rc-tip">${tip}</p>` : ''}
+    ${open ? '<button class="btn wide" data-act="camera">Fortschrittsfoto aufnehmen</button>' : ''}
+    <div class="btnrow"><button class="btn ghost" data-act="export">Backup speichern</button><button class="btn ${open ? 'ghost' : ''}" data-act="sheetclose">Fertig</button></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">${S.lastBackup ? `Letztes Backup: ${esc(short(S.lastBackup))}` : 'Noch kein Backup gespeichert'}</p>`;
+}
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
-  let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
+  let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals', 'id="sec-goals" class="card goals');
   h += section2027();
-  h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
+  h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht, Trend & Zielkurve</b>${hasTargets() ? '' : `<span>−${nf(S.lossPerWeek, 2)} kg/Woche</span>`}</div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
     const from = ws[0].date;
     const to = [addDays(last.date, 21), addDays(from, 42)].sort().at(-1);
-    h += chart('chW', { pts: ws.map(w => ({ d: w.date, y: w.kg })), from, to, refFn: targetAt, refLabel: 'Zielkurve', unit: 'kg', dec: 1 });
+    h += chart('chW', { pts: ws.map(w => ({ d: w.date, y: w.kg })), from, to, refFn: targetAt, refLabel: 'Zielkurve', unit: 'kg', dec: 1, trend: ws.length > 2 ? ws.map(w => ({ d: w.date, y: trendAt(w.date)?.kg ?? w.kg })) : null });
+    h += `<div class="last">${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage.' : 'Ab der dritten Wiegung siehst du hier deinen Trend.'} Er glättet Schwankungen durch Wasser und Salz. Am genauesten wird er mit drei oder mehr Wiegungen pro Woche, trag sie einfach oben ein.</div>`;
     h += `<table><tr><th>Ziel</th><th>Datum</th><th class="r">Zielgewicht</th><th class="r">nötig/Woche</th></tr>${S.events.filter(e => e.isGoal).map(e => {
-      const tg = eventTarget(e), wk = diffDays(t, e.date) / 7, need = wk > 0 ? (last.kg - tg) / wk : null;
+      const tg = eventTarget(e), wk = diffDays(t, e.date) / 7, need = tg != null && wk > 0 ? (last.kg - tg) / wk : null;
       return `<tr><td>${e.icon} ${esc(e.name)}</td><td>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="r"><b>${nf(tg, 1)}</b></td><td class="r ${need != null && need > 1 ? 'bad' : ''}">${need == null ? '–' : need <= 0 ? '<span class="good">erreicht</span>' : nf(need, 2) + ' kg'}</td></tr>`;
     }).join('')}</table>`;
     h += `<details><summary>Alle Einträge (${ws.length})</summary>${ws.slice().reverse().map(w => `<div class="lrow"><span>${fmtD(w.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span><span><b>${nf(w.kg, 1)} kg</b> <button class="mini" data-act="delweight" data-d="${w.date}">✕</button></span></div>`).join('')}</details>`;
+    if (recapDate()) h += `<button class="btn ghost wide" data-act="recap" style="margin-top:10px">Letzten Wochenrückblick ansehen</button>`;
   } else h += emptyState('⚖️', 'Noch kein Gewicht eingetragen', 'Trag oben dein Startgewicht ein. Damit beginnt die Zielkurve.');
   h += `</div>`;
 
@@ -1432,13 +1542,13 @@ function vMehr() {
   h += `<div class="card grp ${UI.open.has('g2') ? 'open' : ''}"><h3 data-act="grp" data-g="g2" role="button" tabindex="0">Zielkurve & Wiegen</h3><div class="formgrid">
     ${fld('Abnahme pro Woche (kg)', 'lossPerWeek', S.lossPerWeek, 'step="0.05"')}
     <label class="fld"><span>Wiegetag</span><select data-set="weighDay" data-num>${[1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}" ${S.weighDay === i ? 'selected' : ''}>${WD_LONG[i]}</option>`).join('')}</select></label>
-  </div><p class="muted" style="font-size:12px;margin:4px 0 0">Die Kurve startet mit deinem ersten Gewicht. Sie dient zur Orientierung.</p></div>`;
+  </div><p class="muted" style="font-size:12px;margin:4px 0 0">Die Kurve führt vom ersten Gewicht durch die Wunschgewichte deiner Ziele. Die Abnahme pro Woche gilt nur, solange kein Ziel eins hat.</p></div>`;
   h += `<div class="card grp ${UI.open.has('g3') ? 'open' : ''}"><h3 data-act="grp" data-g="g3" role="button" tabindex="0">Deine Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
     <div class="fld full evhead"><select data-set="events.${i}.icon" aria-label="Symbol">${[...new Set([e.icon, ...EV_ICONS])].map(ic => `<option ${ic === e.icon ? 'selected' : ''}>${ic}</option>`).join('')}</select>
       <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
     <div class="fld full evimg">${evImg(e) ? `<span class="evthumb" style="background-image:url('${evImg(e)}')"></span>` : ''}<label class="btn sm ghost">${evImg(e) ? 'Bild ändern' : 'Hintergrundbild wählen'}<input type="file" accept="image/*" hidden data-chg="evimg" data-id="${esc(e.id)}"></label>${EVIMG[e.id] ? `<button class="mini" data-act="evimgdel" data-id="${esc(e.id)}" aria-label="Bild entfernen">✕</button>` : ''}</div>
     <label class="fld"><span>Datum</span><input type="date" data-set="events.${i}.date" value="${e.date}"></label>
-    ${e.isGoal ? `<label class="fld"><span>Zielgewicht (leer = laut Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
+    ${e.isGoal ? `<label class="fld"><span>Wunschgewicht (leer = laut Kurve)</span><input type="number" inputmode="decimal" step="0.1" data-set="events.${i}.target" data-nullable value="${e.target ?? ''}" placeholder="${targetAt(e.date) ? nf(targetAt(e.date), 1) : '–'}"></label>`
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
   </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}
     <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">+ Neues Ziel hinzufügen</button></div>`;
@@ -1460,8 +1570,10 @@ function vMehr() {
       `<div class="inrow" style="align-items:center;margin-top:8px"><span class="grow">${t}<br><small class="muted">${sub}</small></span><input type="time" data-set="${k}" value="${esc(v)}" style="max-width:110px"></div>`).join('')}
     <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Life-Cockpit als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
-  h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Speicher ab und zu ein Backup, z. B. in Google Drive. Fotos sind darin nicht enthalten.</p>
+  h += `<div class="card grp ${UI.open.has('g9') ? 'open' : ''}"><h3 data-act="grp" data-g="g9" role="button" tabindex="0">Backup & Daten</h3><p class="muted" style="font-size:13px;margin-top:0">Deine Daten liegen nur auf diesem Gerät. Ein Backup enthält alles, auch deine Fotos. Leg es am besten in Google Drive ab.</p>
+    <p class="muted" style="font-size:13px">${S.lastBackup ? `Letztes Backup: ${esc(fmtD(S.lastBackup, { day: 'numeric', month: 'long', year: 'numeric' }))}` : 'Noch kein Backup gespeichert'}. Zusätzlich sichert die App täglich einen Stand auf diesem Gerät (ohne Fotos).</p>
     <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
+    <button class="btn ghost wide" data-act="snapload" style="margin-top:10px">Letzten gesicherten Stand laden</button>
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
     <p class="muted foot">Life-Cockpit · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Lucide (ISC) · Schrift: Geist (SIL OFL)</p>`;
   return h;
@@ -1532,13 +1644,13 @@ function drawChart(el, c) {
   }
   const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#71717A">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
   let ref = '';
-  if (refAt) ref = `<line x1="${X(x0)}" y1="${Y(refAt(x0))}" x2="${X(x1)}" y2="${Y(refAt(x1))}" stroke="#A1A1AA" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#71717A">${esc(c.refLabel || 'Ziel')}</text>`;
+  if (refAt) ref = `<polyline points="${Array.from({ length: 41 }, (_, i) => { const q = x0 + (x1 - x0) * i / 40; return `${X(q).toFixed(1)},${Y(refAt(q)).toFixed(1)}`; }).join(' ')}" fill="none" stroke="#A1A1AA" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#71717A">${esc(c.refLabel || 'Ziel')}</text>`;
   if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#A39AA3" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#A39AA3">${esc(c.goalLabel || 'Ziel')}</text>`;
-  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(ms(p.d)).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
-  const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="4" style="fill:var(--acc)" stroke="#1A1115" stroke-width="2"/>`).join('') : '';
+  const line = c.trend || pts, path = line.map((p, i) => `${i ? 'L' : 'M'}${X(ms(p.d)).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
+  const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="${c.trend ? 3 : 4}" style="fill:${c.trend ? '#C9BDBB' : 'var(--acc)'}" stroke="#1A1115" stroke-width="${c.trend ? 1 : 2}"/>`).join('') : '';
   const lp = pts.at(-1);
   const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#F1EAE8">${nf(lp.y, c.dec)}</text>`;
-  el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(c.unit)}">${g}${xl}${ref}<path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lastLbl}
+  el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(c.unit)}">${g}${xl}${ref}<path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="${c.trend ? 3.5 : 2}" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lastLbl}
     <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#F1EAE8" stroke-opacity=".35" stroke-width="1" style="display:none"/>
     <rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent" class="hit"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cx = el.querySelector('.cx');
@@ -1549,7 +1661,7 @@ function drawChart(el, c) {
     const px = X(ms(best.d)), pyy = Y(best.y);
     cx.setAttribute('x1', px); cx.setAttribute('x2', px); cx.style.display = '';
     const rv = refAt ? refAt(ms(best.d)) : null;
-    tip.innerHTML = `${fmtD(best.d, { day: '2-digit', month: '2-digit', year: '2-digit' })}<br><b>${nf(best.y, c.dec)} ${esc(c.unit)}</b>${rv != null ? `<br><span class="muted">Kurve: ${nf(rv, 1)}</span>` : ''}`;
+    tip.innerHTML = `${fmtD(best.d, { day: '2-digit', month: '2-digit', year: '2-digit' })}<br><b>${nf(best.y, c.dec)} ${esc(c.unit)}</b>${c.trend ? `<br>Trend: ${nf(c.trend.find(z => z.d === best.d)?.y, 1)}` : ''}${rv != null ? `<br><span class="muted">Kurve: ${nf(rv, 1)}</span>` : ''}`;
     tip.style.display = 'block';
     tip.style.left = clamp(px * r.width / Wd, 50, r.width - 50) + 'px';
     tip.style.top = (pyy * r.height / H) + 'px';
@@ -1595,7 +1707,14 @@ function renderSheet() {
       <div class="btnrow"><button class="btn wide" data-act="savesleep">Speichern</button></div>`;
   } else if (s.kind === 'weigh') {
     const ws = sortedW();
-    body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve (−${nf(S.lossPerWeek, 2)} kg pro Woche). Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
+    body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
+  } else if (s.kind === 'wish') {
+    const l = wishGoals(), last = sortedW().at(-1);
+    body = shHead('Wunschgewichte') + `<p class="muted" style="margin-top:0">Was willst du an dem Tag wiegen?${last ? ` Gerechnet ab heute mit ${nf(last.kg, 1)} kg.` : ' Das nötige Tempo siehst du nach dem ersten Wiegen.'} Leere Ziele richten sich nach den anderen.</p>`
+      + (l.map(e => `<label class="ws-g"><span><b>${esc(e.name)}</b><small>${esc(fmtD(e.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</small><em data-need="${esc(e.id)}">${wishNeed(e, e.target)}</em></span><input type="number" inputmode="decimal" step="0.5" data-wish="${esc(e.id)}" value="${e.target ?? ''}" placeholder="${eventTarget(e) != null ? nf(eventTarget(e), 1) : 'kg'}"></label>`).join('') || '<div class="empty">Leg zuerst unter „Mehr“ ein Ziel an.</div>')
+      + `<div class="btnrow" style="margin-top:14px"><button class="btn wide" data-act="${l.length ? 'savewish' : 'sheetclose'}">${l.length ? 'Speichern' : 'Schließen'}</button></div>`;
+  } else if (s.kind === 'recap') {
+    body = shHead('Dein Wochenrückblick') + recapHTML(s.date);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
     body = shHead(`Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓' : 'offen')}</b></div>`).join('')
@@ -1625,8 +1744,8 @@ function renderSheet() {
     body = shHead(`Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
       + `<button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
   } else if (s.kind === 'qfood') {
-    const g = S.goals, t = totals(dx), y = addDays(SEL, -1), yMeals = R(y).meals.length, std = (S.standardDay || []).length;
-    const ok = dx.meals.length > 0 && t.kcal <= g.kcal && t.kcal >= kcalMin();
+    const g = G(SEL), t = totals(dx), y = addDays(SEL, -1), yMeals = R(y).meals.length, std = (S.standardDay || []).length;
+    const ok = dx.meals.length > 0 && t.kcal <= g.kcal && t.kcal >= kcalMin(SEL);
     body = shHead(`Essen · ${dlabel}`) + `<div class="qbig ${t.kcal > g.kcal ? 'bad' : ''}">${nf(t.kcal)} <small>/ ${nf(g.kcal)} kcal</small>${ok ? ' <span class="good" style="font-size:16px">✓ im Rahmen</span>' : ''}</div>
       <div class="last" style="text-align:center;margin-top:0">Eiweiß ${nf(t.p)} g · Fett ${nf(t.f)} g · KH ${nf(t.c)} g</div>
       ${dx.meals.length ? dx.meals.map(m => `<div class="lrow"><span>${esc(m.name)}</span><span><b>${nf(m.kcal)}</b> kcal <button class="mini" data-act="delmeal" data-id="${m.id}">✕</button></span></div>`).join('') : '<div class="empty" style="padding:8px">Noch keine Mahlzeit eingetragen.</div>'}
@@ -1855,6 +1974,26 @@ const DB = {
   del(id) { return this.tx('readwrite', s => s.delete(id)); },
 };
 let PHOTOS = [];
+const blobToUrl = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = () => rej(f.error); f.readAsDataURL(b); });
+// Automatische Sicherung: ein Stand pro Tag, die letzten 14 bleiben (eigene Datenbank, nur auf diesem Gerät)
+const SNAP = {
+  p: null,
+  open() { return this.p || (this.p = new Promise((res, rej) => { const r = indexedDB.open('zielkurs-sicher', 1); r.onupgradeneeded = () => r.result.createObjectStore('snaps', { keyPath: 'd' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('snaps', mode), rq = fn(t.objectStore('snaps')); t.oncomplete = () => res(rq && rq.result); t.onerror = t.onabort = () => rej(t.error); }); },
+  async list() { return (await this.tx('readonly', s => s.getAll())).sort((a, b) => a.d < b.d ? 1 : -1); },
+  clear() { return this.tx('readwrite', s => s.clear()); },
+};
+async function snapNow() {
+  if (localStorage.getItem(RESCUE) || NOSAVE || !startDate()) return; // nie einen leeren Notstand über einen guten legen
+  await SNAP.tx('readwrite', s => s.put({ d: today(), json: JSON.stringify(S) }));
+  const old = (await SNAP.list()).slice(14); if (old.length) await SNAP.tx('readwrite', s => { old.forEach(z => s.delete(z.d)); });
+}
+// Ersetzt alle Daten. Erst prüfen, dann schreiben: Bei einem Fehler bleibt der bisherige Stand stehen.
+function replaceData(json) {
+  checkData(JSON.parse(json));
+  localStorage.setItem(KEY, json); localStorage.removeItem(RESCUE); NOSAVE = false; SAVEFAIL = false;
+  S = load(); UI.sheet = null; SEL = today(); render();
+}
 async function loadPhotos() {
   const el = $('#photos'), barEl = $('#phbar'); if (!el) return;
   let list = [];
@@ -1969,13 +2108,22 @@ const ACT = {
     if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Aufgabe' : `sind noch ${n} Aufgaben`} offen. Trotzdem abschließen?`)) return;
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
     const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} abgeschlossen · ${dp.hit}/${dp.all} Ziele${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
-    if (durchTest(d)) confetti(); render();
+    if (durchTest(d)) confetti(); render(); if (isT) maybeRecap();
   },
   ytoggle: () => { UI.yExpand = !UI.yExpand; render(); },
   addweight: b => {
     const kg = num(b.closest('.inrow').querySelector('input').value);
     if (!kg || kg < 30 || kg > 300) return toast('Das Gewicht passt nicht ganz – magst du es nochmal eingeben?');
     commit(() => { S.weights = S.weights.filter(w => w.date !== SEL); S.weights.push({ date: SEL, kg }); });
+    if (S.weights.length === 1 && !hasTargets() && wishGoals().length) return openSheet({ kind: 'wish' });
+    maybeRecap();
+  },
+  recap: () => { const d = recapDate(); if (d) openSheet({ kind: 'recap', date: d }); },
+  savewish: () => {
+    const v = $$('[data-wish]').map(i => [i, i.value.trim() === '' ? null : num(i.value)]), bad = v.find(([, k]) => k != null && (k < 40 || k > 250));
+    if (bad) { bad[0].focus(); return toast('Trag bitte ein Gewicht zwischen 40 und 250 kg ein.'); }
+    v.forEach(([i, k]) => { const e = S.events.find(z => z.id === i.dataset.wish); if (e) e.target = k == null ? null : r1(k); });
+    save(); closeSheet(); render(); toast('Wunschgewichte gespeichert', 'pts');
   },
   delweight: b => { if (confirm('Diesen Eintrag löschen?')) commit(() => { S.weights = S.weights.filter(w => w.date !== b.dataset.d); }); },
   addftp: () => {
@@ -2140,7 +2288,7 @@ const ACT = {
     for (const id of UI.cmp) {
       await DB.del(id);
       const p = PHOTOS.find(z => z.id === id);
-      if (p && S.photoDays?.[p.date]) S.photoDays[p.date]--;
+      if (p && p.date === today() && S.photoDays?.[p.date]) S.photoDays[p.date]--; // frühere Tage bleiben erledigt
     }
     S.photoCount = Math.max(0, (S.photoCount || 0) - UI.cmp.length); UI.cmp = []; save(); loadPhotos();
   },
@@ -2165,20 +2313,39 @@ const ACT = {
   delgymtpl: b => {
     const k = b.dataset.k; if (Object.keys(S.templates).length <= 1) return toast('Ein Trainingstag muss mindestens bleiben.');
     if (!confirm(`Trainingstag „${S.templates[k].name}“ löschen? Im Wochenplan wird er zum Ruhetag.`)) return;
+    freezeRules(); (S.tplNames ||= {})[k] = S.templates[k].name;
     delete S.templates[k];
     for (const i in S.weekPlan) if (S.weekPlan[i] === 'gym:' + k) S.weekPlan[i] = 'rest';
     save(); render();
   },
-  export: () => {
+  export: async () => {
+    toast('Backup wird erstellt …');
+    const parts = [JSON.stringify(S).slice(0, -1), ',"_backup":{"v":2,"evimg":', JSON.stringify(EVIMG), ',"photos":['];
+    let n = 0, miss = false;
+    try { for (const p of await DB.all()) { parts.push((n++ ? ',' : '') + JSON.stringify({ id: p.id, date: p.date, ts: p.ts || 0, data: await blobToUrl(p.blob) })); } } catch (e) { miss = true; }
+    parts.push(']}}');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
     a.download = `zielkurs-backup-${today()}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    if (!miss) S.lastBackup = today(); save(); render();
+    toast(miss ? '⚠️ Backup gespeichert, aber die Fotos ließen sich nicht lesen und fehlen darin.' : `Backup gespeichert${n ? ` · ${n} ${n === 1 ? 'Foto' : 'Fotos'} dabei` : ''}`, miss ? 'bad' : 'pts');
   },
+  snapload: async () => {
+    const l = await SNAP.list().catch(() => []), z = l[0];
+    if (!z) return toast('Es gibt noch keinen automatisch gesicherten Stand. Lade bitte dein letztes Backup.');
+    if (!confirm(`Stand vom ${fmtD(z.d, { day: 'numeric', month: 'long', year: 'numeric' })} laden? Er ersetzt, was gerade in der App steht.`)) return;
+    try { replaceData(z.json); toast('Stand geladen', 'pts'); } catch (e) { toast('Dieser Stand ließ sich nicht laden.', 'bad'); }
+  },
+  rescuefile: () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([localStorage.getItem(RESCUE) || localStorage.getItem(KEY) || ''], { type: 'text/plain' }));
+    a.download = `zielkurs-rettung-${today()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  },
+  rescuedrop: () => { if (!confirm('Mit der leeren App weitermachen? Die unlesbaren Daten werden dabei endgültig gelöscht.')) return; localStorage.removeItem(RESCUE); NOSAVE = false; save(); render(); },
   reset: () => {
     if (!confirm('Wirklich alles löschen? Gewicht, Mahlzeiten, Training und XP sind danach weg – das lässt sich nicht rückgängig machen.')) return;
     if (!confirm('Letzte Rückfrage: Hast du ein Backup gespeichert? Dann jetzt endgültig löschen.')) return;
-    localStorage.removeItem(KEY); localStorage.removeItem(EVIMG_KEY); EVIMG = {}; S = defaults(); SEL = today(); TAB = 'heute'; render();
+    SNAP.clear().catch(() => { }); localStorage.removeItem(KEY); localStorage.removeItem(EVIMG_KEY); localStorage.removeItem(RESCUE); NOSAVE = false; EVIMG = {}; S = defaults(); SEL = today(); TAB = 'heute'; render();
   },
 };
 
@@ -2208,12 +2375,17 @@ const CHG = {
   yphoto: t => addPhoto(t.files[0], cdate()),
   import: async t => {
     const f = t.files[0]; if (!f) return;
-    try {
-      const obj = JSON.parse(await f.text());
-      if (!obj || typeof obj !== 'object' || !obj.days) throw new Error();
-      if (!confirm('Backup laden? Deine aktuellen Daten werden dabei ersetzt.')) return;
-      localStorage.setItem(KEY, JSON.stringify(obj)); S = load(); render(); toast('Backup geladen', 'pts');
-    } catch (e) { toast('Diese Datei ist kein gültiges Backup.'); }
+    let obj, extraB;
+    try { obj = JSON.parse(await f.text()); extraB = obj._backup; delete obj._backup; checkData(obj); }
+    catch (e) { t.value = ''; return toast('Diese Datei ist kein gültiges Backup. Deine Daten sind unverändert.', 'bad'); }
+    const ph = Array.isArray(extraB?.photos) ? extraB.photos : [];
+    if (!confirm(`Backup laden? Deine aktuellen Daten werden dabei ersetzt.${ph.length ? ` ${ph.length} Fotos aus dem Backup kommen dazu.` : ' Fotos sind in dieser Datei nicht enthalten.'}`)) { t.value = ''; return; }
+    await snapNow().catch(() => { });
+    try { replaceData(JSON.stringify(obj)); } catch (e) { return toast('Das Backup passt nicht in den Speicher. Deine Daten sind unverändert.', 'bad'); }
+    let bad = 0;
+    if (isObj(extraB?.evimg)) { try { localStorage.setItem(EVIMG_KEY, JSON.stringify(extraB.evimg)); EVIMG = extraB.evimg; } catch (e) { bad++; } }
+    for (const p of ph) { try { if (!/^data:image\//.test(p.data)) throw 0; await DB.put({ id: String(p.id), date: p.date, ts: p.ts, blob: await (await fetch(p.data)).blob() }); } catch (e) { bad++; } }
+    render(); toast(bad ? `Backup geladen, ${bad} ${bad === 1 ? 'Bild fehlt' : 'Bilder fehlen'}` : 'Backup geladen', bad ? 'bad' : 'pts');
   },
 };
 function setSetting(t) {
@@ -2225,6 +2397,7 @@ function setSetting(t) {
     v = v === '' ? null : num(v);
     if (v == null && !('nullable' in t.dataset)) return;
   } else if ((t.type === 'date' || t.type === 'time') && !v) return;
+  if (RULE_KEYS.includes(path[0])) { if (path[0] === 'goals' && !(v > 0) || k === 'stride' && !(v > 0)) { toast('Der Wert muss größer als 0 sein.'); return render(); } freezeRules(); }
   o[k] = v; if (path[0] === 'templates') S.tplRev = (S.tplRev || 0) + 1; save();
   t.tagName === 'SELECT' ? render() : scheduleRender();
 }
@@ -2263,6 +2436,7 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'wkg') ACT.addweight(e.target);
   if (e.key === 'Enter' && e.target.id === 'scanEan') lookupEAN(e.target.value);
+  if (e.key === 'Enter' && e.target.dataset?.wish) ACT.savewish();
   if (e.key === 'Enter' && e.target.id === 'stepsIn') ACT.savesteps();
   if (e.key === 'Enter' && e.target.id === 'sleepIn') ACT.savesleep();
   if (e.key === 'Escape' && UI.sheet) closeSheet();
@@ -2312,7 +2486,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 {
   let drag = null;
   const valAt = (el, e) => { const r = el.getBoundingClientRect(), max = +el.dataset.max; return clamp(Math.round((e.clientX - r.left) / r.width * max / 250) * 250, 0, max); };
-  const show = (el, v) => { const max = +el.dataset.max; el.querySelector('.wb-fill').style.width = v / max * 100 + '%'; el.querySelector('.wb-val b').textContent = nf(v / 1000, 2) + ' l'; el.classList.toggle('hit', v >= S.goals.water); };
+  const show = (el, v) => { const max = +el.dataset.max; el.querySelector('.wb-fill').style.width = v / max * 100 + '%'; el.querySelector('.wb-val b').textContent = nf(v / 1000, 2) + ' l'; el.classList.toggle('hit', v >= G(el.dataset.d).water); };
   document.addEventListener('pointerdown', e => {
     const el = e.target.closest('[data-wbar]'); if (!el) return;
     e.preventDefault(); el.setPointerCapture(e.pointerId); drag = { el, v: valAt(el, e) }; el.classList.add('drag'); show(el, drag.v);
@@ -2792,3 +2966,7 @@ render();
 checkSkulls();
 planReminder();
 openFromHash();
+// Speicher als dauerhaft anmelden (Chrome entscheidet selbst) und den heutigen Stand sichern
+navigator.storage?.persist?.().catch(() => { });
+snapNow().catch(() => { });
+document.addEventListener('visibilitychange', () => { if (document.hidden) snapNow().catch(() => { }); });

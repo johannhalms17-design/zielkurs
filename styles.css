@@ -1431,3 +1431,5 @@ body:has([data-tab=essen].on){--room:#F6E6CE}body:has([data-tab=training].on){--
 .g-meta span span{border:0;padding:0}
 .wfix{font-size:16px;white-space:nowrap}.fld .wfix{padding:10px 0;color:var(--text)}
 .g-3 div:last-child b{display:inline-block;margin:-2px 0 -2px -10px;padding:2px 10px;border-radius:999px;background:var(--card);white-space:nowrap}
+/* Kleine Einheiten neben großen Zahlen: enge Laufweite nicht erben */
+.rc-w span b,.rc-w b i,.wn-big i,.pnum small,.pnum em{letter-spacing:0}.rc-w b i{margin-left:6px}

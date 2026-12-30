@@ -1329,3 +1329,5 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 .quest .q-row{background:transparent}
 /* Kein Zoomen mit zwei Fingern oder Doppeltippen, Scrollen bleibt */
 html,body{touch-action:pan-x pan-y}
+.rc-w b i{font-size:16px}
+.quick.wm{flex-wrap:wrap}

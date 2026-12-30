@@ -96,7 +96,7 @@ function defaults() {
     lossPerWeek: 0.75,
     ftpGoal: 235,
     treadmill: { speed: 3.5, incline: 15, minutes: 20, stride: 0.65 },
-    weighDay: 0, // Sonntag
+    weighDay: 0, wmFix: true, // Sonntag: Wiegen, Foto, Rückblick (weitere Wiegetage: weighMore, Standard Mi und Fr)
     weekPlan: { 1: 'gym:bein', 2: 'gym:ruecken', 3: 'rad', 4: 'rad', 5: 'gym:brust', 6: 'rest', 0: 'rad' },
     templates: myGym(),
     events: [
@@ -139,6 +139,11 @@ function load() {
     if (!raw) return defaults();
     const s = checkData(JSON.parse(raw)), d = defaults();
     // Migration: Fortbildung und Planstart sind keine Ziele mehr, Oktoberfest kommt dazu
+    // Migration: Mi und Fr sind Wiegetage erst ab jetzt – frühere Tage behalten die alte Regel (nur Sonntag)
+    if (!s.wmFix) {
+      s.wmFix = true; const y = addDays(today(), -1); if (!Array.isArray(s.hist)) s.hist = [];
+      if (!s.hist.length || s.hist.at(-1).until < y) s.hist.push({ until: y, goals: { ...d.goals, ...s.goals }, weekPlan: { ...d.weekPlan, ...s.weekPlan }, weighDay: s.wdFix ? s.weighDay ?? 0 : 0, treadmill: { ...d.treadmill, ...s.treadmill } });
+    }
     if (Array.isArray(s.events)) {
       s.events = s.events.filter(e => e.id !== 'fobi' && e.id !== 'start');
       // nur einmalig ergänzen – danach darf man es löschen
@@ -219,7 +224,7 @@ const G = d => ruleOn(d).goals;
 function freezeRules() {
   const y = addDays(today(), -1), h = (S.hist ||= []), st = startDate();
   if (!st || st > y || (h.length && h.at(-1).until >= y)) return;
-  h.push({ until: y, goals: { ...S.goals }, weekPlan: { ...S.weekPlan }, weighDay: S.weighDay, treadmill: { ...S.treadmill } });
+  h.push({ until: y, goals: { ...S.goals }, weekPlan: { ...S.weekPlan }, weighDay: S.weighDay, weighMore: [...moreDays(S)], treadmill: { ...S.treadmill } });
 }
 const RULE_KEYS = ['goals', 'weekPlan', 'weighDay', 'treadmill'];
 const planOf = d => R(d).plan || ruleOn(d).weekPlan[dow(d)] || 'rest';
@@ -359,7 +364,14 @@ function trendAt(d) {
 function pace() { const l = sortedW().at(-1), t = l && trendAt(l.date); return t && t.span >= 7 ? -t.week : null; }
 
 /* ---------- Punkte, Level, Serien ---------- */
-const isWeighDay = d => dow(d) === ruleOn(d).weighDay;
+// Weitere Wiegetage ohne Foto: Standard Mittwoch und Freitag; alte Stände in S.hist kannten sie noch nicht
+const moreDays = r => r.weighMore || (r === S ? [3, 5] : []);
+const isPhotoDay = d => dow(d) === ruleOn(d).weighDay;
+const isWeighDay = d => isPhotoDay(d) || moreDays(ruleOn(d)).includes(dow(d));
+const weighDone = d => S.weights.some(w => w.date === d) && (!isPhotoDay(d) || (S.photoDays?.[d] || 0) > 0);
+const weighTxt = () => { const l = [1, 2, 3, 4, 5, 6, 0].filter(i => i === S.weighDay || moreDays(S).includes(i)).map(i => WD_LONG[i]); return l.length > 1 ? l.slice(0, -1).join(', ') + ' und ' + l.at(-1) : l[0]; };
+// Gewicht, mit dem gerechnet wird: der Trend, sobald er belastbar ist (3 Wiegungen über 7 Tage), sonst die letzte Wiegung
+function nowW() { const l = sortedW().at(-1), t = l && trendAt(l.date); return !l ? null : t && t.n > 2 && t.span >= 7 ? { date: l.date, kg: r1(t.kg), tr: true } : { date: l.date, kg: l.kg, tr: false }; }
 function dayPoints(d, ignorePause = false) {
   const x = R(d), items = [];
   // Pause-Tag (krank): Training, Schritte und Laufband fallen weg, Essen/Wasser/Schlaf/Supps (und Wiegetag) zählen weiter
@@ -367,11 +379,11 @@ function dayPoints(d, ignorePause = false) {
   for (const h of habits) items.push({ key: h.key, icon: h.icon, label: h.label, pts: h.pts, hit: h.test(d) });
   const st = trainStatus(d, ignorePause);
   if (st !== 'rest' && !sick) items.push({ key: 'train', icon: '💪', label: 'Training erledigt', pts: 25, hit: st === 'done' });
-  // Am Wiegetag (Sonntag) sind Wiegen und Fortschrittsfoto Pflicht
-  const wday = isWeighDay(d), weighed = S.weights.some(w => w.date === d), photo = (S.photoDays?.[d] || 0) > 0;
+  // An jedem Wiegetag ist Wiegen Pflicht, das Fortschrittsfoto nur am großen Wiegetag (Sonntag)
+  const wday = isWeighDay(d), pday = isPhotoDay(d), weighed = S.weights.some(w => w.date === d), photo = (S.photoDays?.[d] || 0) > 0;
   if (wday) {
     items.push({ key: 'weigh', icon: '⚖️', label: 'Gewogen', pts: 10, hit: weighed });
-    items.push({ key: 'photo', icon: '📸', label: 'Fortschrittsfoto', pts: 10, hit: photo });
+    if (pday) items.push({ key: 'photo', icon: '📸', label: 'Fortschrittsfoto', pts: 10, hit: photo });
   }
   // Perfekter Tag = immer genau 100 Punkte: die Gewichte der Pflichtziele werden pro Tag auf 100 hochgerechnet
   // (Ruhetag ohne Training, Wiegetag mit Wiegen + Foto). Rundung so, dass die Summe exakt 100 ist.
@@ -381,7 +393,9 @@ function dayPoints(d, ignorePause = false) {
     'rest':        { kcal: 40, water: 15, steps: 15, sleep: 15, supps: 15 },
     'train+weigh': { kcal: 25, train: 25, water: 10, steps: 10, sleep: 10, supps: 5, weigh: 10, photo: 5 },
     'rest+weigh':  { kcal: 35, water: 10, steps: 10, sleep: 10, supps: 10, weigh: 15, photo: 10 },
-  }[sick ? '' : (st !== 'rest' ? 'train' : 'rest') + (wday ? '+weigh' : '')];
+    'train+kg':    { kcal: 25, train: 25, water: 10, steps: 10, sleep: 10, supps: 10, weigh: 10 },
+    'rest+kg':     { kcal: 35, water: 15, steps: 15, sleep: 10, supps: 10, weigh: 15 },
+  }[sick ? '' : (st !== 'rest' ? 'train' : 'rest') + (!wday ? '' : pday ? '+weigh' : '+kg')];
   if (PTS) items.forEach(it => { if (PTS[it.key] != null) it.pts = PTS[it.key]; });
   const sum = items.reduce((a, i) => a + i.pts, 0), raw = items.map(i => i.pts * 100 / sum);
   items.forEach((it, k) => { it.pts = Math.floor(raw[k]); });
@@ -389,7 +403,7 @@ function dayPoints(d, ignorePause = false) {
   raw.map((v, k) => [v - Math.floor(v), k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (rest > 0) { items[k].pts++; rest--; } });
   // Laufband zählt über die Schritte mit; Perfekter Tag ist das Abzeichen für 100 – beides ohne Extrapunkte
   if (!sick) items.push({ key: 'tread', icon: '⛰️', label: 'Laufband', pts: 0, xp: BONUS_XP, hit: !!x.gym?.treadmill, bonus: true });
-  const perfect = habits.every(h => h.test(d)) && (sick || st === 'done' || st === 'rest') && (!wday || (weighed && photo));
+  const perfect = habits.every(h => h.test(d)) && (sick || st === 'done' || st === 'rest') && (!wday || (weighed && (!pday || photo)));
   items.push({ key: 'perfect', icon: '🌟', label: 'Perfekter Tag', pts: 0, xp: PERFECT_XP, hit: perfect, bonus: true });
   const total = items.reduce((a, i) => a + (i.hit ? i.pts : 0), 0);
   const max = items.filter(i => !i.bonus).reduce((a, i) => a + i.pts, 0);
@@ -473,7 +487,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 123;
+const APP_BUILD = 124;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -755,7 +769,7 @@ function countdownBar() {
   if (!up.length) return '';
   const ci = clamp(UI.cdI || 0, 0, up.length - 1), nx = up[ci];
   const n = Math.max(0, diffDays(t, nx.date));
-  const tg = nx.isGoal ? eventTarget(nx) : null, ws = sortedW(), first = ws[0], last = ws.at(-1), rest = tg != null && last ? last.kg - tg : null;
+  const tg = nx.isGoal ? eventTarget(nx) : null, ws = sortedW(), first = ws[0], last = nowW(), rest = tg != null && last ? last.kg - tg : null;
   // Fortschritt nach Gewicht: wie viel vom Weg Startgewicht → Zielgewicht schon abgenommen ist
   const p = tg != null && first && first.kg > tg ? clamp((first.kg - last.kg) / (first.kg - tg), 0, 1) : 0;
   const kg = rest == null ? '' : `<div class="cd-kg"><small>Gewicht</small>${rest > 0 ? `<b>${nf(rest, 1)}<em> kg</em></b><span>noch bis ${nf(tg, 1)} kg</span>` : '<b class="good">✓</b><span>Ziel erreicht</span>'}</div>`;
@@ -844,17 +858,17 @@ const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:
 // Kernzahlen oben auf Heute: abgenommen, Start, aktuell, Zielgewicht des nächsten Ziels, Tempo. Antippen öffnet die Ziele.
 function weightNumbers() {
   const ws = sortedW(), t = today(); if (!ws.length) return '';
-  const first = ws[0], last = ws.at(-1), lost = first.kg - last.kg;
+  const first = ws[0], last = nowW(), lost = first.kg - last.kg;
   const goal = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => e.isGoal && e.date >= t && eventTarget(e) != null);
   const tg = goal ? eventTarget(goal) : null, need = tg != null ? first.kg - tg : null, rest = tg != null ? last.kg - tg : null;
   const wk = goal ? diffDays(t, goal.date) / 7 : 0, perWk = rest > 0 && wk > 0 ? rest / wk : null;
-  const rate = pace(), tr = ws.length > 2 ? trendAt(last.date) : null;
+  const rate = pace();
   const cell = (l, v, sub = '') => `<div><small>${l}</small><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   return `<button class="card wnum" data-act="goto" data-to="${goal || !S.events.length ? 'fortschritt:#sec-goals' : 'sheet:wish'}">
     <div class="wn-top"><div><small>${lost < 0 ? 'Zugenommen' : 'Abgenommen'}</small><b class="wn-big">${nf(Math.abs(lost), 1)}<i> kg</i></b></div>
       ${rest == null ? '' : `<div class="wn-rest"><small>${rest > 0 ? 'Noch' : 'Zielgewicht'}</small><b>${rest > 0 ? `${nf(rest, 1)} kg` : '✓ erreicht'}</b></div>`}</div>
     ${need > 0 ? bar(Math.max(0, lost), need) : ''}
-    <div class="wn-row">${cell('Start', nf(first.kg, 1), esc(fmtD(first.date, { day: 'numeric', month: 'short' })))}${cell('Aktuell', nf(last.kg, 1), tr && tr.span >= 7 ? `Trend ${nf(tr.kg, 1)}` : esc(fmtD(last.date, { day: 'numeric', month: 'short' })))}${tg == null ? '' : cell('Ziel', nf(tg, 1), `bis ${esc(fmtD(goal.date, { day: 'numeric', month: 'short' }))}`)}</div>
+    <div class="wn-row">${cell('Start', nf(first.kg, 1), esc(fmtD(first.date, { day: 'numeric', month: 'short' })))}${cell(last.tr ? 'Trend' : 'Aktuell', nf(last.kg, 1), last.tr ? `Waage ${nf(ws.at(-1).kg, 1)}` : esc(fmtD(last.date, { day: 'numeric', month: 'short' })))}${tg == null ? '' : cell('Ziel', nf(tg, 1), `bis ${esc(fmtD(goal.date, { day: 'numeric', month: 'short' }))}`)}</div>
     ${perWk == null ? '' : `<div class="wn-pace">${rate == null ? '' : `<span>Tempo <b>${rate < 0 ? '+' : ''}${nf(Math.abs(rate), 2)} kg/Woche</b></span>`}<span>nötig <b>${nf(perWk, 2)} kg/Woche</b></span></div>`}
     ${goal || !S.events.length ? '' : '<div class="wn-cta">Wunschgewichte eintragen</div>'}
   </button>`;
@@ -863,8 +877,8 @@ function weightTile(d) {
   const ws = sortedW();
   if (!ws.length) return `<button class="tile t-weight glow" data-act="sheet" data-k="weigh">
     <div class="t-top"><span>⚖️ Gewicht</span></div><div class="t-big">–</div><div class="t-sub">Noch kein Startgewicht</div><div class="t-cta">Jetzt wiegen</div></button>`;
-  const last = ws.at(-1), lost = ws[0].kg - last.kg, diff = last.kg - targetAt(last.date);
-  const isDay = isWeighDay(d), done = S.weights.some(w => w.date === d) && (S.photoDays?.[d] || 0) > 0;
+  const last = nowW(), lost = ws[0].kg - last.kg, diff = last.kg - targetAt(last.date);
+  const isDay = isWeighDay(d), done = weighDone(d);
   const due = isDay && !done;
   // Motivation: verloren vs. noch offen bis zum nächsten Ziel mit Zielgewicht
   const goal = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => e.isGoal && e.date >= today() && eventTarget(e) != null);
@@ -880,7 +894,7 @@ function weightTile(d) {
       </div></div>
     ${need > 0 ? `<div class="wt-bar"><i style="width:${p * 100}%"></i></div>
       <div class="t-sub">${nf(p * 100)} % geschafft bis ${goal.icon} ${esc(goal.name)} (${nf(tg, 1)} kg)</div>` : `<div class="t-sub">${Math.abs(lost) < 0.05 ? 'Startgewicht' : 'seit Start'}</div>`}
-    <div class="t-cta">${due ? 'Heute wiegen' : isDay ? '✓ Erledigt' : 'Wiegen am ' + WD[S.weighDay]}</div></button>`;
+    <div class="t-cta">${due ? 'Heute wiegen' : isDay ? '✓ Erledigt' : 'Wiegen am ' + weighTxt()}</div></button>`;
 }
 function streakList() {
   return [['🔥', 'Durchgezogen', streak(durchTest)], ['💧', 'Wasser', streak(HT('water'))], ['🔥', 'Kalorien', streak(HT('kcal'))], ['👟', 'Schritte', streak(HT('steps'))],
@@ -927,7 +941,7 @@ function dayCard(d, dp, x, t, g, compact = false) {
     train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', dp.pause ? (sickTrain(d) ? 1 : Math.min(.99, trainP)) : trainP, 'var(--acc2)', p.icon, st === 'done' || sickTrain(d) ? '✓' : dp.pause ? 'Bonus' : 'offen', p.label, dp.pause, `+${SICK_XP} XP`),
     weigh = !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
       return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, 'var(--acc2)', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
-        + item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, 'var(--acc2)', '📸', ph ? '✓' : 'offen', 'Foto'); })(),
+        + (isPhotoDay(d) ? item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, 'var(--acc2)', '📸', ph ? '✓' : 'offen', 'Foto') : ''); })(),
     treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, 'var(--acc2)', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true, '+' + BONUS_XP + ' XP'),
     extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, 'var(--acc2)', '➕', 'Bonus', 'Extra', true, '+' + EXTRA_XP + ' XP');
   // Kacheln (Hauptziele) und Chips (Nebenziele) – Tippen öffnet wie bisher das jeweilige Fenster
@@ -950,7 +964,7 @@ function dayCard(d, dp, x, t, g, compact = false) {
     chip('sheet:qsupps', 'supps', x.supps, '💊', 'Supps', 'offen'),
     p.type === 'rest' ? '' : chip('sheet:qtrain', 'train', trainDone, p.icon, p.label, dp.pause ? 'Bonus' : 'offen', dp.pause),
     isWeighDay(d) ? chip('sheet:weigh', 'weigh', kg != null, '⚖️', 'Wiegen', 'offen') : '',
-    isWeighDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
+    isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
     p.type !== 'gym' ? '' : chip('sheet:qtread', 'tread', tread, '⛰️', 'Laufband', '+' + BONUS_XP + ' XP', true),
     chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Bonus', '+', true)].join('');
   const score = `<div class="card dc-score ${curse ? 'cursed' : ''} ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
@@ -1008,7 +1022,7 @@ function openRows(y) {
   const wsY = weekStart(y);
   if (isWeighDay(y) && !S.weights.some(w => w.date === y))
     rows.push({ icon: '⚖️', pts: P('weigh'), title: 'Wiegen', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag', ctl: `<input type="number" inputmode="decimal" step="0.1" placeholder="kg"><button class="btn sm" data-act="yweight">Speichern</button>` });
-  if (isWeighDay(y) && !(S.photoDays?.[y] > 0))
+  if (isPhotoDay(y) && !(S.photoDays?.[y] > 0))
     rows.push({ icon: '📸', pts: P('photo'), title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
   return rows;
 }
@@ -1044,12 +1058,12 @@ function yAfter() { if (UI.sheet?.kind === 'endday') renderSheet(); }
 const wkTxt = n => { const w = Math.floor(n / 7), r = n % 7; return [w ? `${w} Wo.` : '', r ? `${r} ${r === 1 ? 'Tag' : 'Tage'}` : ''].filter(Boolean).join(' ') || 'heute'; };
 // Ziele als Zeitstrahl: nächstes Ziel groß, die weiteren darunter, jeweils mit Countdown, Zeit-Fortschritt und Zielgewicht
 function goalsCard() {
-  const t = today(), st = startDate() || t, last = sortedW().at(-1);
+  const t = today(), st = startDate() || t, last = nowW();
   const up = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).filter(e => (e.end || e.date) >= t);
   if (!up.length) return `<div class="card goals"><b>🎯 Alle Ziele geschafft 🎉</b><p class="muted">Zeit für ein neues? Unter „Mehr“ legst du es in Sekunden an.</p></div>`;
   const prog = e => { const all = diffDays(st, e.date); return all > 0 ? clamp(diffDays(st, t) / all, 0, 1) : 1; };
   const first = sortedW()[0];
-  // Gewicht: Start → aktuell (letztes Wiegen) → Ziel; „Plan“ = wo die Zielkurve beim letzten Wiegen lag
+  // Gewicht: Start → aktuell (Trend) → Ziel; „Plan“ = wo die Zielkurve beim letzten Wiegen lag
   const kgInfo = e => {
     const tg = eventTarget(e); if (tg == null || !e.isGoal) return null;
     if (!first || !last) return { tg };
@@ -1075,7 +1089,7 @@ function goalsCard() {
     ${k?.p != null ? profileSVG(k.p) : ""}${bars(nx, k)}
     ${k?.p != null ? `<div class="g-kg">
         <div><small>Start</small><b>${nf(first.kg, 1)}</b></div><span class="g-arr">→</span>
-        <div class="now"><small>Aktuell</small><b>${nf(last.kg, 1)}</b></div><span class="g-arr">→</span>
+        <div class="now"><small>${last.tr ? 'Trend' : 'Aktuell'}</small><b>${nf(last.kg, 1)}</b></div><span class="g-arr">→</span>
         <div class="tg"><small>Ziel</small><b>${nf(k.tg, 1)}</b></div></div>
       <div class="g-meta"><span>${k.lost >= 0 ? `<b class="good">−${nf(k.lost, 1)} kg</b> verloren` : `<b class="bad">+${nf(-k.lost, 1)} kg</b>`}</span>
         <span>${k.rest > 0 ? `noch <b>${nf(k.rest, 1)} kg</b>` : '<b class="good">✓ Zielgewicht erreicht</b>'}</span>${planTxt(k) ? `<span>${planTxt(k)}</span>` : ''}</div>
@@ -1103,7 +1117,7 @@ function heroHTML() {
     const lbl = run ? `noch ${diffDays(t, e.end)} T` : n === 0 ? 'heute' : `${nf(n)} T`;
     return `<button class="evchip ${e === goal ? 'on' : ''}" data-act="herogoal" data-id="${esc(e.id)}"><span>${e.icon}</span><b>${lbl}</b><small>${esc(e.name)}</small></button>`;
   }).join('');
-  const n = diffDays(t, goal.date), tg = eventTarget(goal), last = sortedW().at(-1);
+  const n = diffDays(t, goal.date), tg = eventTarget(goal), last = nowW();
   const rest = tg != null && last ? last.kg - tg : null, perWk = rest != null && n > 0 ? rest / (n / 7) : null;
   const nav = upcoming.length > 1 ? `<div class="hero-nav"><button data-act="herostep" data-n="-1" ${gi === 0 ? 'disabled' : ''} aria-label="Vorheriges Ziel">‹</button><button data-act="herostep" data-n="1" ${gi === upcoming.length - 1 ? 'disabled' : ''} aria-label="Nächstes Ziel">›</button></div>` : '';
   return `<div class="card hero">
@@ -1130,27 +1144,26 @@ function weighForm() {
 // Wiegetag-Aufgaben: Gewicht + Fortschrittsfoto (nur an diesem Tag mit Eingabe)
 function weighTasks(d) {
   const kg = S.weights.find(w => w.date === d)?.kg ?? null;
-  const photo = (S.photoDays?.[d] || 0) > 0;
+  const photo = (S.photoDays?.[d] || 0) > 0, pday = isPhotoDay(d);
   return `<div class="wtask"><div class="yhead"><span class="yic">⚖️</span><div class="grow"><b>Wiegen</b><div class="last" style="margin:0">${kg != null ? `✓ ${nf(kg, 1)} kg eingetragen` : 'Am besten morgens, nüchtern, nach dem Klo'}</div></div><span class="ypts">${kg != null ? '✓' : '⚖️'}</span></div>
       ${kg == null ? `<div class="inrow ybtns">${`<input type="number" inputmode="decimal" step="0.1" placeholder="Gewicht in kg" id="wkg"><button class="btn sm" data-act="addweight">Speichern</button>`}</div>` : ''}</div>
-    <div class="wtask"><div class="yhead"><span class="yic">📸</span><div class="grow"><b>Fortschrittsfoto</b><div class="last" style="margin:0">${photo ? '✓ Foto gespeichert' : 'Gleiche Pose, gleiches Licht wie letzte Woche'}</div></div><span class="ypts">${photo ? '✓' : '📷'}</span></div>
-      ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`;
+    ${!pday ? '' : `<div class="wtask"><div class="yhead"><span class="yic">📸</span><div class="grow"><b>Fortschrittsfoto</b><div class="last" style="margin:0">${photo ? '✓ Foto gespeichert' : 'Gleiche Pose, gleiches Licht wie letzte Woche'}</div></div><span class="ypts">${photo ? '✓' : '📷'}</span></div>
+      ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`}`;
 }
 function weightCard(d) {
   const ws = sortedW(), isDay = isWeighDay(d);
   if (!ws.length) return `<div class="card weigh due"><div class="hl"><b>Startgewicht</b></div>
-    <p class="muted" style="margin:0 0 10px">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}</div>`;
-  const last = ws.at(-1), first = ws[0], tg = targetAt(last.date), diff = last.kg - tg, lost = first.kg - last.kg;
-  const doneToday = S.weights.some(w => w.date === d) && (S.photoDays?.[d] || 0) > 0;
-  let nextIn = (S.weighDay - dow(today()) + 7) % 7; if (nextIn === 0 && !isDay) nextIn = 7;
+    <p class="muted" style="margin:0 0 10px">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach wiegst du dich am ${weighTxt()}.</p>${weighForm()}</div>`;
+  const last = nowW(), first = ws[0], tg = targetAt(last.date), diff = last.kg - tg, lost = first.kg - last.kg;
+  const doneToday = weighDone(d), nx = [1, 2, 3, 4, 5, 6, 7].find(i => isWeighDay(addDays(today(), i))), nxTxt = `${WD_LONG[dow(addDays(today(), nx))]} (${nx === 1 ? 'morgen' : `in ${nx} Tagen`})`;
   return `<div class="card weigh ${isDay && !doneToday ? 'due' : ''}">
-    <div class="hl"><b>Aktuelles Gewicht</b><span>zuletzt ${esc(fmtD(last.date))}</span></div>
+    <div class="hl"><b>${last.tr ? 'Gewicht im Trend' : 'Aktuelles Gewicht'}</b><span>${last.tr ? `Waage ${nf(ws.at(-1).kg, 1)} kg, ` : 'zuletzt '}${esc(fmtD(last.date))}</span></div>
     <div class="wrow"><div><big>${nf(last.kg, 1)}</big> kg</div>
       <div class="wstat">${Math.abs(lost) < 0.05 ? '<span class="muted">±0,0 kg seit Start</span>' : `<span class="${lost >= 0 ? 'good' : 'bad'}">${lost >= 0 ? '−' : '+'}${nf(Math.abs(lost), 1)} kg seit Start</span>`}
       ${ws.length > 1 ? `<span class="${diff <= 0 ? 'good' : 'bad'}">${diff <= 0 ? '✓ ' + nf(-diff, 1) + ' kg vor Plan' : nf(diff, 1) + ' kg hinter Plan'}</span>` : ''}
       <span class="muted">Zielkurve heute: ${nf(targetAt(today()), 1)} kg</span></div></div>
-    ${isDay ? `<div class="note">${doneToday ? '✅ Wiegetag erledigt. Nächster Termin in 7 Tagen.' : '⚖️ Heute ist Wiegetag: Gewicht und Foto eintragen'}</div>${doneToday ? '' : weighTasks(d)}`
-      : `<div class="last">Nächster Wiegetag: ${WD_LONG[S.weighDay]}${nextIn ? ` (in ${nextIn} ${nextIn === 1 ? 'Tag' : 'Tagen'})` : ''}</div>`}
+    ${isDay ? `<div class="note">${doneToday ? `✅ Wiegetag erledigt. Nächstes Wiegen: ${nxTxt}.` : isPhotoDay(d) ? '⚖️ Heute ist Wiegetag: Gewicht und Foto eintragen' : '⚖️ Heute ist Wiegetag: Gewicht eintragen'}</div>${doneToday ? '' : weighTasks(d)}`
+      : `<div class="last">Nächster Wiegetag: ${nxTxt}</div>`}
   </div>`;
 }
 // Wasser als füllende Leiste: antippen oder ziehen setzt die Menge (in 250-ml-Schritten)
@@ -1418,19 +1431,19 @@ function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}
 // Wunschgewichte: kommende Ziele und das Tempo, das jedes davon ab heute verlangt
 const wishGoals = () => S.events.filter(e => e.isGoal && e.date > today()).sort((a, b) => a.date < b.date ? -1 : 1);
 function wishNeed(e, kg) {
-  const last = sortedW().at(-1), wk = diffDays(today(), e.date) / 7; if (kg == null || !last || !(wk > 0)) return '';
+  const last = nowW(), wk = diffDays(today(), e.date) / 7; if (kg == null || !last || !(wk > 0)) return '';
   const v = (last.kg - kg) / wk; return v <= 0 ? 'schon erreicht' : `${nf(v, 2)} kg pro Woche nötig${v > 1 ? ', das ist sehr schnell' : ''}`;
 }
 document.addEventListener('input', ev => { const i = ev.target.dataset?.wish; if (!i) return; const e = S.events.find(z => z.id === i), o = $$('[data-need]').find(z => z.dataset.need === i); if (e && o) o.textContent = wishNeed(e, num(ev.target.value)); });
 // Wochenrückblick: die 7 Tage vor dem Wiegetag und das neue Gewicht. Öffnet sich nach dem Wiegen von selbst.
-const recapDate = () => sortedW().filter((w, i) => i && isWeighDay(w.date)).at(-1)?.date || null;
+const recapDate = () => sortedW().filter((w, i) => i && isPhotoDay(w.date)).at(-1)?.date || null;
 function maybeRecap() {
   const d = today(); if (recapDate() !== d || S.recapSeen === d) return false;
   S.recapSeen = d; save(); openSheet({ kind: 'recap', date: d }); return true;
 }
 function recapHTML(d) {
   const st = startDate(), win = o => Array.from({ length: 7 }, (_, i) => addDays(d, i - 7 - o)).filter(z => z >= st), days = win(0), prev = win(7);
-  const ws = sortedW(), i = ws.findIndex(w => w.date === d), w = ws[i], b = ws.filter(z => z.date <= addDays(d, -6)).at(-1) || (i > 0 ? ws[0] : null), tr = trendAt(d), df = w && b ? r1(w.kg - b.kg) : 0;
+  const ws = sortedW(), i = ws.findIndex(w => w.date === d), w = ws[i], b = ws.filter(z => z.date <= addDays(d, -6)).at(-1) || (i > 0 ? ws[0] : null), tr0 = trendAt(d), tr = tr0 && tr0.n > 2 && tr0.span >= 7 ? tr0 : null, df = tr ? r1(tr.week) : w && b ? r1(w.kg - b.kg) : 0;
   const avg = (l, f) => { const v = l.map(f).filter(z => z != null && z > 0); return v.length ? v.reduce((a, z) => a + z, 0) / v.length : null; };
   const pts = days.map(z => [z, dayPoints(z)]), short = z => fmtD(z, { day: 'numeric', month: 'short' });
   const kc = z => R(z).meals.length ? totals(R(z)).kcal : null;
@@ -1443,7 +1456,7 @@ function recapHTML(d) {
   const perf = pts.filter(q => q[1].perfect).length, act = rows.filter(q => q.n), low = act.slice().sort((a, c) => a.h / a.n - c.h / c.n)[0];
   const tip = !low ? '' : low.h === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `Am meisten Luft nach oben: <b>${low.l}</b>, ${low.h} von ${low.n} ${low.n === 1 ? 'Tag' : 'Tagen'}.`;
   const open = d === today() && !(S.photoDays?.[d] > 0);
-  return `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg</i></b><span>${w && b ? `${nf(w.kg, 1)} kg heute, ${nf(b.kg, 1)} kg am ${esc(short(b.date))}`.replace(' heute', d === today() ? ' heute' : '') : ''}</span>${tr && tr.n > 2 && tr.span >= 7 ? `<span>Trend: <b>${tr.week <= 0 ? '−' : '+'}${nf(Math.abs(tr.week), 2)} kg pro Woche</b></span>` : ''}</div>
+  return `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg${tr ? ' pro Woche im Trend' : ''}</i></b><span>${w && b ? `${tr ? 'Waage: ' : ''}${nf(w.kg, 1)} kg heute, ${nf(b.kg, 1)} kg am ${esc(short(b.date))}`.replace(' heute', d === today() ? ' heute' : '') : ''}</span>${tr ? `<span>Trendgewicht: <b>${nf(tr.kg, 1)} kg</b></span>` : ''}</div>
     ${days.length ? `<p class="rc-s">${esc(short(days[0]))} bis ${esc(short(days.at(-1)))}: <b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'}</p>${rows.map(q => q.html).join('')}<p class="rc-tip">${tip}</p>` : ''}
     ${open ? '<button class="btn wide" data-act="camera">Fortschrittsfoto aufnehmen</button>' : ''}
     <div class="btnrow"><button class="btn ghost" data-act="export">Backup speichern</button><button class="btn ${open ? 'ghost' : ''}" data-act="sheetclose">Fertig</button></div>
@@ -1459,9 +1472,9 @@ function vFortschritt() {
     const from = ws[0].date;
     const to = [addDays(last.date, 21), addDays(from, 42)].sort().at(-1);
     h += chart('chW', { pts: ws.map(w => ({ d: w.date, y: w.kg })), from, to, refFn: targetAt, refLabel: 'Zielkurve', unit: 'kg', dec: 1, trend: ws.length > 2 ? ws.map(w => ({ d: w.date, y: trendAt(w.date)?.kg ?? w.kg })) : null });
-    h += `<div class="last">${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage.' : 'Ab der dritten Wiegung siehst du hier deinen Trend.'} Er glättet Schwankungen durch Wasser und Salz. Am genauesten wird er mit drei oder mehr Wiegungen pro Woche, trag sie einfach oben ein.</div>`;
+    h += `<div class="last">${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage.' : 'Ab der dritten Wiegung siehst du hier deinen Trend.'} Er glättet Schwankungen durch Wasser und Salz. Zusätzliche Wiegungen trägst du oben ein, sie machen ihn noch genauer.</div>`;
     h += `<table><tr><th>Ziel</th><th>Datum</th><th class="r">Zielgewicht</th><th class="r">nötig/Woche</th></tr>${S.events.filter(e => e.isGoal).map(e => {
-      const tg = eventTarget(e), wk = diffDays(t, e.date) / 7, need = tg != null && wk > 0 ? (last.kg - tg) / wk : null;
+      const tg = eventTarget(e), wk = diffDays(t, e.date) / 7, need = tg != null && wk > 0 ? (nowW().kg - tg) / wk : null;
       return `<tr><td>${e.icon} ${esc(e.name)}</td><td>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="r"><b>${nf(tg, 1)}</b></td><td class="r ${need != null && need > 1 ? 'bad' : ''}">${need == null ? '–' : need <= 0 ? '<span class="good">erreicht</span>' : nf(need, 2) + ' kg'}</td></tr>`;
     }).join('')}</table>`;
     h += `<details><summary>Alle Einträge (${ws.length})</summary>${ws.slice().reverse().map(w => `<div class="lrow"><span>${fmtD(w.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span><span><b>${nf(w.kg, 1)} kg</b> <button class="mini" data-act="delweight" data-d="${w.date}">✕</button></span></div>`).join('')}</details>`;
@@ -1541,8 +1554,9 @@ function vMehr() {
   </div></div>`;
   h += `<div class="card grp ${UI.open.has('g2') ? 'open' : ''}"><h3 data-act="grp" data-g="g2" role="button" tabindex="0">Zielkurve & Wiegen</h3><div class="formgrid">
     ${fld('Abnahme pro Woche (kg)', 'lossPerWeek', S.lossPerWeek, 'step="0.05"')}
-    <label class="fld"><span>Wiegetag</span><select data-set="weighDay" data-num>${[1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}" ${S.weighDay === i ? 'selected' : ''}>${WD_LONG[i]}</option>`).join('')}</select></label>
-  </div><p class="muted" style="font-size:12px;margin:4px 0 0">Die Kurve führt vom ersten Gewicht durch die Wunschgewichte deiner Ziele. Die Abnahme pro Woche gilt nur, solange kein Ziel eins hat.</p></div>`;
+    <label class="fld"><span>Wiegetag mit Foto und Rückblick</span><select data-set="weighDay" data-num>${[1, 2, 3, 4, 5, 6, 0].map(i => `<option value="${i}" ${S.weighDay === i ? 'selected' : ''}>${WD_LONG[i]}</option>`).join('')}</select></label>
+    <div class="fld full"><span>Außerdem wiegen am</span><div class="quick wm">${[1, 2, 3, 4, 5, 6, 0].filter(i => i !== S.weighDay).map(i => `<button class="${moreDays(S).includes(i) ? 'on' : ''}" data-act="wmtog" data-i="${i}" aria-pressed="${moreDays(S).includes(i)}" aria-label="${WD_LONG[i]}">${WD[i]}</button>`).join('')}</div></div>
+  </div><p class="muted" style="font-size:12px;margin:4px 0 0">Änderungen gelten ab heute. Die Kurve führt vom ersten Gewicht durch die Wunschgewichte deiner Ziele. Die Abnahme pro Woche gilt nur, solange kein Ziel eins hat.</p></div>`;
   h += `<div class="card grp ${UI.open.has('g3') ? 'open' : ''}"><h3 data-act="grp" data-g="g3" role="button" tabindex="0">Deine Termine & Zielgewichte</h3>${S.events.map((e, i) => `<div class="formgrid">
     <div class="fld full evhead"><select data-set="events.${i}.icon" aria-label="Symbol">${[...new Set([e.icon, ...EV_ICONS])].map(ic => `<option ${ic === e.icon ? 'selected' : ''}>${ic}</option>`).join('')}</select>
       <input data-set="events.${i}.name" value="${esc(e.name)}" aria-label="Name"><button class="mini" data-act="delevent" data-i="${i}" aria-label="Ziel löschen">🗑️</button></div>
@@ -1707,10 +1721,10 @@ function renderSheet() {
       <div class="btnrow"><button class="btn wide" data-act="savesleep">Speichern</button></div>`;
   } else if (s.kind === 'weigh') {
     const ws = sortedW();
-    body = shHead(ws.length ? '⚖️ Gewicht & Foto' : '⚖️ Startgewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach reicht Wiegen am ${WD_LONG[S.weighDay]}.</p>${weighForm()}`);
+    body = shHead(!ws.length ? '⚖️ Startgewicht' : isPhotoDay(SEL) ? '⚖️ Gewicht & Foto' : '⚖️ Gewicht') + (ws.length ? weightCard(SEL) : `<p class="muted" style="margin-top:0">Einmal kurz auf die Waage: Ab diesem Wert startet deine Zielkurve. Danach wiegst du dich am ${weighTxt()}.</p>${weighForm()}`);
   } else if (s.kind === 'wish') {
-    const l = wishGoals(), last = sortedW().at(-1);
-    body = shHead('Wunschgewichte') + `<p class="muted" style="margin-top:0">Was willst du an dem Tag wiegen?${last ? ` Gerechnet ab heute mit ${nf(last.kg, 1)} kg.` : ' Das nötige Tempo siehst du nach dem ersten Wiegen.'} Leere Ziele richten sich nach den anderen.</p>`
+    const l = wishGoals(), last = nowW();
+    body = shHead('Wunschgewichte') + `<p class="muted" style="margin-top:0">Was willst du an dem Tag wiegen?${last ? ` Gerechnet ab heute mit ${nf(last.kg, 1)} kg${last.tr ? ' (Trend)' : ''}.` : ' Das nötige Tempo siehst du nach dem ersten Wiegen.'} Leere Ziele richten sich nach den anderen.</p>`
       + (l.map(e => `<label class="ws-g"><span><b>${esc(e.name)}</b><small>${esc(fmtD(e.date, { day: 'numeric', month: 'long', year: 'numeric' }))}</small><em data-need="${esc(e.id)}">${wishNeed(e, e.target)}</em></span><input type="number" inputmode="decimal" step="0.5" data-wish="${esc(e.id)}" value="${e.target ?? ''}" placeholder="${eventTarget(e) != null ? nf(eventTarget(e), 1) : 'kg'}"></label>`).join('') || '<div class="empty">Leg zuerst unter „Mehr“ ein Ziel an.</div>')
       + `<div class="btnrow" style="margin-top:14px"><button class="btn wide" data-act="${l.length ? 'savewish' : 'sheetclose'}">${l.length ? 'Speichern' : 'Schließen'}</button></div>`;
   } else if (s.kind === 'recap') {
@@ -2119,6 +2133,7 @@ const ACT = {
     maybeRecap();
   },
   recap: () => { const d = recapDate(); if (d) openSheet({ kind: 'recap', date: d }); },
+  wmtog: b => { const i = +b.dataset.i, l = moreDays(S); freezeRules(); S.weighMore = l.includes(i) ? l.filter(z => z !== i) : [...l, i]; save(); render(); },
   savewish: () => {
     const v = $$('[data-wish]').map(i => [i, i.value.trim() === '' ? null : num(i.value)]), bad = v.find(([, k]) => k != null && (k < 40 || k > 250));
     if (bad) { bad[0].focus(); return toast('Trag bitte ein Gewicht zwischen 40 und 250 kg ein.'); }
@@ -2802,7 +2817,7 @@ function lineCard(d, x) {
     ${prev.length ? `<div class="ln-l">${prev.map(z => `<p><b>${esc(fmtD(z, { weekday: 'short', day: 'numeric' }))}</b> ${esc(R(z).line)}</p>`).join('')}</div>` : ''}`, 'w2');
 }
 function yearCard(d) {
-  const y = planYear(d), p = PL(), last = sortedW().at(-1), t = today();
+  const y = planYear(d), p = PL(), last = nowW(), t = today();
   const evs = S.events.filter(e => e.isGoal && (e.end || e.date) >= t).sort((a, b) => a.date < b.date ? -1 : 1);
   const reached = e => { const tg = eventTarget(e); return tg != null && last && last.kg <= tg; };
   return pc('year', '🏁', String(y), '', `<div class="yr-w" style="--n:${Math.max(6, (p.word || 'Konsequent').length)}">${esc((p.word || 'Konsequent').toUpperCase())}</div>

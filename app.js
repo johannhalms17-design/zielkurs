@@ -487,7 +487,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 124;
+const APP_BUILD = 125;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -549,7 +549,7 @@ function weekInfo(ws) {
 function skullDay(d) {
   const x = R(d), st = startDate();
   if (x.pause || !st || d < st || d > today()) return false;
-  const s = trainStatus(d), fin = d < today() || !!x.closed;
+  const s = trainStatus(d), fin = (d < today() && !yPending(d)) || !!x.closed;
   return fin && (s === 'missed' || s === 'open' || x.moved === 'skip');
 }
 function skulls() {
@@ -668,7 +668,7 @@ function render() {
   applyTheme();
   $('#top').innerHTML = headerHTML();
   const pastBar = SEL !== today() && TAB !== 'mehr' && TAB !== 'todo'
-    ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
+    ? `<div class="pastbar"><span>${canEdit(SEL) ? `<b>Gestern</b>, änderbar bis ${yLock()} Uhr` : `🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b>, nur zum Ansehen`}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
   const alarm = safetyBar();
   try { sessionStorage.setItem('zk-tab', TAB); } catch (e) { }
   const view = $('#view'), vk = TAB + SEL;
@@ -733,8 +733,8 @@ function headerHTML() {
 function vHeute(d) {
   const x = R(d), g = G(d), t = totals(x), dp = dayPoints(d);
   let h = '';
-  // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
-  const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
+  // „Gestern abschließen“ (morgens) und „Tag beenden“ (ab der Erinnerungszeit) stehen ganz oben
+  const cc = d === today() ? closeCard() : '', ccTop = cc.includes('card closecard');
   if (ccTop) h += cc;
   // Grundansicht: Kernzahlen zum Gewicht, Tagesziele, Quests. Alles Weitere schaltet man unter Mehr → Zusatzfunktionen ein (S.show).
   h += extra('hero') ? `<div class="pgrid">${heroCard(d, dp)}</div>` : greetHTML(d, dp);
@@ -975,9 +975,12 @@ function dayCard(d, dp, x, t, g, compact = false) {
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
 const cdate = () => UI.cd || addDays(today(), -1);
-// Gestern nachtragen/abschließen geht nur bis 10 Uhr, danach bleibt der Tag, wie er ist
-// Sperrzeit = Uhrzeit der Erinnerung „Gestern ist verfallen“ (Standard 10:00, unter Mehr einstellbar)
-const yLock = () => S.remind?.lock || '10:00';
+// Gestern nachtragen/abschließen geht bis 8 Uhr, danach bleibt der Tag, wie er ist
+// Sperrzeit = Uhrzeit der Erinnerung „Gestern ist verfallen“ (Standard 08:00, unter Mehr einstellbar)
+const yLock = () => S.remind?.lock || '08:00';
+// Einmalig: alte Frist 10 Uhr auf 8 Uhr stellen
+if (!S.lock8) { if (S.remind?.lock === '10:00') S.remind.lock = '08:00'; S.lock8 = true; store(); }
+const yPending = d => d === addDays(today(), -1) && !R(d).closed && yGrace();
 const yGrace = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() < hm(yLock()); };
 function yesterdayOpen() {
   const y = addDays(today(), -1), x = R(y);
@@ -993,13 +996,6 @@ function openRows(y) {
   const x = R(y), g = G(y), t = totals(x), p = planInfo(planOf(y)), st = trainStatus(y), isT = y === today();
   const dpY = dayPoints(y), P = k => dpY.items.find(i => i.key === k)?.pts || 0;
   const rows = [];
-  // Gestern lassen sich nur noch Wasser und Schritte nachtragen – alles andere ist zu
-  if (!isT) {
-    if (x.water < g.water) rows.push({ icon: '💧', pts: P('water'), title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`, ctl: `<div class="grow">${waterBar(x.water, y)}</div>` });
-    if (stepsOf(y) < g.steps) rows.push({ icon: '👟', pts: P('steps'), title: 'Schritte', info: x.steps ? `${nf(stepsOf(y))} von ${nf(g.steps)}` : 'noch nicht eingetragen',
-      ctl: `<input type="number" inputmode="numeric" placeholder="Schritte von Handy oder Uhr" data-chg="ysteps" value="${x.steps || ''}"><button class="btn sm">Speichern</button>` });
-    return rows;
-  }
   // Jede Zeile: was offen ist, wie der Stand ist und wie man es direkt nachträgt
   if (x.water < g.water) rows.push({ icon: '💧', pts: P('water'), title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`,
     ctl: `<div class="grow">${waterBar(x.water, y)}</div>` });
@@ -1026,32 +1022,102 @@ function openRows(y) {
     rows.push({ icon: '📸', pts: P('photo'), title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
   return rows;
 }
-// Abend-Karte (ab 20 Uhr) bzw. Morgen-Rückfall für gestern: kompakt, öffnet den Abschluss
+// Abend-Karte (ab der Erinnerungszeit) bzw. Morgen-Rückfall für gestern: kompakt, öffnet den Abschluss
 function closeCard() {
   const t = today(), h = new Date().getHours(), y = yesterdayOpen();
   if (y) {
-    const n = y.rows.length;
+    const n = y.rows.filter(r => !r.bonus).length;
     return `<button class="card closecard warn" data-act="endday" data-d="${y.y}"><span class="cc-ic">🌅</span>
-      <div class="grow"><b>Gestern abschließen</b><small>${n ? 'Wasser und Schritte von gestern noch nachtragen' : 'Alles drin – nur noch kurz bestätigen'}</small></div><span class="cc-go">›</span></button>`;
+      <div class="grow"><b>Gestern abschließen</b><small>Noch bis ${yLock()} Uhr${n ? `, ${n} ${n === 1 ? 'Eintrag' : 'Einträge'} offen` : ''}</small></div><span class="cc-go">›</span></button>`;
   }
   const x = R(t);
-  if (x.closed) return `<div class="closedline">✅ Tag abgeschlossen</div>`;
+  if (x.closed) return `<button class="closedline" data-act="endday" data-d="${t}">✅ Tag beendet. Antworten ansehen oder ändern</button>`;
   // Erst ab der Erinnerungszeit (Standard 22:00, einstellbar unter Mehr)
   const [rh, rm] = (S.remind?.time || '22:00').split(':').map(Number), now = new Date();
   if (now.getHours() * 60 + now.getMinutes() < rh * 60 + rm || (startDate() || t) > t) return '';
-  const n = openRows(t).length;
+  const n = openRows(t).filter(r => !r.bonus).length;
   return `<button class="card closecard" data-act="endday" data-d="${t}"><span class="cc-ic">🌙</span>
-    <div class="grow"><b>Tag abschließen</b><small>${n ? `Noch ${n} offen` : 'Alles eingetragen'}</small></div><span class="cc-go">›</span></button>`;
+    <div class="grow"><b>Tag beenden</b><small>${n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'} offen, dann` : 'Alles eingetragen, jetzt'} vier Fragen</small></div><span class="cc-go">›</span></button>`;
 }
+// Tag beenden in fünf Schritten: 1. Offenes eintragen, 2.–5. Fragen. Antworten liegen in S.days[d].j
+// ({ g: gut, s: scheiße, l: gelernt, b: besser als gestern 1/0/−1, w: warum }) und werden beim Tippen gespeichert.
+const JQ = [['g', 'Was war {t} gut?', 'Auch Kleines zählt'], ['s', 'Was war {t} scheiße?', 'Raus damit'], ['l', 'Habe ich {t} etwas gelernt?', 'Über mich, andere oder irgendwas']];
+const jOn = d => R(d).j || {};
+const jHas = d => { const j = R(d).j; return !!j && (!!(j.g || j.s || j.l || j.w) || j.b != null); };
 function endDaySheet(d, shHead) {
-  const rows = openRows(d), dp = dayPoints(d), isT = d === today();
-  return shHead(isT ? '🌙 Beende deinen Tag' : `🌅 ${esc(fmtD(d))} abschließen`)
-    + `<div class="ed-sum"><div class="ring" style="--p:${dp.all ? Math.min(1, dp.hit / dp.all) : 0}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
-      <div>${rows.length ? `<b>Noch ${rows.length} offen</b><small>dann ist der Tag <b style="color:var(--gold)">🌟 perfekt</b></small>` : '<b class="good">Alles eingetragen ✓</b><small>Du kannst den Tag abschließen</small>'}</div></div>`
+  const rows = openRows(d), must = rows.filter(r => !r.bonus).length, dp = dayPoints(d), isT = d === today(), n = UI.ed = clamp(UI.ed || 0, 0, 4), j = jOn(d), w = isT ? 'heute' : 'gestern';
+  const head = shHead(isT ? 'Tag beenden' : `${esc(fmtD(d))} beenden`) + `<div class="ed-st" role="img" aria-label="Schritt ${n + 1} von 5">${[0, 1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
+  const nav = (txt, act = 'ednext') => `<div class="btnrow ed-nav">${n ? '<button class="btn ghost" data-act="edback">Zurück</button>' : ''}<button class="btn" data-act="${act}">${txt}</button></div>`;
+  if (n === 0) return head + `<div class="ed-sum"><div class="ring" style="--p:${dp.all ? Math.min(1, dp.hit / dp.all) : 0}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
+      <div>${must ? `<b>Fehlt noch etwas?</b><small>${must === 1 ? 'Ein Eintrag ist' : `${must} Einträge sind`} offen</small>` : '<b class="good">Alles eingetragen ✓</b><small>Weiter mit deinen vier Fragen</small>'}</div></div>`
     + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
-    + `<button class="btn wide dark" data-act="yclose" style="margin-top:12px">${isT ? 'Tag abschließen' : 'Passt so, abschließen'}</button>`;
+    + nav(must ? 'Weiter, Rest bleibt offen' : 'Weiter');
+  if (n < 4) {
+    const [k, q, ph] = JQ[n - 1];
+    return head + `<div class="ed-q"><label for="jin">${q.replace('{t}', w)}</label><textarea id="jin" class="brain" rows="4" maxlength="1000" data-jq="${k}" placeholder="${ph}">${esc(j[k] || '')}</textarea>${nav(j[k] ? 'Weiter' : 'Überspringen')}</div>`;
+  }
+  const y = addDays(d, -1), st = startDate(), py = st && y >= st ? dayPoints(y) : null;
+  return head + `<div class="ed-q"><h4>${isT ? 'War ich heute besser als gestern?' : 'War ich gestern besser als am Tag davor?'}</h4>
+    ${py ? `<p class="muted">Deine Ziele: ${isT ? 'gestern' : 'am Tag davor'} ${py.hit} von ${py.all}, ${w} ${dp.hit} von ${dp.all}. Entscheiden tust du.</p>` : ''}
+    <div class="seg" role="group">${[[1, 'Ja'], [0, 'Gleich'], [-1, 'Nein']].map(([v, l]) => `<button class="${j.b === v ? 'on' : ''}" data-act="jbetter" data-v="${v}" aria-pressed="${j.b === v}">${l}</button>`).join('')}</div>
+    <textarea class="brain" rows="3" maxlength="1000" data-jq="w" aria-label="Woran lag es?" placeholder="Woran lag es?">${esc(j.w || '')}</textarea>${nav(R(d).closed ? 'Fertig' : 'Tag beenden', 'yclose')}</div>`;
+}
+// Antworten beim Tippen festhalten; geschrieben wird kurz danach und beim Verlassen
+let JT = 0;
+function jEdit(d) { return d === today() || yPending(d); }
+document.addEventListener('input', e => {
+  const k = e.target.dataset?.jq, d = UI.sheet?.kind === 'endday' && UI.sheet.date; if (!k || !d || !jEdit(d)) return;
+  const v = e.target.value.trim(), j = (W(d).j ||= {}); if (v) j[k] = v; else delete j[k];
+  const b = $('#sheet [data-act=ednext]'); if (b) b.textContent = v ? 'Weiter' : 'Überspringen';
+  clearTimeout(JT); JT = setTimeout(store, 400);
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(JT); store(); } });
+
+/* ---------- Rückblick auf die Abendfragen ---------- */
+const JSTOP = new Set(('aber alle allem allen aller alles also als am an ans auch auf aus bei beim bin bis bisschen bist da dabei dadurch dafür dagegen daher damit danach dann daran darauf darf das dass dazu dein deine dem den denn der des deshalb die dies diese diesem diesen dieser dieses doch dort du durch ein eine einem einen einer eines einfach eher eigentlich endlich er erst es etwas euch euer extrem fast für ganz ganze ganzen gar geht gegen gehabt gemacht genau genug gerade gern gerne gestern gewesen gibt ging gleich gut gute guten guter gutes hab habe haben halt hat hatte hatten hätte heute heut hier hin hinter ich ihm ihn ihr ihre im immer in ins irgendwie ist ja jede jeden jeder jedes jetzt kam kann kaum kein keine keinen keiner können könnte konnte lang lange länger leider machen macht mag mal man manchmal mehr mein meine meinem meinen meiner mich mir mit morgen morgens muss musste nach nicht nichts nie noch nun nur ob oder ohne richtig schlecht schlechte schon sehr sein seine seit selbst sich sie sind so sogar soll sollte sondern sonst tag tage tagen total trotz trotzdem über überhaupt um und uns unser unter viel viele vielen vielleicht vom von vor war waren warum was weg weil weiter wenig weniger wenn wer werde werden wie wieder will wir wird wirklich wo wollte worden wurde würde zeit ziemlich zu zum zur zwar zwei scheiße scheisse scheiß besser super okay abend abends mittag nachmittag uhr ne nen').split(' '));
+// Wörter, die an mindestens zwei Tagen vorkommen (jeder Tag zählt einmal)
+function jWords(ds, k) {
+  const m = new Map();
+  for (const d of ds) for (const [lo, w] of new Map([...(jOn(d)[k] || '').matchAll(/\p{L}{3,}/gu)].map(z => [z[0].toLowerCase(), z[0]]))) {
+    if (JSTOP.has(lo)) continue; const e = m.get(lo) || { w, n: 0 }; e.n++; if (/^\p{Lu}/u.test(w)) e.w = w; m.set(lo, e);
+  }
+  return [...m].filter(z => z[1].n > 1).sort((a, b) => b[1].n - a[1].n || (a[0] < b[0] ? -1 : 1)).slice(0, 8).map(([lo, e]) => ({ lo, ...e }));
+}
+const jDays = () => Object.keys(S.days).filter(jHas).sort();
+const jHit = (t, lo) => [...(t || '').matchAll(/\p{L}{3,}/gu)].some(z => z[0].toLowerCase() === lo);
+function jRange() { const r = UI.jrg || 'm', t = today(), all = jDays(); return r === 'm' ? all.filter(d => d > addDays(t, -30)) : r === 'y' ? all.filter(d => d.slice(0, 4) === t.slice(0, 4)) : all; }
+function journalHTML(shHead) {
+  const all = jDays(), ds = jRange(), k = UI.jk || 'l', n = v => ds.filter(d => jOn(d).b === v).length, up = n(1), eq = n(0), dn = n(-1), sum = up + eq + dn;
+  const seg = (cur, act, l) => `<div class="seg">${l.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
+  let h = shHead('Meine Tage im Rückblick') + seg(UI.jrg || 'm', 'jrange', [['m', '30 Tage'], ['y', today().slice(0, 4)], ['a', 'Alles']]);
+  if (!ds.length) return h + `<div class="empty">${all.length ? 'In diesem Zeitraum gibt es keine Antworten.' : 'Hier sammeln sich deine Antworten, sobald du abends deinen Tag beendest.'}</div>`;
+  if (sum) h += `<div class="jr-b"><b>An ${up} von ${sum} Tagen besser als am Vortag</b><span class="jr-bar" aria-hidden="true">${[[up, 'u'], [eq, 'e'], [dn, 'd']].map(([v, c]) => v ? `<i class="${c}" style="flex:${v}"></i>` : '').join('')}</span><small>${up} besser, ${eq} gleich, ${dn} schlechter</small></div>`;
+  // Was an besseren Tagen anders war – erst ab 5 Tagen je Seite, sonst wäre es Zufall
+  const A = ds.filter(d => jOn(d).b === 1), B = ds.filter(d => jOn(d).b != null && jOn(d).b !== 1);
+  if (A.length >= 5 && B.length >= 5) {
+    const av = (l, f) => { const v = l.map(f).filter(z => z != null && z > 0); return v.length >= 5 ? v.reduce((a, z) => a + z, 0) / v.length : null; };
+    const f = [['Schlaf', d => R(d).sleepH, v => `${nf(v, 1)} h`, .3], ['Schritte', stepsOf, v => nf(Math.round(v / 100) * 100), 800], ['Ziele geschafft', d => { const p = dayPoints(d); return p.all ? p.hit / p.all * 100 : null; }, v => `${nf(v)} %`, 8]]
+      .map(([l, g, fm, tol]) => { const a = av(A, g), b = av(B, g); return a != null && b != null && Math.abs(a - b) >= tol ? `<li>${l}: <b>${fm(a)}</b>, sonst ${fm(b)}</li>` : ''; }).join('');
+    if (f) h += `<div class="jr-d"><b>An deinen besseren Tagen</b><ul>${f}</ul></div>`;
+  }
+  const L = { g: 'Gut', s: 'Scheiße', l: 'Gelernt' }, ws = jWords(ds, k), tag = ws.some(z => z.lo === UI.jt) ? UI.jt : null;
+  h += seg(k, 'jkind', Object.entries(L));
+  if (ws.length) h += `<p class="jr-t">Kam öfter vor</p><div class="quick jr-w">${ws.map(z => `<button class="${tag === z.lo ? 'on' : ''}" data-act="jtag" data-v="${esc(z.lo)}" aria-pressed="${tag === z.lo}">${esc(z.w)} ${z.n}×</button>`).join('')}</div>`;
+  const list = ds.filter(d => jOn(d)[k] && (!tag || jHit(jOn(d)[k], tag))).reverse(), max = UI.jall ? list.length : 20;
+  h += list.length ? list.slice(0, max).map(d => `<div class="jr-e"><small>${esc(fmtD(d, { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' }))}</small><p>${esc(jOn(d)[k])}</p></div>`).join('') : '<div class="empty">Dazu hast du noch nichts geschrieben.</div>';
+  if (list.length > max) h += `<button class="btn ghost wide" data-act="jmore">Alle ${list.length} anzeigen</button>`;
+  return h + '<button class="btn ghost wide" data-act="jcopy" style="margin-top:12px">Diesen Zeitraum als Text kopieren</button>';
+}
+function jText(ds) {
+  return ds.map(d => { const j = jOn(d); return [fmtD(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), j.g && 'Gut: ' + j.g, j.s && 'Scheiße: ' + j.s, j.l && 'Gelernt: ' + j.l, j.b != null && `Besser als am Vortag: ${j.b > 0 ? 'ja' : j.b < 0 ? 'nein' : 'gleich'}${j.w ? ', ' + j.w : ''}`, j.b == null && j.w && 'Notiz: ' + j.w].filter(Boolean).join('\n'); }).join('\n\n');
+}
+function journalCard() {
+  const ds = jDays(), last = ds.filter(d => jOn(d).l).at(-1);
+  return secHead('Meine Tage', ds.length ? `${ds.length} ${ds.length === 1 ? 'Tag' : 'Tage'} beantwortet` : '') + `<div class="card">${last ? `<p class="jr-l"><small>Zuletzt gelernt, ${esc(fmtD(last, { day: 'numeric', month: 'long' }))}</small>${esc(jOn(last).l)}</p>` : `<p class="muted" style="margin:0 0 12px">${ds.length ? 'Was gut war, was nicht und was du gelernt hast.' : 'Beende abends deinen Tag mit vier Fragen. Hier siehst du dann, was dich beschäftigt hat und woran du gewachsen bist.'}</p>`}
+    ${ds.length ? '<button class="btn ghost wide" data-act="journal">Rückblick öffnen</button>' : ''}</div>`;
 }
 
+function edGo(n) { UI.ed = (UI.ed || 0) + n; document.activeElement?.blur?.(); renderSheet(); const el = $('#sheet .sh'); if (el) el.scrollTop = 0; }
 function yAfter() { if (UI.sheet?.kind === 'endday') renderSheet(); }
 
 // 159 Tage → "22 Wo. 5 T."
@@ -1458,6 +1524,7 @@ function recapHTML(d) {
   const open = d === today() && !(S.photoDays?.[d] > 0);
   return `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg${tr ? ' pro Woche im Trend' : ''}</i></b><span>${w && b ? `${tr ? 'Waage: ' : ''}${nf(w.kg, 1)} kg heute, ${nf(b.kg, 1)} kg am ${esc(short(b.date))}`.replace(' heute', d === today() ? ' heute' : '') : ''}</span>${tr ? `<span>Trendgewicht: <b>${nf(tr.kg, 1)} kg</b></span>` : ''}</div>
     ${days.length ? `<p class="rc-s">${esc(short(days[0]))} bis ${esc(short(days.at(-1)))}: <b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'}</p>${rows.map(q => q.html).join('')}<p class="rc-tip">${tip}</p>` : ''}
+    ${days.some(jHas) ? `<button class="pc-link" data-act="journal">${(z => z ? `An ${z} ${z === 1 ? 'Tag' : 'Tagen'} besser als am Vortag. ` : '')(days.filter(z => jOn(z).b === 1).length)}Antworten ansehen</button>` : ''}
     ${open ? '<button class="btn wide" data-act="camera">Fortschrittsfoto aufnehmen</button>' : ''}
     <div class="btnrow"><button class="btn ghost" data-act="export">Backup speichern</button><button class="btn ${open ? 'ghost' : ''}" data-act="sheetclose">Fertig</button></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">${S.lastBackup ? `Letztes Backup: ${esc(short(S.lastBackup))}` : 'Noch kein Backup gespeichert'}</p>`;
@@ -1481,6 +1548,8 @@ function vFortschritt() {
     if (recapDate()) h += `<button class="btn ghost wide" data-act="recap" style="margin-top:10px">Letzten Wochenrückblick ansehen</button>`;
   } else h += emptyState('⚖️', 'Noch kein Gewicht eingetragen', 'Trag oben dein Startgewicht ein. Damit beginnt die Zielkurve.');
   h += `</div>`;
+
+  h += journalCard();
 
   // Schritte & Schlaf: Tagesbalken, Ø-Linie, Ziellinie, Zeitraum wählbar
   const rng = UI.rng || 7, rngSel = `<div class="rng">${[[7, '7 T'], [30, '30 T'], [90, '90 T']].map(([v, l]) => `<button class="${rng === v ? 'on' : ''}" data-act="rng" data-n="${v}">${l}</button>`).join('')}</div>`;
@@ -1578,7 +1647,7 @@ function vMehr() {
   h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Erinnerungen</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Erinnerungen</span>
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
-    ${[['remind.time', S.remind?.time || '22:00', '🌙 Beende deinen Tag', 'ab dann auch die Karte „Tag abschließen“'],
+    ${[['remind.time', S.remind?.time || '22:00', '🌙 Beende deinen Tag', 'ab dann auch der Knopf „Tag beenden“'],
        ['remind.morning', S.remind?.morning || '06:00', '🌅 Gestern abschließen', 'nur wenn gestern noch offen ist'],
        ['remind.lock', yLock(), '🔒 Gestern ist verfallen', 'ab dann ist gestern gesperrt']].map(([k, v, t, sub]) =>
       `<div class="inrow" style="align-items:center;margin-top:8px"><span class="grow">${t}<br><small class="muted">${sub}</small></span><input type="time" data-set="${k}" value="${esc(v)}" style="max-width:110px"></div>`).join('')}
@@ -1690,7 +1759,7 @@ function drawChart(el, c) {
    Mahlzeiten-Sheet
    ========================================================= */
 function openSheet(s) { UI.sheet = s; renderSheet(); }
-function closeSheet() { const back = UI.sheet?.fromEnd && UI.cd; UI.sheet = back ? { kind: 'endday', date: UI.cd } : null; renderSheet(); }
+function closeSheet() { const back = UI.sheet?.fromEnd && UI.cd; if (back && SEL !== today()) { SEL = today(); render(); } UI.sheet = back ? { kind: 'endday', date: UI.cd } : null; renderSheet(); }
 function mealCalc(base, factor) { return { kcal: Math.round(base.kcal * factor), p: r1(base.p * factor), f: r1(base.f * factor), c: r1(base.c * factor) }; }
 function prevHTML(v) { return `<div class="prev"><div><b>${nf(v.kcal)}</b><small>kcal</small></div><div><b>${nf(v.p, 1)}</b><small>Eiweiß</small></div><div><b>${nf(v.f, 1)}</b><small>Fett</small></div><div><b>${nf(v.c, 1)}</b><small>KH</small></div></div>`; }
 function foodListHTML() {
@@ -1831,6 +1900,8 @@ function renderSheet() {
       + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP (bezahlt zum Wochenende), jede Zusatzeinheit (an jedem Tag möglich) bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
+  } else if (s.kind === 'journal') {
+    body = journalHTML(shHead);
   } else if (s.kind === 'cmp') {
     body = `<div class="sh-h"><h3>Vorher / Nachher</h3><button class="mini" data-act="sheetclose" style="font-size:22px">✕</button></div>
       <div class="cmp">${s.items.map(p => `<div><img src="${p.url}" alt=""><div>${fmtD(p.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</div></div>`).join('')}</div>`;
@@ -2051,7 +2122,7 @@ const ACT = {
   pause: () => commit(() => { const x = W(SEL); x.pause = !x.pause; }),
   ywater: b => { const y = cdate(); commit(() => { const x = W(y); x.water = Math.max(0, x.water + +b.dataset.n); }, true, y); yAfter(); },
   ymeal: () => openSheet({ kind: 'meal', fromEnd: true, date: cdate(), tab: S.mealTpls.length ? 'tpl' : 'food', q: '', food: null, grams: 100, tpl: null, portion: 1, newType: 'food' }),
-  ytrain: () => { SEL = cdate(); TAB = 'heute'; openSheet({ kind: 'qtrain' }); },
+  ytrain: () => { SEL = cdate(); TAB = 'heute'; openSheet({ kind: 'qtrain', fromEnd: true }); },
   trainhome: () => { TAB = 'heute'; openSheet({ kind: 'qtrain' }); },
   supps: () => commit(() => { const x = W(SEL); x.supps = !x.supps; }),
   ysupps: () => { const y = cdate(); commit(() => { W(y).supps = true; }, true, y); yAfter(); },
@@ -2107,7 +2178,7 @@ const ACT = {
   savesleep: () => { const v = num($('#sleepIn').value); commit(() => { W(SEL).sleepH = v == null ? null : clamp(v, 0, 16); }); closeSheet(); },
   sleepset: b => commit(() => { W(SEL).sleepH = +b.dataset.n; }),
   gotoday: () => { SEL = today(); render(); scrollTo(0, 0); },
-  endday: b => openSheet({ kind: 'endday', date: b.dataset.d }),
+  endday: b => { UI.ed = 0; openSheet({ kind: 'endday', date: b.dataset.d }); },
   remindtoggle: () => enableReminder(!S.remind?.on),
   settheme: b => { UI.themePv = null; S.theme = b.dataset.id; save(); render(); },
   // Gesperrtes Design nur ansehen: gilt bis zum Neustart, nichts wird gespeichert
@@ -2118,12 +2189,23 @@ const ACT = {
       const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } }
     render(); },
   yclose: () => {
-    const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), n = openRows(d).length, isT = d === today();
-    if (n && !confirm(`${isT ? 'Heute' : 'Gestern'} ${n === 1 ? 'ist noch 1 Aufgabe' : `sind noch ${n} Aufgaben`} offen. Trotzdem abschließen?`)) return;
+    const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), isT = d === today();
+    clearTimeout(JT);
+    if (!jEdit(d) && !R(d).closed) { closeSheet(); render(); return toast(LOCK_MSG()); }
+    if (R(d).closed) { store(); UI.sheet = null; UI.cd = null; return render(), renderSheet(); }
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
-    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} abgeschlossen · ${dp.hit}/${dp.all} Ziele${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
+    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} beendet · ${dp.hit}/${dp.all} Ziele${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
     if (durchTest(d)) confetti(); render(); if (isT) maybeRecap();
   },
+  ednext: () => { clearTimeout(JT); store(); edGo(1); },
+  edback: () => { clearTimeout(JT); store(); edGo(-1); },
+  jbetter: b => { const d = UI.sheet.date; if (!jEdit(d)) return toast(LOCK_MSG()); const j = (W(d).j ||= {}), v = +b.dataset.v; if (j.b === v) delete j.b; else j.b = v; store(); renderSheet(); },
+  journal: () => { UI.jt = null; UI.jall = false; openSheet({ kind: 'journal' }); },
+  jrange: b => { UI.jrg = b.dataset.v; UI.jt = null; UI.jall = false; renderSheet(); },
+  jkind: b => { UI.jk = b.dataset.v; UI.jt = null; UI.jall = false; renderSheet(); },
+  jtag: b => { UI.jt = UI.jt === b.dataset.v ? null : b.dataset.v; renderSheet(); },
+  jmore: () => { UI.jall = true; renderSheet(); },
+  jcopy: async () => { try { await navigator.clipboard.writeText(jText(jRange())); toast('Kopiert', 'pts'); } catch (e) { toast('Kopieren hat nicht geklappt.'); } },
   ytoggle: () => { UI.yExpand = !UI.yExpand; render(); },
   addweight: b => {
     const kg = num(b.closest('.inrow').querySelector('input').value);
@@ -2417,27 +2499,25 @@ function setSetting(t) {
   t.tagName === 'SELECT' ? render() : scheduleRender();
 }
 
-// Vergangene Tage sind zu. Ausnahme: gestern (noch nicht abgeschlossen) Wasser und Schritte.
+// Vergangene Tage sind zu. Ausnahme: gestern bis zur Sperrzeit, solange es nicht abgeschlossen ist.
 const DAY_ACT = new Set(['manmeal', 'xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
   'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exstep', 'exadd', 'exren', 'exdel', 'tread',
   'ridemode', 'ridedone', 'rideundo', 'addmeal', 'pickfood', 'picktpl', 'savenew', 'stdday', 'copyday', 'delmeal']);
 const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 'ridef', 'photo', 'yphoto']);
-const LATE = { water: 'water', glass: 'water', ywater: 'water', savesteps: 'steps', steps: 'steps', ysteps: 'steps' };
-function canEdit(d, kind) {
-  if (d >= today()) return true;
-  return d === addDays(today(), -1) && !R(d).closed && yGrace() && (kind === 'water' || kind === 'steps');
-}
+// Bis zur Sperrzeit lässt sich gestern komplett nachtragen – nur Planänderungen nicht mehr
+const NOLATE = new Set(['planreset', 'moveto', 'moveskip', 'plan']);
+function canEdit(d, name) { return d >= today() || (yPending(d) && !NOLATE.has(name)); }
 function editDate(name) { return name[0] === 'y' && UI.sheet?.kind === 'endday' ? UI.sheet.date : SEL; }
-const LOCK_MSG = () => `🔒 Vergangene Tage sind abgeschlossen. Wasser und Schritte von gestern gehen bis ${yLock()} Uhr.`;
+const LOCK_MSG = () => `🔒 Dieser Tag ist zu. Gestern lässt sich bis ${yLock()} Uhr nachtragen, solange du ihn nicht beendet hast.`;
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const n = b.dataset.act, fn = ACT[n];
-  if (fn && DAY_ACT.has(n) && !canEdit(editDate(n), LATE[n])) { e.preventDefault(); return toast(LOCK_MSG()); }
+  if (fn && DAY_ACT.has(n) && !canEdit(editDate(n), n)) { e.preventDefault(); return toast(LOCK_MSG()); }
   if (fn) { e.preventDefault(); fn(b, e); }
 });
 document.addEventListener('change', e => {
   const t = e.target, n = t.dataset.chg;
-  if (n && DAY_CHG.has(n) && !canEdit(editDate(n), LATE[n])) { toast(LOCK_MSG()); render(); return; }
+  if (n && DAY_CHG.has(n) && !canEdit(editDate(n), n)) { toast(LOCK_MSG()); render(); return; }
   if (t.dataset.chg) CHG[t.dataset.chg]?.(t);
   else if (t.dataset.set) setSetting(t);
 });
@@ -2532,13 +2612,13 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // Bei offener/im Hintergrund laufender App feuert ein Timer; zusätzlich prüft Periodic Sync (Android-Chrome, installierte App).
 const REM_URL = 'zk-reminder.json';
 // Drei Erinnerungen: abends „Beende deinen Tag“ (einstellbar, Standard 22:00),
-// 6:00 „Gestern abschließen“, 10:00 „Gestern ist verfallen“ (danach nicht mehr änderbar)
+// 6:00 „Gestern abschließen“, 8:00 „Gestern ist verfallen“ (danach nicht mehr änderbar)
 const hm = v => { const [a, b] = v.split(':').map(Number); return a * 60 + b; };
 const remKinds = () => [
   { k: 'eve', at: S.remind?.time || '22:00', d: today(), title: '🌙 Beende deinen Tag', url: './#abschluss',
-    body: d => { const n = openRows(d).length; return n ? `${n} Aufgaben offen. Schritte, Wasser & Co. eintragen und abschließen.` : 'Alles eingetragen. Nur noch abschließen.'; } },
+    body: d => { const n = openRows(d).filter(r => !r.bonus).length; return n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'} offen, danach deine vier Fragen.` : 'Alles eingetragen. Jetzt noch deine vier Fragen.'; } },
   { k: 'morn', at: S.remind?.morning || '06:00', d: addDays(today(), -1), title: '🌅 Gestern abschließen', url: './#abschluss',
-    body: () => `Bis ${yLock()} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.` },
+    body: () => `Bis ${yLock()} Uhr kannst du alles von gestern nachtragen und deine Fragen beantworten.` },
   { k: 'lapse', at: yLock(), d: addDays(today(), -1), title: '🔒 Gestern ist verfallen', url: './',
     body: () => 'Gestern wurde nicht abgeschlossen. Die Eingaben bleiben so und lassen sich nicht mehr ändern.' },
 ];
@@ -2587,7 +2667,7 @@ function openFromHash() {
   if (location.hash !== '#abschluss') return;
   history.replaceState(null, '', location.pathname);
   const t = today(), yo = yesterdayOpen(), d = yo ? yo.y : t;
-  TAB = 'heute'; SEL = t; render(); openSheet({ kind: 'endday', date: d });
+  TAB = 'heute'; SEL = t; UI.ed = 0; render(); openSheet({ kind: 'endday', date: d });
 }
 window.addEventListener('hashchange', openFromHash);
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'abschluss') { location.hash = 'abschluss'; openFromHash(); } else if (e.data === 'open') { TAB = 'heute'; SEL = today(); render(); } });

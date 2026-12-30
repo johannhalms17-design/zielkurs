@@ -1331,3 +1331,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 html,body{touch-action:pan-x pan-y}
 .rc-w b i{font-size:16px}
 .quick.wm{flex-wrap:wrap}
+/* Tag beenden in Schritten */
+.ed-st{display:flex;gap:6px;margin:-4px 0 18px}.ed-st i{flex:1;height:4px;border-radius:2px;background:var(--track)}.ed-st i.on{background:var(--c-amber)}
+.ed-q{min-height:52vh}.ed-q label,.ed-q h4{display:block;margin:0 0 12px;font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-.01em}.ed-q p{margin:0 0 14px;font-size:14px}
+.ed-q .brain{display:block}.ed-nav{margin-top:14px}.ed-nav .btn{flex:1}.ed-nav .btn.ghost{flex:0 0 auto}
+button.closedline{display:block;width:100%;background:none;border:0;font:inherit;font-size:13px;padding:12px;cursor:pointer}
+/* Rückblick auf die Abendfragen */
+.jr-b{margin:4px 0 18px}.jr-b b,.jr-b small{display:block}.jr-b small{color:var(--muted);font-size:13px}.jr-bar{display:flex;gap:2px;height:10px;margin:8px 0 6px}.jr-bar i{border-radius:3px;background:rgba(255,255,255,.28)}.jr-bar i.u{background:var(--c-amber)}.jr-bar i.d{background:#a5341f}
+.jr-d{margin:0 0 18px}.jr-d ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:14px}.jr-d li b{color:var(--text)}
+.jr-t{margin:0 0 6px;font-size:13px;color:var(--muted)}.quick.jr-w{justify-content:flex-start;margin-bottom:10px}
+.jr-e{border-top:1px solid var(--ln);padding:10px 0}.jr-e small,.jr-l small{display:block;color:var(--muted);font-size:13px}.jr-e p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.jr-l{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}

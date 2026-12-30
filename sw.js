@@ -1,7 +1,7 @@
 // Start sofort aus dem Cache, auch ohne oder mit schlechtem Netz. Eine neue Version wird im Hintergrund komplett geladen
 // (neue Nummer in CACHE) und übernimmt erst, wenn alle Dateien da sind.
-const CACHE = 'zielkurs-v124';
-const FILES = ['./', 'index.html', 'styles.css?v=124', 'app.js?v=124', 'ph.js?v=124', 'manifest.webmanifest', 'icons/fokus2-192.png', 'icons/fokus2-512.png', 'icons/fokus2-maske-192.png', 'icons/fokus2-maske-512.png', 'icons/fokus2-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2'];
+const CACHE = 'zielkurs-v125';
+const FILES = ['./', 'index.html', 'styles.css?v=125', 'app.js?v=125', 'ph.js?v=125', 'manifest.webmanifest', 'icons/fokus2-192.png', 'icons/fokus2-512.png', 'icons/fokus2-maske-192.png', 'icons/fokus2-maske-512.png', 'icons/fokus2-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2', 'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2'];
 
 const VER = CACHE.split('-v')[1];
 self.addEventListener('install', e => {
@@ -46,12 +46,12 @@ self.addEventListener('periodicsync', e => {
     const c = await caches.open('zielkurs-state'), r = await c.match('zk-reminder.json');
     if (!r) return;
     const info = await r.json(), now = new Date(), t = ymd(now), yd = new Date(now); yd.setDate(yd.getDate() - 1);
-    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), until = info.lock ? hmin(info.lock) : (info.until ?? 10) * 60, lockTxt = info.lock || `${until / 60}:00`;
+    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), until = info.lock ? hmin(info.lock) : (info.until ?? 8) * 60, lockTxt = info.lock || `${until / 60}:00`;
     if (!info.on) return;
     const sent = info.sent || {}, open = d => !(info.closedDays || []).includes(d) && info.start && info.start <= d;
     const list = [
-      { k: 'eve', from: hmin(info.time || '22:00'), to: 24 * 60, d: t, title: '🌙 Beende deinen Tag', body: 'Schritte, Wasser & Co. eintragen und abschließen.', url: './#abschluss', tag: 'endday' },
-      { k: 'morn', from: hmin(info.morning || '06:00'), to: until, d: y, title: '🌅 Gestern abschließen', body: `Bis ${lockTxt} Uhr kannst du Wasser und Schritte von gestern nachtragen und den Tag abschließen.`, url: './#abschluss', tag: 'endday' },
+      { k: 'eve', from: hmin(info.time || '22:00'), to: 24 * 60, d: t, title: '🌙 Beende deinen Tag', body: 'Kurz eintragen, was fehlt, danach deine vier Fragen.', url: './#abschluss', tag: 'endday' },
+      { k: 'morn', from: hmin(info.morning || '06:00'), to: until, d: y, title: '🌅 Gestern abschließen', body: `Bis ${lockTxt} Uhr kannst du alles von gestern nachtragen und deine Fragen beantworten.`, url: './#abschluss', tag: 'endday' },
       { k: 'lapse', from: until, to: until + 4 * 60, d: y, title: '🔒 Gestern ist verfallen', body: 'Gestern wurde nicht abgeschlossen. Die Eingaben bleiben so und lassen sich nicht mehr ändern.', url: './', tag: 'lapse' },
     ];
     let changed = false;

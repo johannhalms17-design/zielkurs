@@ -167,7 +167,7 @@ let BOOTED = false;
 
 let SEL = today();
 // Aktueller Reiter bleibt beim Neuladen erhalten (nur für diesen Browser-Tab/diese App-Sitzung)
-let TAB = (() => { try { const t = sessionStorage.getItem('zk-tab'); return ['heute', 'essen', 'training', 'fortschritt', 'mehr'].includes(t) ? t : 'heute'; } catch (e) { return 'heute'; } })();
+let TAB = (() => { try { const t = sessionStorage.getItem('zk-tab'); return ['heute', 'todo', 'essen', 'training', 'fortschritt', 'mehr'].includes(t) ? t : 'heute'; } catch (e) { return 'heute'; } })();
 const UI = { sheet: null, exSel: null, cmp: [], open: new Set() };
 let CHARTS = {};
 let DIRTY = false;
@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 114;
+const APP_BUILD = 115;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -580,7 +580,7 @@ function render() {
   DIRTY = false;
   applyTheme();
   $('#top').innerHTML = headerHTML();
-  const pastBar = SEL !== today() && TAB !== 'mehr'
+  const pastBar = SEL !== today() && TAB !== 'mehr' && TAB !== 'todo'
     ? `<div class="pastbar"><span>🔒 <b>${SEL === addDays(today(), -1) ? 'Gestern' : esc(fmtD(SEL))}</b> – nur zum Ansehen${canEdit(SEL, 'water') ? ' · Wasser & Schritte gehen noch' : ''}</span><button class="btn sm" data-act="gotoday">Zu heute</button></div>` : '';
   try { sessionStorage.setItem('zk-tab', TAB); } catch (e) { }
   const view = $('#view'), vk = TAB + SEL;
@@ -647,9 +647,9 @@ function vHeute(d) {
   // „Gestern abschließen“ ist morgens dringend und steht oben; „Tag abschließen“ folgt am Abend unter den Zielen
   const cc = d === today() ? closeCard() : '', ccTop = cc.includes('closecard warn');
   if (ccTop) h += cc;
-  // Schlank: nur Ziel, Tagesziele, Quests. Die Planer-Karten (Kopf frei, Top 3, Lesen …), der Wochenkalender
+  // Schlank: nur Kernzahlen zum Gewicht, Tagesziele, Quests (Ziele stehen unter Fortschritt). Die Planer-Karten (Kopf frei, Top 3, Lesen …), der Wochenkalender
   // und der 2027-Bereich sind nur ausgeblendet: Code und Daten (S.planner) bleiben erhalten.
-  h += greetHTML(d, dp) + countdownBar();
+  h += greetHTML(d, dp) + weightNumbers();
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += dayCard(d, dp, x, t, g);
@@ -759,6 +759,25 @@ function dayStrip(d) {
     })()}</span></div></div>`;
 }
 const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:${clamp(p, 0, 1)};--c:${col};--s:${size}px"><span>${inner}</span></span>`;
+// Kernzahlen oben auf Heute: abgenommen, Start, aktuell, Zielgewicht des nächsten Ziels, Tempo. Antippen öffnet die Ziele.
+function weightNumbers() {
+  const ws = sortedW(), t = today(); if (!ws.length) return '';
+  const first = ws[0], last = ws.at(-1), lost = first.kg - last.kg;
+  const goal = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).find(e => e.isGoal && e.date >= t && eventTarget(e) != null);
+  const tg = goal ? eventTarget(goal) : null, need = tg != null ? first.kg - tg : null, rest = tg != null ? last.kg - tg : null;
+  const wk = goal ? diffDays(t, goal.date) / 7 : 0, perWk = rest > 0 && wk > 0 ? rest / wk : null;
+  // Tempo wie in der Ziele-Karte: letzte vier Wochen, ab 7 Tagen Abstand
+  const ref = ws.filter(w => diffDays(w.date, last.date) >= 21).at(-1) || first, span = diffDays(ref.date, last.date);
+  const rate = span >= 7 ? (ref.kg - last.kg) / (span / 7) : null;
+  const cell = (l, v, sub = '') => `<div><small>${l}</small><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  return `<button class="card wnum" data-act="goto" data-to="fortschritt:#sec-goals">
+    <div class="wn-top"><div><small>${lost < 0 ? 'Zugenommen' : 'Abgenommen'}</small><b class="wn-big">${nf(Math.abs(lost), 1)}<i> kg</i></b></div>
+      ${rest == null ? '' : `<div class="wn-rest"><small>${rest > 0 ? 'Noch' : 'Zielgewicht'}</small><b>${rest > 0 ? `${nf(rest, 1)} kg` : '✓ erreicht'}</b></div>`}</div>
+    ${need > 0 ? bar(Math.max(0, lost), need) : ''}
+    <div class="wn-row">${cell('Start', nf(first.kg, 1), esc(fmtD(first.date, { day: 'numeric', month: 'short' })))}${cell('Aktuell', nf(last.kg, 1), esc(fmtD(last.date, { day: 'numeric', month: 'short' })))}${tg == null ? '' : cell('Ziel', nf(tg, 1), `bis ${esc(fmtD(goal.date, { day: 'numeric', month: 'short' }))}`)}</div>
+    ${perWk == null ? '' : `<div class="wn-pace">${rate == null ? '' : `<span>Tempo <b>${rate < 0 ? '+' : ''}${nf(Math.abs(rate), 2)} kg/Woche</b></span>`}<span>nötig <b>${nf(perWk, 2)} kg/Woche</b></span></div>`}
+  </button>`;
+}
 function weightTile(d) {
   const ws = sortedW();
   if (!ws.length) return `<button class="tile t-weight glow" data-act="sheet" data-k="weigh">
@@ -1314,7 +1333,7 @@ function rideCard(x) {
 function chart(id, cfg) { CHARTS[id] = cfg; return `<div class="chart" id="${id}"></div>`; }
 function vFortschritt() {
   const ws = sortedW(), last = ws.at(-1), t = today();
-  let h = secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
+  let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals"', 'id="sec-goals" class="card goals"');
   h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht & Zielkurve</b><span>−${nf(S.lossPerWeek, 2)} kg/Woche</span></div>`;
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
@@ -1418,7 +1437,7 @@ function vMehr() {
   return h;
 }
 
-const VIEWS = { heute: vHeute, essen: vEssen, training: vTraining, fortschritt: vFortschritt, mehr: vMehr };
+const VIEWS = { heute: vHeute, todo: vTodo, essen: vEssen, training: vTraining, fortschritt: vFortschritt, mehr: vMehr };
 
 /* =========================================================
    Diagramme (SVG, mit Hover/Touch-Tooltip)
@@ -2494,6 +2513,19 @@ function readCard(d, x) {
 function checkinCard(d, x) {
   const row = (k, lbl, names) => `<div class="ci-l">${lbl}</div><div class="ci-r">${names.map((nm, i) => `<button class="ci ${x[k] === i + 1 ? 'on' : ''}" data-act="ci" data-k="${k}" data-v="${i + 1}" aria-pressed="${x[k] === i + 1}"><span class="ci-bars">${[1, 2, 3, 4, 5].map(j => `<i class="${j <= i + 1 ? 'f' : ''}"></i>`).join('')}</span><small>${nm}</small></button>`).join('')}</div>`;
   return pc('check', '⚡', 'Check-in', '', row('mood', 'Stimmung', ['Mies', 'Schwach', 'Okay', 'Gut', 'Super']) + row('energy', 'Energie', ['Leer', 'Niedrig', 'Stabil', 'Hoch', 'Voll']));
+}
+// Jahreskacheln: jede Kachel ein Tag, vergangene Tage füllen sich von selbst (laufendes Jahr)
+function yearGrid() {
+  const t = today(), y = parse(t).getFullYear(), len = diffDays(`${y}-01-01`, `${y + 1}-01-01`), past = diffDays(`${y}-01-01`, t);
+  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card" role="img" aria-label="${past} von ${len} Tagen geschafft"><div class="yg">${Array.from({ length: len }, (_, i) => `<i class="${i < past ? 'on' : i === past ? 'now' : ''}"></i>`).join('')}</div></div>`;
+}
+// To-do-Reiter: eine einfache Liste (S.planner.list), ohne Termine und Sortieren
+function vTodo() {
+  const l = PL().list, open = l.filter(z => !z.done), done = l.filter(z => z.done);
+  const row = z => `<div class="tk ${z.done ? 'on' : ''}">${ckBtn(z.done, 'listtog', `data-id="${z.id}"`)}<span class="tk-t">${esc(z.t)}</span><button class="tk-x" data-act="listdel" data-id="${z.id}" aria-label="Löschen">✕</button></div>`;
+  return secHead('To-dos', open.length ? `${open.length} offen` : '') + `<div class="card todo"><div class="pin-row"><input id="listin" class="pin" placeholder="Was steht an?" aria-label="Neues To-do" enterkeyhint="done" autocomplete="off"><button class="pin-b" data-act="listadd" aria-label="Hinzufügen">+</button></div>
+    ${open.length ? `<div class="tl">${open.map(row).join('')}</div>` : `<p class="pc-empty">${done.length ? 'Alles erledigt.' : 'Noch nichts notiert.'}</p>`}</div>`
+    + (done.length ? secHead('Erledigt', String(done.length)) + `<div class="card todo"><div class="tl">${done.map(row).join('')}</div><button class="pc-link" data-act="listclear">Erledigte entfernen</button></div>` : '');
 }
 function listCard(d) {
   const l = PL().list, open = l.filter(z => !z.done), done = l.filter(z => z.done);

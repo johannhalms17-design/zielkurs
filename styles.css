@@ -1257,3 +1257,20 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 .wd-tag,.ex.done .chk,.chk.on{color:var(--ink-dark)}
 :root{--violet:var(--c-amber)}
 .wd.st-pre{opacity:.45}
+/* To-do-Reiter, sechs Reiter unten */
+#tabs button{min-width:0;font-size:11px}
+#tabs button span{max-width:100%}
+.todo .tl{margin-top:8px}.todo .tk-x{min-width:40px;min-height:40px}.todo .pc-empty{margin:14px 2px 2px}
+/* Kernzahlen auf Heute */
+.wnum{display:block;width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer;padding:18px}
+.wnum small{display:block;font-size:12.5px;color:var(--muted)}
+.wn-top{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
+.wn-big{display:block;font-family:var(--num);font-weight:700;font-size:64px;line-height:.95;color:var(--c-amber2)}
+.wn-big i{font-style:normal;font-size:.4em;font-weight:600;color:var(--muted)}
+.wn-rest{text-align:right}.wn-rest b{font-family:var(--num);font-size:28px;line-height:1.1}
+.wn-row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:14px}
+.wn-row b{display:block;font-family:var(--num);font-size:28px;line-height:1.15}
+.wn-row>div+div{border-left:1px solid var(--ln);padding-left:14px}
+.wn-pace{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ln);font-size:13px;color:var(--muted)}
+.wn-pace b{color:var(--text)}
+.closecard.warn,.closecard.warn *{color:var(--ink-dark)!important}

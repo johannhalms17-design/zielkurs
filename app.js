@@ -410,7 +410,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 116;
+const APP_BUILD = 117;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -585,7 +585,7 @@ function render() {
   try { sessionStorage.setItem('zk-tab', TAB); } catch (e) { }
   const view = $('#view'), vk = TAB + SEL;
   view.classList.toggle('anim', vk !== UI.lastView); UI.lastView = vk; // Einblenden nur beim Wechsel, nicht bei jedem Haken
-  const sy = window.scrollY, same = vk === UI.lastViewK, RSEL = '.mring,.ring';
+  const sy = window.scrollY, same = vk === UI.lastViewK, RSEL = '.mring,.ring,.stg';
   // Kreise bauen sich auf: beim Öffnen von 0, nach einer Eingabe vom alten Stand zum neuen
   const oldP = same ? [...view.querySelectorAll(RSEL)].map(e => e.style.getPropertyValue('--p')) : [];
   view.innerHTML = pastBar + VIEWS[TAB](SEL);
@@ -830,18 +830,21 @@ function dayCard(d, dp, x, t, g, compact = false) {
   // Fluch: offene 💀 dieser Woche (verpasste Einheiten minus Zusatzeinheiten), Stufe 1 oder 2
   const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i));
   const curse = clamp(wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length, 0, 3);
-  const tierLbl = curse ? ['', 'Verflucht', 'Verdammt', 'Verloren'][curse] : RING_TIERS[ringTier()];
-  const head = `
-    <div class="dc-head ${dp.perfect ? 'perfect' : ''}">
-      <button class="ring big t${ringTier()} ${curse ? 'cursed c' + curse : ''}" style="--p:${pct}" data-act="sheet" data-k="score" aria-label="Ziele-Details" title="${curse ? `${curse} offene${curse === 1 ? 'r' : ''} Totenkopf – jede Zusatzeinheit nimmt einen weg` : RING_TIERS[ringTier()] + '-Ring'}">${curse ? ([[0], [-20, 20], [-34, 0, 34]][curse - 1]).map(a => `<span class="sk-w" style="--a:${a}deg"><i>💀</i></span>`).join('') : ''}${dp.pause ? '<span class="inj big" aria-hidden="true"></span>' : ''}<div><b>${dp.hit}<span class="of">/${dp.all}</span></b><small>${tierLbl}</small></div></button>
-      <div class="grow">
-        <div class="sc-t">${dp.perfect ? '🌟 Perfekter Tag' : dp.pause ? `🤒 Pause-Tag · noch ${all - hit}` : all - hit === 1 ? 'Noch 1 Ziel bis perfekt' : `Noch ${all - hit} Ziele bis perfekt`}</div>
-        <div class="sc-sub">${dp.perfect ? `<b class="good">+${nf(px?.xp || 0)} XP</b> verdient${px?.mult > 1 ? ` · 🔥 ×${mtxt(px.mult)}` : ''}` : d === today() ? `Perfekt = <b>+${nf(PERFECT_XP * xi.mult)} XP</b>${xi.mult > 1 ? ` · 🔥 ×${mtxt(xi.mult)}` : ''}` : ''}</div>
-        ${dp.pause ? '<div class="sc-max">Ohne Sport und Schritte.</div>' : ''}
-        <div class="sc-max">${d === today() ? 'Heute' : 'An dem Tag'} <b>${nf(dayEarned(d))}</b> von max. ${nf(dayMax(d))} XP</div>
-        ${curse ? `<div class="curse-note">💀 ${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst – ${curse === 1 ? 'eine Zusatzeinheit hebt den Fluch auf' : 'jede Zusatzeinheit nimmt einen Totenkopf weg'}</div>` : ''}
-      </div>
-    </div>`;
+  // Der Anstieg: jedes Tagesziel ist ein Abschnitt, der sich mit dem Fortschritt füllt; oben wartet der perfekte Tag
+  const part = { water: x.water / g.water, kcal: t.kcal / g.kcal, steps: s / g.steps, sleep: (x.sleepH || 0) / g.sleep, train: trainP };
+  const ORD = ['sleep', 'water', 'kcal', 'steps', 'supps', 'train', 'weigh', 'photo'];
+  const stages = goals.slice().sort((a, b) => ORD.indexOf(a.key) - ORD.indexOf(b.key));
+  const climb = k => 100 - (30 + 70 * Math.pow(k / all, 1.9)); // Oberkante in %, unten flach, zum Gipfel steil
+  const open = all - hit;
+  const sub = dp.perfect ? `<b>+${nf(px?.xp || 0)} XP</b> verdient` : d === today() ? `Perfekt bringt <b>+${nf(PERFECT_XP * xi.mult)} XP</b>` : '';
+  const mult = dp.perfect ? px?.mult : d === today() ? xi.mult : 1;
+  const head = `<button class="climb" data-act="sheet" data-k="score" title="Ziele-Details">
+      <span class="cl-top"><span class="cl-t">${dp.perfect ? 'Perfekter Tag' : open === 1 ? 'Noch 1 Ziel' : `Noch ${open} Ziele`}</span>
+        ${sub ? `<span class="cl-s">${sub}</span>` : ''}</span>
+      <span class="cl-hill" role="img" aria-label="${hit} von ${all} Zielen geschafft">${stages.map((z, k) => `<span class="stg ${z.hit ? 'hit' : ''}" style="--p:${z.hit ? 1 : Math.min(.94, Math.max(0, part[z.key] || 0)).toFixed(3)};--a:${climb(k).toFixed(1)}%;--b:${climb(k + 1).toFixed(1)}%;--k:${Math.round(k / Math.max(1, all - 1) * 100)}%"><i>${z.icon}</i></span>`).join('')}</span>
+      <span class="cl-f"><span>${d === today() ? 'Heute' : 'An dem Tag'} <b>${nf(dayEarned(d))}</b> von ${nf(dayMax(d))} XP</span>${mult > 1 ? `<span>Serie <b>×${mtxt(mult)}</b></span>` : ''}</span>
+      ${curse ? `<span class="cl-curse"><span class="cl-sk">${'<i>💀</i>'.repeat(curse)}</span><span>${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst. ${curse === 1 ? 'Eine Zusatzeinheit hebt den Fluch auf.' : 'Jede Zusatzeinheit nimmt einen Totenkopf weg.'}</span></span>` : ''}
+    </button>`;
   const water = item('sheet:qwater', 'water', x.water / g.water, 'var(--acc2)', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
     kcal = item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? 'var(--bad)' : 'var(--acc2)', '🔥', nf(t.kcal), 'Kalorien'),
     steps = item('sheet:steps', 'steps', s / g.steps, 'var(--acc2)', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte' : 'Schritte', dp.pause, `+${SICK_XP} XP`),

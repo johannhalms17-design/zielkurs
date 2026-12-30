@@ -1290,3 +1290,24 @@ input:focus,select:focus,textarea:focus{border-color:var(--c-amber);box-shadow:0
 .td-e small{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px;font-size:12.5px;font-weight:500;color:var(--muted)}
 .td-e em{font-style:normal}.td-e .late{color:var(--rose)}
 .td-e .p1{color:var(--c-amber2);font-weight:700}
+/* Der Anstieg: Tagesziele als Etappenprofil */
+.card.dc-score,.card.dc-score.cursed,.card.dc-score.perfect{background:var(--glass)!important;border-color:var(--ln)!important;padding:0;overflow:hidden}
+.climb{display:block;position:relative;width:100%;padding:18px;background:none;border:0;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.climb:focus-visible{outline-offset:-4px!important;border-radius:var(--r)}
+.cl-top{position:absolute;left:18px;top:16px;z-index:1;max-width:58%}
+.cl-t{display:block;font-family:var(--num);font-weight:700;font-size:36px;line-height:1}
+.cl-s{display:block;margin-top:4px;font-size:13px;line-height:1.35;color:var(--muted)}
+.cl-s b,.cl-f b{color:var(--text)}
+.cl-hill{display:flex;gap:3px;height:148px}
+.stg{--c:color-mix(in oklab,#e0481f,var(--c-amber2) var(--k));flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:11px;
+  clip-path:polygon(0 var(--a),100% var(--b),100% 100%,0 100%);transition:--p .9s cubic-bezier(.22,.8,.24,1);
+  /* Füllung bezieht sich auf die Höhe des Abschnitts, nicht der ganzen Karte */
+  background:linear-gradient(to top,color-mix(in srgb,var(--c) 55%,transparent) calc(var(--p)*(100% - var(--a))),rgba(255,236,230,.09) 0)}
+.stg.hit{background:linear-gradient(to top,var(--c) calc(var(--p)*100%),rgba(255,236,230,.09) 0)}
+.stg i{font-style:normal;font-size:18px;line-height:1;color:var(--text)}
+.stg.hit i{color:var(--ink-dark)}
+.cl-f{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:13px;color:var(--muted)}
+.cl-curse{display:flex;align-items:center;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ln);font-size:13px;line-height:1.4;color:var(--rose)}
+.cl-sk{display:flex;gap:3px;flex:none;font-size:20px;line-height:1}.cl-sk i{font-style:normal}
+.dc-score.perfect .cl-t{color:var(--c-amber2)}
+@media(prefers-reduced-motion:reduce){.stg{transition:none}}

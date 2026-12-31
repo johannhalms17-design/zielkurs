@@ -451,7 +451,7 @@ function questCard(d) {
   if (startDate() && d < startDate()) return '';
   const qs = d === today() ? ensureQuests(d) : questsOf(d); if (!qs.length) return '';
   const n = qs.filter(q => q.done).length, full = n >= qs.length;
-  return `<div class="card quest ${full ? 'done' : ''}"><div class="q-top"><span class="q-xp">je +${QUEST_XP} XP</span></div>
+  return `<div class="card quest ${full ? 'done' : ''}">
     ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : ''}" data-act="questtoggle" data-i="${i}">
       <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(QTXT[q.id] || q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}</div>`;
 }
@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 134;
+const APP_BUILD = 135;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -736,6 +736,8 @@ const motto = () => MOTTOS[Math.floor(parse(today()) / 864e5) % MOTTOS.length];
    ========================================================= */
 // Abschnitts-Überschrift und freundlicher leerer Zustand (nur Darstellung)
 const secHead = (t, sub = '') => `<div class="sec"><h2>${t}</h2>${sub ? `<span>${sub}</span>` : ''}</div>`;
+// Erklärungen stehen zugeklappt darunter, damit der Inhalt im Vordergrund bleibt
+const hint = (t, txt) => `<details class="hint"><summary>${t}</summary><p>${txt}</p></details>`;
 const emptyState = (icon, title, text = '', cta = '') => `<div class="es"><span class="es-ic">${icon}</span><b>${title}</b>${text ? `<p>${text}</p>` : ''}${cta}</div>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}"><i style="width:${clamp(max ? v / max * 100 : 0, 0, 100)}%"></i></div>`;
 
@@ -829,7 +831,7 @@ function vHeute(d) {
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += dayCard(d, dp, x, t, g) + (extra('strip') ? dayStrip(d) : '');
   const q = questCard(d);
-  if (q) h += secHead('Quests', `${questsOf(d).filter(z => z.done).length} / ${QUEST_MAX}`) + q;
+  if (q) h += secHead('Quests', `${questsOf(d).filter(z => z.done).length} / ${QUEST_MAX}, je +${QUEST_XP} XP`) + q;
   if (d === today()) h += sideToday();
   if (cc && !ccTop) h += `<div class="cc-wrap">${cc}</div>`;
   // Kleine Karten stehen nur dann nebeneinander, wenn beide eingeschaltet sind
@@ -1390,7 +1392,7 @@ function vEssen(d) {
   const over = t.kcal > g.kcal;
   const kp = Math.round(clamp(t.kcal / g.kcal, 0, 1) * 100);
   const mchip = (k, lbl, v, goal) => `<div class="mchip mc-${k}"><small>${lbl}</small><b>${v} / ${goal}</b></div>`;
-  let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card nutri2"><div class="n2-lbl">${d === today() ? 'Heute gegessen' : 'An dem Tag gegessen'}</div>
+  let h = secHead('Überblick', d === today() ? 'heute' : esc(fmtD(d))) + `<div class="card nutri2">
     <div class="gauge ${over ? 'over' : ''} ${kp ? '' : 'zero'}"><svg viewBox="0 0 200 110" aria-hidden="true"><path class="ga-bg" d="M15 100a85 85 0 0 1 170 0" pathLength="100"/><path class="ga-fg" d="M15 100a85 85 0 0 1 170 0" pathLength="100" style="stroke-dasharray:${kp} 100"/></svg>
       <div class="ga-v"><b>${nf(t.kcal)}</b><span>/ ${nf(g.kcal)} kcal</span><small>${over ? `<span class="bad">${nf(t.kcal - g.kcal)} kcal über dem Ziel</span>` : `noch ${nf(g.kcal - t.kcal)} kcal offen`}</small></div></div>
     <div class="mchips">${mchip('p', 'Eiweiß', nf(t.p), nf(g.protein) + ' g')}${mchip('f', 'Fett', nf(t.f), g.fatMin + '–' + g.fatMax + ' g')}${mchip('c', 'Kohlenhydrate', nf(t.c), '~' + nf(cg) + ' g')}</div>
@@ -1403,13 +1405,13 @@ function vEssen(d) {
       <small>${R(src).meals.length} Mahlzeiten · ${nf(st.kcal)} kcal · ${nf(st.p)} g Eiweiß</small></span><span class="carr">›</span></button>`;
   }
   // Kleiner ⭐-Button: trägt den Standard-Tag mit einem Tipp ein
-  h += secHead('Mahlzeiten') + `<div class="card"><div class="hl"><b>Was du gegessen hast</b><span class="hl-r">${x.meals.length === 1 ? '1 Eintrag' : x.meals.length + ' Einträge'}${std.length ? `<button class="starbtn" data-act="stdday" title="Standard-Tag eintragen" aria-label="Standard-Tag eintragen">⭐</button>` : ''}</span></div>`;
+  h += secHead('Mahlzeiten', (x.meals.length ? x.meals.length === 1 ? '1 Eintrag' : x.meals.length + ' Einträge' : '') + (std.length ? `<button class="starbtn" data-act="stdday" title="Standard-Tag eintragen" aria-label="Standard-Tag eintragen">⭐</button>` : '')) + '<div class="card">';
   h += x.meals.length ? x.meals.map(m => `<div class="meal"><div class="grow"><div class="mn">${esc(m.name)}</div><div class="mm">${nf(m.p)} g E · ${nf(m.f)} g F · ${nf(m.c)} g KH</div></div>
       <div class="kc">${nf(m.kcal)} kcal</div><button class="mini" data-act="starmeal" data-id="${m.id}" title="Als Vorlage speichern">⭐</button><button class="mini" data-act="delmeal" data-id="${m.id}" title="Löschen">✕</button></div>`).join('')
     : emptyState('🍽️', 'Noch keine Mahlzeiten', 'Per Strichcode, aus einer Vorlage oder von Hand eintragen.', '<button class="btn sm" data-act="addmeal">+ Mahlzeit hinzufügen</button>');
   h += `</div>`;
   const wp = Math.round(clamp(x.water / g.water, 0, 1) * 100);
-  h += secHead('Wasser & Hydration') + `<div class="card hydro"><div class="n2-lbl">Wasser trinken</div>
+  h += secHead('Wasser & Hydration') + `<div class="card hydro">
     <div class="hy-top"><span class="hy-ic">💧</span><div class="grow"><b>${nf(x.water / 1000, 2)} l</b><span> / ${nf(g.water / 1000, 1)} l</span></div><b class="hy-pct">${wp} %</b></div>
     <div class="hy-bar"><i style="width:${wp}%"></i></div>
     <div class="hy-btns"><button class="hyb b1" data-act="water" data-n="250"><b>+ 250 ml</b><small>Glas</small></button><button class="hyb b2" data-act="water" data-n="500"><b>+ 500 ml</b><small>Flasche</small></button><button class="hyb b3" data-act="water" data-n="750"><b>+ 750 ml</b><small>Kanne</small></button><button class="hyb b4" data-act="goto" data-to="sheet:qwater"><b>＋</b><small>Eigene Menge</small></button></div></div>`;
@@ -1681,13 +1683,13 @@ function vFortschritt() {
   let h = yearGrid() + secHead('Deine Ziele') + goalsCard().replace('class="card goals', 'id="sec-goals" class="card goals');
   h += sideCard();
   h += section2027();
-  h += secHead('Gewicht') + `<div class="card"><div class="hl"><b>Gewicht, Trend & Zielkurve</b>${hasTargets() ? '' : `<span>−${nf(S.lossPerWeek, 2)} kg/Woche</span>`}</div>`;
+  h += secHead('Gewicht', hasTargets() ? '' : `−${nf(S.lossPerWeek, 2)} kg/Woche`) + '<div class="card">';
   h += `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="kg am ${esc(fmtD(SEL))}" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
   if (ws.length) {
     const from = ws[0].date;
     const to = [addDays(last.date, 21), addDays(from, 42)].sort().at(-1);
     h += chart('chW', { pts: ws.map(w => ({ d: w.date, y: w.kg })), from, to, refFn: targetAt, unit: 'kg', dec: 1, trend: ws.length > 2 ? ws.map(w => ({ d: w.date, y: trendAt(w.date)?.kg ?? w.kg })) : null });
-    h += `<div class="last">${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage, gestrichelt = Zielkurve.' : 'Gestrichelt = Zielkurve. Ab der dritten Wiegung siehst du hier deinen Trend.'} Der Trend glättet Schwankungen durch Wasser und Salz. Zusätzliche Wiegungen trägst du oben ein, sie machen ihn noch genauer.</div>`;
+    h += hint('Was zeigt die Kurve?', `${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage, gestrichelt = Zielkurve.' : 'Gestrichelt = Zielkurve. Ab der dritten Wiegung siehst du hier deinen Trend.'} Der Trend glättet Schwankungen durch Wasser und Salz. Zusätzliche Wiegungen trägst du oben ein, sie machen ihn noch genauer.`);
     h += `<details><summary>Alle Einträge (${ws.length})</summary>${ws.slice().reverse().map(w => `<div class="lrow"><span>${fmtD(w.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span><span><b>${nf(w.kg, 1)} kg</b> <button class="mini" data-act="delweight" data-d="${w.date}">✕</button></span></div>`).join('')}</details>`;
     if (recapDate()) h += `<button class="btn ghost wide" data-act="recap" style="margin-top:10px">Letzten Wochenrückblick ansehen</button>`;
   } else h += emptyState('⚖️', 'Noch kein Gewicht eingetragen', 'Trag oben dein Startgewicht ein. Damit beginnt die Zielkurve.');
@@ -1710,7 +1712,7 @@ function vFortschritt() {
   h += `<div class="card"><div class="hl"><b>Schritte</b>${rngSel}</div>
     ${stat(sDays.map(x => x.v), S.goals.steps, fSteps)}
     ${chart('chS', { type: 'bar', days: sDays, goal: S.goals.steps, color: '#8F9B78', colorLow: '#D3D9C2', fmt: fSteps, fmtAxis: v => v >= 1000 ? nf(v / 1000) + 'k' : nf(v), label: 'Schritte pro Tag', empty: 'Sobald du Schritte einträgst, siehst du hier deinen Verlauf.' })}
-    <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.steps)} · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
+    ${hint('Was zeigen die Balken?', `Balken antippen für den Tageswert. Gestrichelt = Ziel ${nf(S.goals.steps)}, Linie = Durchschnitt, rotes Kreuz = Pause-Tag.`)}</div>`;
   const zDays = span.map(d => ({ d, v: R(d).sleepH ?? null, pause: !!R(d).pause }));
   const fSleep = v => nf(v, 1) + ' h';
   h += `<div class="card"><div class="hl"><b>Schlaf</b>${rngSel}</div>
@@ -1723,15 +1725,15 @@ function vFortschritt() {
       return stat(zDays.map(x => x.v), S.goals.sleep, fSleep, extra);
     })()}
     ${chart('chZ', { type: 'bar', days: zDays, goal: S.goals.sleep, color: '#A493A8', colorLow: '#DDD2DC', fmt: fSleep, fmtAxis: v => nf(v), label: 'Schlaf pro Nacht', empty: 'Sobald du deinen Schlaf einträgst, siehst du hier deinen Verlauf.' })}
-    <div class="last">Balken antippen für den Tageswert · gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h · Linie = Ø · rotes Kreuz = Pause-Tag</div></div>`;
+    ${hint('Was zeigen die Balken?', `Balken antippen für den Tageswert. Gestrichelt = Ziel ${nf(S.goals.sleep, 1)} h, Linie = Durchschnitt, rotes Kreuz = Pause-Tag.`)}</div>`;
   h += `</div>`;
 
 
-  h += secHead('Serien') + `<div class="card" id="sec-streaks"><div class="hl"><b>Serien</b><span>jede läuft für sich</span></div>
+  h += secHead('Serien', 'jede läuft für sich') + `<div class="card" id="sec-streaks">
     <div class="streaks">${streakList().map(([i, l, n]) => { const rec = l === 'Wochen' ? longestWeeks() : longest(l === 'Durchgezogen' ? durchTest : l === 'Perfekt' ? (d => dayPoints(d).perfect) : HT({ Wasser: 'water', Kalorien: 'kcal', Schritte: 'steps', Schlaf: 'sleep', Supplements: 'supps' }[l]));
-      return `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small>${rec != null ? `<small class="${rec > 0 && n >= rec ? 'good' : 'muted'}">${rec > 0 && n >= rec ? '🏆 Rekord!' : `Rekord ${rec}`}</small>` : ''}</div>`; }).join('')}</div>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">Die große Zahl ist deine aktuelle Serie, darunter dein Rekord. Verpasst du ein Ziel, startet nur diese eine Serie neu. Gestern gilt erst nach dem Abschließen als verpasst – du kannst also noch nachtragen. „Wochen“ zählt Wochen mit allen geplanten Einheiten. Krank-Tage unterbrechen nichts.</p></div>`;
-  h += secHead('Fotos') + `<div class="card"><div class="hl"><b>Fortschrittsfotos</b><span>nur auf deinem Gerät gespeichert</span></div>
+      return `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small>${rec != null ? `<small class="${rec > 0 && n >= rec ? 'good' : 'muted'}">${rec > 0 && n >= rec ? 'Rekord!' : `Rekord ${rec}`}</small>` : ''}</div>`; }).join('')}</div>
+    ${hint('Wie zählen Serien?', `Die große Zahl ist deine aktuelle Serie, darunter dein Rekord. Verpasst du ein Ziel, startet nur diese eine Serie neu. Gestern gilt erst nach dem Abschließen als verpasst – du kannst also noch nachtragen. „Wochen“ zählt Wochen mit allen geplanten Einheiten. Krank-Tage unterbrechen nichts.`)}</div>`;
+  h += secHead('Fotos', 'nur auf deinem Gerät') + `<div class="card">
     <label class="btn wide" style="text-align:center;margin-bottom:10px">Foto für ${esc(fmtD(SEL, { day: '2-digit', month: '2-digit' }))} hinzufügen<input type="file" accept="image/*" hidden data-chg="photo"></label>
     <div id="phbar"></div><div class="photos" id="photos"><div class="empty">Fotos werden geladen …</div></div></div>`;
   return h;

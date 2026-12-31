@@ -1436,3 +1436,107 @@ body:has([data-tab=essen].on){--room:#F6E6CE}body:has([data-tab=training].on){--
 /* Monats- und Jahresrückblick */
 .pr-b{height:10px;border-radius:3px;background:rgba(74,46,31,.16);overflow:hidden}.pr-b i{display:block;height:100%;background:var(--c-amber2)}
 .pr-h{margin:20px 0 6px;font-size:16px}.pr-l{margin:0;padding-left:18px;font-size:14.5px}.pr-w{margin:0 0 10px;font-size:14.5px;line-height:1.45}.pr-w small{display:block;font-size:13px;color:var(--muted)}
+
+/* =====================  Ruhe: mehr Luft, keine Kästchen in Karten, ein Blickfang je Karte  =====================
+   Keine neuen Farben, nur vorhandene Töne. --soft ist die eine Abstufung für alles, was in einer Karte liegt. */
+:root{--soft:rgba(255,253,249,.6);--soft2:rgba(74,46,31,.05);--hair:rgba(74,46,31,.08)}
+/* Abstände */
+#view{padding-top:20px;padding-bottom:36px}
+#view .sec{margin:44px 4px 16px}#view .sec:first-child{margin-top:8px}
+#view .card:not(.grp){padding:24px 22px;margin-bottom:18px}#view .card.grp{padding-left:22px;padding-right:22px}#view .grp>h3{padding:6px 0}#view .grp.open{padding-bottom:26px}
+#view .card.dc-score{padding:0}#view .climb{padding:44px 22px 24px}#view .cl-top{top:42px;left:22px}
+#view .sec h2{font-size:18px;font-weight:650}#view .sec span{font-size:13px}
+#view .hl{margin-bottom:18px}
+/* Kopf: nur Text, keine Pillen */
+#top .lvl-top b{background:none!important;padding:0!important;font-size:13px;font-weight:650}
+#top .ws-streak,#top .datenav{background:transparent}
+#top .ws-streak small{display:none}
+/* Linien: haarfein */
+#view .card,#sheet{--track:var(--hair);--ln:var(--hair)}
+#view .card{--track:rgba(74,46,31,.1)}
+/* Heute: Kernzahlen */
+#view .wn-row{margin-top:22px}#view .wn-row>div+div{border-left:0}
+#view .wn-row b{font-size:20px;font-weight:600}#view .wn-rest b{font-weight:600}
+#view .wn-pace{margin-top:18px;padding-top:0;border-top:0}#view .wn-pace b{font-weight:600}
+/* Tagesziele: Farbe und Haken genügen, kein Rahmen */
+#view .gtiles{gap:10px;margin-bottom:16px}
+#view .gt{border:0;box-shadow:none;border-radius:18px;padding:16px 6px 18px;gap:3px}
+#view .gt-water{padding-left:12px;padding-right:10px}#view .gt b{font-weight:650}
+#view .gt.hit .gt-bar{display:none}
+#view .gt-ok{top:8px;right:8px;width:20px;height:20px;font-size:11px;border:0!important}
+#view .gt-add{background:var(--card)!important;color:var(--text)!important}
+#view .gchips{gap:10px}
+#view .gchip{border:0;box-shadow:none;padding:8px 14px;font-weight:500}
+#view .gchip.bonus:not(.hit){background:var(--soft2)}
+.cl-ok i::before{border-width:1px;border-color:rgba(74,46,31,.24)}
+/* Quests */
+#view .quest .q-row{padding:16px 2px;border-bottom-color:var(--hair)}
+#view .quest .q-row:first-child{padding-top:4px}#view .quest .q-row:last-child{padding-bottom:4px}
+#view .q-row .q-chk{border:1.5px solid rgba(74,46,31,.28)}
+/* Ernährung */
+#view .mchips{gap:12px;margin:22px 0 24px}
+#view .mchip{border:0;background:none;padding:0}#view .mchip small{font-size:12.5px;color:var(--muted)}#view .mchip b{font-size:14px;font-weight:600;margin-top:3px}
+#view button.card.copyday{display:flex;align-items:center;gap:14px}#view .copyday .grow{flex:1;min-width:0}
+#view .starbtn{border:0;background:none;vertical-align:middle;margin:-10px -8px -10px 4px}#view .sec span:has(.starbtn){display:inline-flex;align-items:center;white-space:nowrap}
+#view .hydro .hy-ic{display:none}
+#view .hy-bar{border:0;background:var(--track)}#view .hy-bar i{border:0;background:var(--g-water)}
+#view .hy-top{margin-bottom:16px}#view .hy-top b{font-weight:650}#view .hy-pct{font-size:14px;font-weight:500!important;color:var(--muted)}
+#view .hy-btns{gap:10px;margin-top:22px}
+#view .hyb{border:0;background:var(--soft);padding:14px 2px;border-radius:16px;gap:4px}#view .hyb b{font-weight:600}
+#view .meal{padding:14px 0;gap:6px}#view .meal .mm{font-size:12px}#view .meal .mini{min-width:28px;padding-left:4px;padding-right:4px}
+/* Sport */
+#view .wd{border:0;border-radius:14px;padding:14px 2px 12px;gap:8px;background:transparent}
+#view .wd.st-done,#view .wd.st-ok{background:rgba(255,253,249,.4)}
+#view .wd.st-missed{background:var(--pink)}
+#view .wd.sel{background:var(--card)}
+#view .wd.today .wd-d{font-weight:700;color:var(--c-amber)}
+#view .wd .wd-tag{display:none}
+#view .week{gap:4px;margin-top:20px}
+#view .dcard .btn.ghost,#view .dc-btns .btn.ghost{background:rgba(255,255,255,.12);color:#fff}
+#view .fold{margin-bottom:14px}#view .fold>summary{border:0;padding:20px 20px}
+/* Fortschritt */
+.yg i.on{box-shadow:none!important}
+#view .g-kg{border:0;padding:0;margin:20px 0 18px}#view .g-kg b{font-weight:600}#view .g-kg .now b{color:var(--text);font-weight:700}
+#view .g-meta{gap:4px 16px}#view .g-meta>span{border:0;padding:0;font-size:13px}#view .g-meta b{font-weight:600}
+#view .g-pace{gap:12px;margin:18px 0 8px}#view .g-pace>div{border:0;padding:14px 16px;border-radius:18px;line-height:1.4}#view .g-pace .gp-need{background:var(--soft)}#view .g-pace b{font-weight:650}
+#view .g-line .g-row{padding:22px 0}#view .g-row,#view .g-line{border-color:var(--hair)}
+#view .g-3{margin-top:12px}#view .g-3 b{font-weight:600}
+#view .rng{border:0;background:var(--soft)}
+#view .statrow{gap:14px;margin:4px 0 20px}#view .statrow>div{border:0;padding:0;background:none}#view .statrow b{font-weight:650}#view .statrow .qual{margin-top:4px}
+#view .streaks{gap:20px 6px}
+#view .stk{border:0;background:none;padding:0;gap:2px}#view .stk span{color:var(--muted)!important}#view .stk b{font-size:22px;font-weight:650}
+#view .btn+.btn.ghost.wide{margin-top:12px!important}
+/* Erklärungen: zugeklappt und leise */
+.hint{border:0!important;margin-top:14px;padding:0}
+.hint summary{justify-content:flex-start;gap:6px;padding:8px 0;font-size:13px;font-weight:500;color:var(--muted)}
+.hint p{margin:2px 0 0;font-size:13px;line-height:1.55;color:var(--muted)}
+/* To-dos: Priorität und Deadline erscheinen, sobald etwas im Feld steht */
+#view .todo:has(#listin:placeholder-shown) .td-new{display:none}
+#view .todo .tk{padding:14px 0}
+/* Bedienelemente */
+.btn{font-weight:600}
+#view .btn.ghost,#view .btn.blue,#view .btn.danger{border:0}
+#sheet .btn.ghost,#sheet .btn.blue,#sheet .btn.danger{border:0;background:var(--soft2)}
+#view input:not([type=checkbox]),#view select,#view textarea,#view .pin-b{border-color:transparent}
+#view input:focus,#view select:focus,#view textarea:focus{border-color:var(--c-amber)}
+/* Auf cremefarbenen Karten (Mehr) heben sich Felder und Knöpfe durch den Seitenton ab */
+#view .grp input:not([type=checkbox]),#view .grp select,#view .grp textarea,#view .grp .btn.ghost{background-color:var(--c-bg)}
+/* Zusatzfunktionen */
+.pgrid{gap:18px;margin-bottom:18px}#view .pgrid>.card{margin:0}#view .pgrid>.half{padding:20px 14px}
+#view .chip2{border:0;background:var(--soft)}#view .pmb:not(.acc){border:0;background:var(--soft)}
+/* Fenster */
+#sheet .sh{border-top:0;padding-left:22px;padding-right:22px}
+#sheet .sh-h{margin-bottom:20px}#sheet .sh-h .mini{border:0;background:var(--soft2)}
+#sheet .seg{border:0;background:var(--soft2);padding:4px;margin-bottom:18px}
+#sheet .yrow{border:0;background:var(--card2);padding:18px 16px;margin-bottom:12px;border-radius:18px}
+#sheet .pick{border:0;background:var(--card2);padding:16px;margin-bottom:10px;border-radius:16px}
+#sheet .pick>span:last-child{white-space:nowrap}
+#sheet .rc-r{padding:14px 0}#sheet .rc-s{margin:24px 0 12px}#sheet .rc-tip{margin:12px 0 24px;padding-top:18px}
+#sheet .pr-h{margin:32px 0 10px}#sheet .jr-e{padding:14px 0}#sheet .ws-g{padding-top:16px;padding-bottom:16px}
+#sheet .quick.jr-w button{border:0;background:var(--soft2)}#sheet .quick.jr-w button.on{background:var(--c-amber);color:#fff}
+#sheet .btnrow{margin-top:20px}
+/* Knöpfe in Listen (Löschen, Merken) treten zurück, bis man sie braucht */
+#view .meal .mini,#view .tk-x,#view .lrow .mini{border:0;background:none;color:var(--muted)}
+@media(hover:hover){#view .meal .mini,#view .tk-x{opacity:.65}#view .meal:hover .mini,#view .tk:hover .tk-x,#view .mini:focus-visible,#view .tk-x:focus-visible{opacity:1}}
+/* Wasserleiste: Striche wie ein Lineal am unteren Rand, die Zahl bleibt frei */
+.wbar .wb-ticks i{top:auto;bottom:0;height:8px}.wbar .wb-ticks i.l{top:auto;bottom:0;height:14px;background:var(--line2)}.wbar .wb-ticks i.g{height:100%;width:1.5px;background:var(--muted)}#sheet .wbar{border:0;background:var(--card)}.wb-fill{border-right:0!important}

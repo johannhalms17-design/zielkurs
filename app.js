@@ -180,6 +180,26 @@ function store() {
 }
 // Wiegetag war nach dem Zurücksetzen versehentlich Montag – einmalig auf Sonntag stellen (danach frei wählbar unter Mehr)
 if (!S.wdFix) { S.weighDay = 0; S.wdFix = true; store(); }
+// Tag 1 ist fest: Neujahr 2027 mit Startgewicht und Startfoto, danach gelten die normalen Wiegetage.
+// Beim ersten Öffnen ab diesem Tag beginnt der Verlauf bei null. Alles von davor liegt unverändert unter BEFORE1.
+const DAY1 = '2027-01-01', BEFORE1 = 'zielkurs-vorstart';
+function day1Cut() {
+  if (S.day1 || today() < DAY1 || NOSAVE || UI.sheet) return;
+  const old = d => d < DAY1, hasOld = Object.keys(S.days).some(old) || S.weights.some(w => old(w.date));
+  try {
+    if (localStorage.getItem(RESCUE)) return;
+    if (hasOld && !localStorage.getItem(BEFORE1)) localStorage.setItem(BEFORE1, JSON.stringify(S));
+  } catch (e) { return; } // ohne Kopie wird nichts entfernt
+  if (hasOld) {
+    for (const k of Object.keys(S.days)) if (old(k)) delete S.days[k];
+    for (const k of Object.keys(S.photoDays || {})) if (old(k)) delete S.photoDays[k];
+    S.weights = S.weights.filter(w => !old(w.date)); S.hist = (S.hist || []).filter(h => !old(h.until));
+    // Probeweise festgelegte Wunschgewichte noch einmal bestätigen lassen
+    S.events.forEach(e => { if (e.fix && old(e.fix)) delete e.fix; });
+    ['maxLevel', 'skullSeen', 'skullPaid', 'recapSeen', 'perSeen'].forEach(k => delete S[k]);
+  }
+  S.day1 = true; SEL = today(); store();
+}
 // Hintergrundbilder der Ziele: eigener Speicher-Schlüssel, bleibt nur auf diesem Gerät
 const EVIMG_KEY = 'zielkurs-evimg';
 let EVIMG = {}; try { EVIMG = JSON.parse(localStorage.getItem(EVIMG_KEY) || '{}'); } catch (e) { EVIMG = {}; }
@@ -366,7 +386,7 @@ function pace() { const l = sortedW().at(-1), t = l && trendAt(l.date); return t
 /* ---------- Punkte, Level, Serien ---------- */
 // Weitere Wiegetage ohne Foto: Standard Mittwoch und Freitag; alte Stände in S.hist kannten sie noch nicht
 const moreDays = r => r.weighMore || (r === S ? [3, 5] : []);
-const isPhotoDay = d => dow(d) === ruleOn(d).weighDay;
+const isPhotoDay = d => d === DAY1 || dow(d) === ruleOn(d).weighDay;
 const isWeighDay = d => isPhotoDay(d) || moreDays(ruleOn(d)).includes(dow(d));
 const weighDone = d => S.weights.some(w => w.date === d) && (!isPhotoDay(d) || (S.photoDays?.[d] || 0) > 0);
 const weighTxt = () => { const l = [1, 2, 3, 4, 5, 6, 0].filter(i => i === S.weighDay || moreDays(S).includes(i)).map(i => WD_LONG[i]); return l.length > 1 ? l.slice(0, -1).join(', ') + ' und ' + l.at(-1) : l[0]; };
@@ -418,11 +438,11 @@ function allDates() {
 const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.gym?.treadmill || x.extra?.done || x.gym?.ex.some(e => e.done) || x.xgym?.ex.some(e => e.done));
 // Erster Tag = Tag des Startgewichts. Davor ist nichts sichtbar.
 // Ohne Startgewicht gibt es noch keinen Tag 1 – dann wird nichts ausgeblendet
-const minDay = () => { const s = sortedW()[0]?.date; return !s ? '2000-01-01' : s < today() ? s : today(); };
+const minDay = () => { const s = sortedW()[0]?.date; return !s ? (S.day1 ? DAY1 : '2000-01-01') : s < today() ? s : today(); };
 const clampDay = d => d > today() ? today() : d < minDay() ? minDay() : d;
 function startDate() {
   if (S.weights.length) return sortedW()[0].date;
-  const ds =Object.keys(S.days).filter(d => hasInput(S.days[d])).concat(S.weights.map(w => w.date)).sort();
+  const ds =Object.keys(S.days).filter(d => hasInput(S.days[d]) && !(S.day1 && d < DAY1)).concat(S.weights.map(w => w.date)).sort();
   return ds[0] || null;
 }
 // XP = Tagespunkte + Bonus-XP (perfekter Tag, Laufband) – der Bonus zählt nicht in die 100 Tagespunkte
@@ -573,7 +593,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 136;
+const APP_BUILD = 137;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -752,6 +772,7 @@ function safetyBar() {
 }
 const crashCard = () => `<div class="card alarm"><b>Diese Ansicht lässt sich nicht anzeigen</b><p>Ein Eintrag ist fehlerhaft. Deine Daten sind noch da.</p>${RESCUE_BTNS}<div class="btnrow"><button class="btn sm ghost" data-act="rescuefile">Rettungsdatei speichern</button></div></div>`;
 function render() {
+  day1Cut();
   DIRTY = false;
   applyTheme();
   $('#top').innerHTML = headerHTML();
@@ -841,6 +862,7 @@ function vHeute(d) {
     + pair('water', () => waterCard2(d, x, g), 'sleep', () => sleepCard2(d, x, g)) + on('move', () => moveCard(d, x)) + on('habits', () => habitsCard(d))
     + pair('read', () => readCard(d, x), 'motto', () => yearCard(d)) + on('check', () => checkinCard(d, x)) + on('streaks', () => streakCard(d)) + on('line', () => lineCard(d, x));
   if (cards) h += secHead('Extras') + `<div class="pgrid">${cards}</div>`;
+  if (d === today() && d < DAY1) h += '<p class="muted" style="text-align:center;font-size:13px;margin:26px 0 0">Tag 1 ist der 1. Januar. Einträge von davor zählen dann nicht mit.</p>';
   if (d === today()) h += `<button class="pauselink" data-act="pause">${x.pause ? 'Pause beenden' : '🤒 Krank? Als Pause-Tag markieren'}</button>`;
   return h;
 }
@@ -1304,7 +1326,7 @@ function weighTasks(d) {
   const photo = (S.photoDays?.[d] || 0) > 0, pday = isPhotoDay(d);
   return `<div class="wtask"><div class="yhead"><span class="yic">⚖️</span><div class="grow"><b>Wiegen</b><div class="last" style="margin:0">${kg != null ? `✓ ${nf(kg, 1)} kg eingetragen` : 'Am besten morgens, nüchtern, nach dem Klo'}</div></div><span class="ypts">${kg != null ? '✓' : '⚖️'}</span></div>
       ${kg == null ? `<div class="inrow ybtns">${`<input type="number" inputmode="decimal" step="0.1" placeholder="Gewicht in kg" id="wkg"><button class="btn sm" data-act="addweight">Speichern</button>`}</div>` : ''}</div>
-    ${!pday ? '' : `<div class="wtask"><div class="yhead"><span class="yic">📸</span><div class="grow"><b>Fortschrittsfoto</b><div class="last" style="margin:0">${photo ? '✓ Foto gespeichert' : 'Gleiche Pose, gleiches Licht wie letzte Woche'}</div></div><span class="ypts">${photo ? '✓' : '📷'}</span></div>
+    ${!pday ? '' : `<div class="wtask"><div class="yhead"><span class="yic">📸</span><div class="grow"><b>Fortschrittsfoto</b><div class="last" style="margin:0">${photo ? '✓ Foto gespeichert' : d === DAY1 ? 'Dein Startfoto. Merk dir Pose und Licht für später' : 'Gleiche Pose, gleiches Licht wie letzte Woche'}</div></div><span class="ypts">${photo ? '✓' : '📷'}</span></div>
       ${photo ? '' : `<div class="inrow ybtns"><label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="photo"></label></div>`}</div>`}`;
 }
 function weightCard(d) {
@@ -1803,6 +1825,7 @@ function vMehr() {
     <p class="muted" style="font-size:13px">${S.lastBackup ? `Letztes Backup: ${esc(fmtD(S.lastBackup, { day: 'numeric', month: 'long', year: 'numeric' }))}` : 'Noch kein Backup gespeichert'}. Zusätzlich sichert die App täglich einen Stand auf diesem Gerät (ohne Fotos).</p>
     <div class="btnrow"><button class="btn blue" data-act="export">Backup speichern</button><label class="btn ghost" style="text-align:center">Backup laden<input type="file" accept="application/json,.json" hidden data-chg="import"></label></div>
     <button class="btn ghost wide" data-act="snapload" style="margin-top:10px">Letzten gesicherten Stand laden</button>
+    ${localStorage.getItem(BEFORE1) ? '<button class="btn ghost wide" data-act="before1" style="margin-top:10px">Einträge von vor dem 1. Januar speichern</button>' : ''}
     <button class="btn danger wide" data-act="reset" style="margin-top:10px">Alles löschen und neu starten</button></div>
     <p class="muted foot">Fokus · ${APP_VERSION} · Stand ${APP_BUILD}<br>Icons: Lucide (ISC) · Schrift: Geist (SIL OFL)</p>`;
   return h;
@@ -2365,7 +2388,7 @@ const ACT = {
     const kg = num(b.closest('.inrow').querySelector('input').value);
     if (!kg || kg < 30 || kg > 300) return toast('Das Gewicht passt nicht ganz – magst du es nochmal eingeben?');
     commit(() => { S.weights = S.weights.filter(w => w.date !== SEL); S.weights.push({ date: SEL, kg }); });
-    if (S.weights.length === 1 && !hasTargets() && wishGoals().length) return openSheet({ kind: 'wish' });
+    if (S.weights.length === 1 && wishOpen().length) return openSheet({ kind: 'wish' });
     maybeRecap();
   },
   period: () => { const e = perLast(); if (e) openSheet({ kind: 'period', date: e }); },
@@ -2624,10 +2647,14 @@ const ACT = {
     a.download = `fokus-rettung-${today()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
   },
   rescuedrop: () => { if (!confirm('Mit der leeren App weitermachen? Die unlesbaren Daten werden dabei endgültig gelöscht.')) return; localStorage.removeItem(RESCUE); NOSAVE = false; save(); render(); },
+  before1: () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([localStorage.getItem(BEFORE1) || ''], { type: 'application/json' }));
+    a.download = 'fokus-vor-dem-start.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
   reset: () => {
     if (!confirm('Wirklich alles löschen? Gewicht, Mahlzeiten, Training und XP sind danach weg – das lässt sich nicht rückgängig machen.')) return;
     if (!confirm('Letzte Rückfrage: Hast du ein Backup gespeichert? Dann jetzt endgültig löschen.')) return;
-    SNAP.clear().catch(() => { }); localStorage.removeItem(KEY); localStorage.removeItem(EVIMG_KEY); localStorage.removeItem(RESCUE); NOSAVE = false; EVIMG = {}; S = defaults(); SEL = today(); TAB = 'heute'; render();
+    SNAP.clear().catch(() => { }); localStorage.removeItem(KEY); localStorage.removeItem(EVIMG_KEY); localStorage.removeItem(RESCUE); localStorage.removeItem(BEFORE1); NOSAVE = false; EVIMG = {}; S = defaults(); SEL = today(); TAB = 'heute'; render();
   },
 };
 

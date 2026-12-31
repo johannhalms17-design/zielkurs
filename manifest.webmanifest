@@ -9,9 +9,9 @@
   "background_color": "#F7EFE6",
   "theme_color": "#F7EFE6",
   "icons": [
-    { "src": "icons/fokus2-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/fokus2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/fokus2-maske-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/fokus2-maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/fokus3-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/fokus3-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/fokus3-maske-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/fokus3-maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

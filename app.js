@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 135;
+const APP_BUILD = 136;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -2833,7 +2833,7 @@ async function fireReminder(k) {
   if (sent[k] === t) return;
   S.remind.sent = { ...sent, [k]: t }; save();
   const reg = await navigator.serviceWorker?.getRegistration();
-  const opts = { body: r.body(r.d), tag: k === 'lapse' ? 'lapse' : 'endday', icon: 'icons/fokus2-192.png', badge: 'icons/fokus2-192.png', data: { url: r.url } };
+  const opts = { body: r.body(r.d), tag: k === 'lapse' ? 'lapse' : 'endday', icon: 'icons/fokus3-192.png', badge: 'icons/fokus3-192.png', data: { url: r.url } };
   if (reg) reg.showNotification(r.title, opts); else new Notification(r.title, opts);
 }
 async function enableReminder(on) {

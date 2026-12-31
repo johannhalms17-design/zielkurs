@@ -573,7 +573,7 @@ const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 133;
+const APP_BUILD = 134;
 const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
 // Der Punkte-Ring wird mit dem Level heroischer
 const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
@@ -1686,12 +1686,8 @@ function vFortschritt() {
   if (ws.length) {
     const from = ws[0].date;
     const to = [addDays(last.date, 21), addDays(from, 42)].sort().at(-1);
-    h += chart('chW', { pts: ws.map(w => ({ d: w.date, y: w.kg })), from, to, refFn: targetAt, refLabel: 'Zielkurve', unit: 'kg', dec: 1, trend: ws.length > 2 ? ws.map(w => ({ d: w.date, y: trendAt(w.date)?.kg ?? w.kg })) : null });
-    h += `<div class="last">${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage.' : 'Ab der dritten Wiegung siehst du hier deinen Trend.'} Er glättet Schwankungen durch Wasser und Salz. Zusätzliche Wiegungen trägst du oben ein, sie machen ihn noch genauer.</div>`;
-    h += `<table><tr><th>Ziel</th><th>Datum</th><th class="r">Zielgewicht</th><th class="r">nötig/Woche</th></tr>${S.events.filter(e => e.isGoal).map(e => {
-      const tg = eventTarget(e), wk = diffDays(t, e.date) / 7, need = tg != null && wk > 0 ? (nowW().kg - tg) / wk : null;
-      return `<tr><td>${e.icon} ${esc(e.name)}</td><td>${fmtD(e.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="r"><b>${nf(tg, 1)}</b></td><td class="r ${need != null && need > 1 ? 'bad' : ''}">${need == null ? '–' : need <= 0 ? '<span class="good">erreicht</span>' : nf(need, 2) + ' kg'}</td></tr>`;
-    }).join('')}</table>`;
+    h += chart('chW', { pts: ws.map(w => ({ d: w.date, y: w.kg })), from, to, refFn: targetAt, unit: 'kg', dec: 1, trend: ws.length > 2 ? ws.map(w => ({ d: w.date, y: trendAt(w.date)?.kg ?? w.kg })) : null });
+    h += `<div class="last">${ws.length > 2 ? 'Dicke Linie = dein Trend, Punkte = Waage, gestrichelt = Zielkurve.' : 'Gestrichelt = Zielkurve. Ab der dritten Wiegung siehst du hier deinen Trend.'} Der Trend glättet Schwankungen durch Wasser und Salz. Zusätzliche Wiegungen trägst du oben ein, sie machen ihn noch genauer.</div>`;
     h += `<details><summary>Alle Einträge (${ws.length})</summary>${ws.slice().reverse().map(w => `<div class="lrow"><span>${fmtD(w.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span><span><b>${nf(w.kg, 1)} kg</b> <button class="mini" data-act="delweight" data-d="${w.date}">✕</button></span></div>`).join('')}</details>`;
     if (recapDate()) h += `<button class="btn ghost wide" data-act="recap" style="margin-top:10px">Letzten Wochenrückblick ansehen</button>`;
   } else h += emptyState('⚖️', 'Noch kein Gewicht eingetragen', 'Trag oben dein Startgewicht ein. Damit beginnt die Zielkurve.');
@@ -1837,8 +1833,8 @@ function drawBars(el, c) {
     : `<path d="M${X(i)},${Y(0)} V${Y(d.v) + Math.min(4, (Y(0) - Y(d.v)) / 2)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${Y(0)} Z" fill="${c.goal && d.v >= c.goal ? c.color : c.colorLow}"/>`).join('')
     + days.map((d, i) => { if (!d.pause) return ''; const k = Math.min(1, Math.max(.55, bw / 22));
       return `<g transform="translate(${X(i) + bw / 2},${Y(d.v || 0) - 11}) scale(${k})"><rect x="-8" y="-8" width="16" height="16" rx="4" fill="#B42318"/><circle r="5.6" fill="#fff"/><path d="M-1.2,-3.6h2.4v2.4h2.4v2.4h-2.4v2.4h-2.4v-2.4h-2.4v-2.4h2.4z" fill="#B91C1C"/></g>`; }).join('');
-  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#755743" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goal) - 5}" text-anchor="end" font-size="11" fill="#755743">Ziel</text>` : '';
-  const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#4A2E1F" stroke-width="1.5" stroke-opacity=".8"/><text x="${L + 4}" y="${Y(avg) - 5}" font-size="11" fill="#4A2E1F">Ø ${c.fmt(avg)}</text>`;
+  const goal = c.goal ? `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goal)}" y2="${Y(c.goal)}" stroke="#755743" stroke-width="2" stroke-dasharray="5 5"/>` : '';
+  const av = avg == null ? '' : `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#4A2E1F" stroke-width="1.5" stroke-opacity=".8"/>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="${esc(c.label || '')}">${g}${xl}${bars}${goal}${av}<rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent"/></svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
   const move = ev => {
@@ -1874,13 +1870,15 @@ function drawChart(el, c) {
     g += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#E9DCCD" stroke-width="1"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#755743">${nf(v, st < 1 ? 1 : 0)}</text>`;
   }
   const xl = [x0, (x0 + x1) / 2, x1].map((t, i) => `<text x="${X(t)}" y="${H - 6}" text-anchor="${['start', 'middle', 'end'][i]}" font-size="11" fill="#755743">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</text>`).join('');
+  // Das letzte Gewicht steht auf der Seite, auf der die Zielkurve nicht verläuft
+  const under = !!refAt && pts.at(-1).y <= refAt(ms(pts.at(-1).d));
   let ref = '';
-  if (refAt) ref = `<polyline points="${Array.from({ length: 41 }, (_, i) => { const q = x0 + (x1 - x0) * i / 40; return `${X(q).toFixed(1)},${Y(refAt(q)).toFixed(1)}`; }).join(' ')}" fill="none" stroke="#A1A1AA" stroke-width="2" stroke-dasharray="5 5"/><text x="${X(x1) - 2}" y="${Y(refAt(x1)) - 7}" text-anchor="end" font-size="11" fill="#755743">${esc(c.refLabel || 'Ziel')}</text>`;
+  if (refAt) ref = `<polyline points="${Array.from({ length: 41 }, (_, i) => { const q = x0 + (x1 - x0) * i / 40; return `${X(q).toFixed(1)},${Y(refAt(q)).toFixed(1)}`; }).join(' ')}" fill="none" stroke="#A1A1AA" stroke-width="2" stroke-dasharray="5 5"/>`;
   if (c.goalY != null) ref += `<line x1="${L}" x2="${Wd - Rr}" y1="${Y(c.goalY)}" y2="${Y(c.goalY)}" stroke="#755743" stroke-width="2" stroke-dasharray="5 5"/><text x="${Wd - Rr}" y="${Y(c.goalY) - 7}" text-anchor="end" font-size="11" fill="#755743">${esc(c.goalLabel || 'Ziel')}</text>`;
   const line = c.trend || pts, path = line.map((p, i) => `${i ? 'L' : 'M'}${X(ms(p.d)).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
   const dots = pts.length <= 60 ? pts.map(p => `<circle cx="${X(ms(p.d))}" cy="${Y(p.y)}" r="${c.trend ? 3 : 4}" style="fill:${c.trend ? '#BA9D89' : 'var(--acc)'}" stroke="#FFFAF3" stroke-width="${c.trend ? 1 : 2}"/>`).join('') : '';
   const lp = pts.at(-1);
-  const lastLbl = `<text x="${X(ms(lp.d))}" y="${Y(lp.y) - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#4A2E1F">${nf(lp.y, c.dec)}</text>`;
+  const lastLbl = `<text x="${Math.min(X(ms(lp.d)), Wd - Rr - 14)}" y="${Y(lp.y) + (under ? 18 : -10)}" text-anchor="middle" font-size="12" font-weight="700" fill="#4A2E1F">${nf(lp.y, c.dec)}</text>`;
   el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(c.unit)}">${g}${xl}${ref}<path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="${c.trend ? 3.5 : 2}" stroke-linejoin="round" stroke-linecap="round"/>${dots}${lastLbl}
     <line class="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#4A2E1F" stroke-opacity=".35" stroke-width="1" style="display:none"/>
     <rect x="${L}" y="0" width="${Wd - L - Rr}" height="${H}" fill="transparent" class="hit"/></svg><div class="tip"></div>`;

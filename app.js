@@ -306,27 +306,13 @@ function exHistory(name, before) {
   }
   return out;
 }
-// Einheit von vor ca. einem Monat (die letzte, die mindestens 4 Wochen vor d liegt, max. 8 Wochen)
-function monthAgo(name, d) {
-  const lim = addDays(d, -28), floor = addDays(d, -56);
-  return exHistory(name, d).filter(h => h.d <= lim && h.d >= floor).at(-1) || null;
-}
-const deltaHTML = (now, then, unit = 'kg') => {
-  const dlt = now - then;
-  if (Math.abs(dlt) < 0.05) return `<span class="muted">gleich</span>`;
-  return `<span class="${dlt > 0 ? 'good' : 'bad'}">${dlt > 0 ? '▲ +' : '▼ '}${nf(dlt, 1)} ${unit}</span>`;
-};
-function monthAgoHTML(e, d, last) {
-  const m = monthAgo(e.name, d); if (!m || (m.sets === last.sets && m.reps === last.reps && m.kg === last.kg)) return '';
-  return `<br>Vor einem Monat: ${m.sets} × ${m.reps} mit ${nf(m.kg, m.kg % 1 ? 1 : 0)} kg`;
-}
+// Der Plan merkt sich immer den letzten Stand: Jede Änderung im Training (normal oder Zusatzeinheit) gilt ab dem nächsten gleichen Training.
 function syncTpl(d, e, g = R(d).gym) {
   const t = S.templates[g?.tpl]; if (!t) return;
-  // Nur übernehmen, wenn es keine spätere Einheit mit dieser Übung gibt
-  const n = e.name.toLowerCase();
-  const later = Object.keys(S.days).some(k => k > d && [S.days[k].gym, S.days[k].xgym].some(g => g?.ex.some(z => z.name.toLowerCase() === n)));
-  if (later) return;
-  const te = t.ex.find(z => z.name.toLowerCase() === n);
+  // Nachgetragenes von gestern überschreibt kein neueres Training desselben Plans
+  const n = e.name.toLowerCase(), same = z => z.name.toLowerCase() === n;
+  if (Object.keys(S.days).some(k => k > d && [S.days[k].gym, S.days[k].xgym].some(q => q && q.tpl === g.tpl && q.ex.some(same)))) return;
+  const te = t.ex.find(z => same(z) && (z.wk || '') === (e.wk || '')) || t.ex.find(same);
   if (te) { te.sets = e.sets; te.reps = e.reps; te.kg = e.kg; }
 }
 // Vorlage im Sport-Reiter geändert: noch nicht begonnene Einheiten werden beim nächsten Öffnen neu aufgebaut
@@ -564,7 +550,7 @@ const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 141;
+const APP_BUILD = 142;
 // Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
   { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
@@ -1179,7 +1165,7 @@ function copySource(d) {
 
 /* ----- TRAINING ----- */
 // Abhak-Liste einer Gym-Einheit (normal: tag '', Zusatzeinheit: tag 'x')
-// Übungsliste: Sätze, Wiederholungen und Kilo stehen immer da und sind direkt änderbar. „⋯“ klappt Verlauf und Umbenennen auf.
+// Übungsliste: Sätze, Wiederholungen und Kilo stehen immer da und sind direkt änderbar. „⋯“ klappt Umbenennen und Entfernen auf.
 const exOpen = (d, tag) => UI.exo?.k === tag + d ? UI.exo.i : -1;
 const exNum = v => String(v).replace('.', ',');
 function exHead(g) {
@@ -1188,14 +1174,12 @@ function exHead(g) {
     <div class="exp" role="img" aria-label="${n} von ${g.ex.length} Übungen abgehakt">${g.ex.map((e, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
 }
 function exList(d, g, tag) {
-  const o = exOpen(d, tag), at = i => `data-i="${i}" data-g="${tag}"`, kgT = v => nf(v, v % 1 ? (v * 10 % 1 ? 2 : 1) : 0);
+  const o = exOpen(d, tag), at = i => `data-i="${i}" data-g="${tag}"`;
   return g.ex.map((e, i) => {
-    const last = exHistory(e.name, d).at(-1), dif = last && (last.sets !== e.sets || last.reps !== e.reps || last.kg !== e.kg);
     const f = (l, key, mode) => `<label><input type="text" inputmode="${mode}" autocomplete="off" enterkeyhint="done" value="${exNum(e[key])}" data-chg="exval" data-f="${key}" ${at(i)} aria-label="${esc(e.name)}, ${key === 'sets' ? 'Sätze' : key === 'reps' ? 'Wiederholungen' : 'Kilo'}">${l}</label>`;
     return `<div class="xr ${e.done ? 'done' : ''} ${i === o ? 'open' : ''}"><div class="xr-h"><button class="xr-c" data-act="exdone" ${at(i)} aria-pressed="${!!e.done}" aria-label="${esc(e.name)} abhaken"><i>${e.done ? '✓' : ''}</i></button>
         <span class="xr-n">${esc(e.name)}</span><button class="xr-m" data-act="exopen" ${at(i)} aria-expanded="${i === o}" aria-label="Mehr zu ${esc(e.name)}">⋯</button></div>
       <div class="xr-f">${f(e.sets === 1 ? 'Satz' : 'Sätze', 'sets', 'numeric')}${f('Wdh.', 'reps', 'numeric')}${f('kg', 'kg', 'decimal')}</div>
-      ${last && (dif || i === o) ? `<div class="xr-l">Letztes Mal ${last.sets} × ${last.reps} mit ${kgT(last.kg)} kg${i === o ? monthAgoHTML(e, d, last) : ''}</div>` : ''}
       ${i === o ? `<div class="xr-a"><button data-act="exren" ${at(i)}>Umbenennen</button><button data-act="exdel" ${at(i)}>Entfernen</button></div>` : ''}</div>`;
   }).join('');
 }
@@ -1250,7 +1234,7 @@ function planSection() {
           <label><small>Woche</small><select data-set="templates.${k}.ex.${i}.wk">${[['', 'jede'], ['A', 'A'], ['B', 'B']].map(([v, l]) => `<option value="${v}" ${(e.wk || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         </div></div>`).join('') || '<div class="empty">Noch keine Übungen.</div>'}
       <div class="btnrow" style="margin-top:10px"><button class="btn ghost" data-act="tplexadd" data-k="${k}">+ Übung</button><button class="btn sm ghost" data-act="delgymtpl" data-k="${k}">Trainingstag löschen</button></div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0">Übung austauschen: Namen überschreiben. Der Verlauf („Letztes Mal“) hängt am Namen und startet beim neuen Namen frisch. Kilos, die du beim Training änderst, landen automatisch hier.</p></div>`;
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Übung austauschen: Namen überschreiben. Sätze, Wiederholungen und Kilo, die du beim Training änderst, landen automatisch hier und gelten beim nächsten Mal.</p></div>`;
   }
   tp += `<button class="btn ghost wide" data-act="addgymtpl" style="margin-bottom:12px">+ Neuer Trainingstag (z. B. Ganzkörper)</button>`;
   h += fold('tpls', 'Trainingstage', `${Object.keys(S.templates).length} Pläne · Übungen`, tp, sym('gym', '🏋️'));

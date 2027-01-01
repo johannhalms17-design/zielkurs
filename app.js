@@ -419,22 +419,23 @@ const weighTxt = () => { const l = [1, 2, 3, 4, 5, 6, 0].filter(i => i === S.wei
 function nowW() { const l = sortedW().at(-1), t = l && trendAt(l.date); return !l ? null : t && t.n > 2 && t.span >= 7 ? { date: l.date, kg: r1(t.kg), tr: true } : { date: l.date, kg: l.kg, tr: false }; }
 function dayPoints(d, ignorePause = false) {
   const x = R(d), items = [];
-  // Pause-Tag (krank): Training und Schritte fallen weg, der Rest (und das Wiegen) zählt weiter
+  // Pause-Tag (krank): fällt ganz aus der Wertung
   const sick = !!x.pause && !ignorePause, plus = d >= (S.plus || DAY1);
-  for (const h of HABITS) if (!(sick && h.key === 'steps') && (plus || !h.neu)) items.push({ key: h.key, icon: h.icon, label: h.label, hit: h.test(d) });
+  if (sick) return { items, hit: 0, all: 0, perfect: false, pause: true };
+  for (const h of HABITS) if ((plus || !h.neu)) items.push({ key: h.key, icon: h.icon, label: h.label, hit: h.test(d) });
   const st = trainStatus(d, ignorePause);
-  if (st !== 'rest' && !sick) items.push({ key: 'train', icon: '💪', label: 'Training', hit: st === 'done' });
+  if (st !== 'rest') items.push({ key: 'train', icon: '💪', label: 'Training', hit: st === 'done' });
   // An jedem Wiegetag ist Wiegen dran, das Fortschrittsfoto nur am großen Wiegetag (Sonntag)
   if (isWeighDay(d)) items.push({ key: 'weigh', icon: '⚖️', label: 'Gewogen', hit: S.weights.some(w => w.date === d) });
   if (isPhotoDay(d)) items.push({ key: 'photo', icon: '📸', label: 'Fortschrittsfoto', hit: (S.photoDays?.[d] || 0) > 0 });
   const hit = items.filter(i => i.hit).length, all = items.length;
-  return { items, hit, all, perfect: hit === all, pause: sick };
+  return { items, hit, all, perfect: hit === all, pause: false };
 }
 // Essenziell: muss jeden Tag sein. Fehlt davon etwas, bleibt der Tag rot, egal was sonst geschafft ist.
 const ESS = ['sleep', 'teeth', 'supps', 'fiber', 'kcal', 'water'];
 const isEss = i => ESS.includes(i.key);
-// Farbe eines Tages: g = alle Ziele, y = alles Essenzielle, r = Essenzielles fehlt
-const dayState = d => { const p = dayPoints(d); return p.perfect ? 'g' : p.items.every(i => i.hit || !isEss(i)) ? 'y' : 'r'; };
+// Farbe eines Tages: g = alle Ziele, y = alles Essenzielle, r = Essenzielles fehlt, p = Pause (zählt nicht)
+const dayState = d => { const p = dayPoints(d); return p.pause ? 'p' : p.perfect ? 'g' : p.items.every(i => i.hit || !isEss(i)) ? 'y' : 'r'; };
 function allDates() {
   const s = new Set(Object.keys(S.days)); S.weights.forEach(w => s.add(w.date));
   return [...s].filter(d => d <= today()).sort();
@@ -563,7 +564,7 @@ const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 140;
+const APP_BUILD = 141;
 // Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
   { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
@@ -705,7 +706,7 @@ function vHeute(d) {
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += dayCard(d, dp, x, t, g) + (extra('strip') ? dayStrip(d) : '');
-  const q = questCard(d);
+  const q = dp.pause ? '' : questCard(d);
   if (q) h += secHead('Zusatzaufgaben', 'freiwillig') + q;
   if (d === today()) h += sideToday();
   if (cc && !ccTop) h += `<div class="cc-wrap">${cc}</div>`;
@@ -723,7 +724,7 @@ function vHeute(d) {
 
 // Begrüßung oben auf „Heute“: Tageszeit, Datum und ein kurzer Satz zum Stand (nur Anzeige)
 function greetHTML(d, dp) {
-  const line = dp.pause && !dp.perfect ? `Pause-Tag · ${dp.hit} von ${dp.all} Zielen` : dp.perfect ? 'Perfekter Tag' : `${dp.hit} von ${dp.all} Zielen`;
+  const line = dp.pause ? 'Pause-Tag' : dp.perfect ? 'Perfekter Tag' : `${dp.hit} von ${dp.all} Zielen`;
   return `<div class="greet"><h1>${d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long' }))}</h1><p>${esc(fmtD(d, { weekday: d === today() ? 'long' : undefined, day: 'numeric', month: 'long' }))} · ${line}</p></div>`;
 }
 /* ----- Dashboard-Kacheln ----- */
@@ -830,6 +831,7 @@ function weightTile(d) {
 }
 // Eine Karte für den Tag: oben der Weg zum perfekten Tag, darunter alle Ziele zum Antippen
 function dayCard(d, dp, x, t, g) {
+  if (dp.pause) return `<div class="card pday"><span>🤒</span><b>Pause-Tag</b><p>Dieser Tag zählt nirgends mit. Was du schon eingetragen hast, bleibt gespeichert.</p></div>`;
   const st = trainStatus(d), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
   const trainP = st === 'done' ? 1 : x.sport && x.gym?.ex.length ? x.gym.ex.filter(e => e.done).length / x.gym.ex.length : 0;
   const s = stepsOf(d), { hit, all } = dp;
@@ -862,17 +864,16 @@ function dayCard(d, dp, x, t, g) {
   const tog = (key, icon, lbl) => `<button class="gt gt-tog gt-${key} ${x[key] ? 'hit' : ''}" data-act="tog" data-k="${key}" aria-pressed="${!!x[key]}"><span class="gt-ic">${icon}</span><b>${lbl}</b><small>${x[key] ? 'erledigt' : 'offen'}</small>${x[key] ? '<i class="gt-ok">✓</i>' : ''}</button>`;
   const trained = trainStatus(d, true) === 'done', plus = d >= (S.plus || DAY1);
   const chips = [
-    chip('sheet:steps', 'steps', s >= g.steps, '👟', 'Schritte', s ? nf(s / 1000, 1) + 'k' : 'offen', dp.pause),
-    chip('sheet:qtrain', 'train', trained, '💪', 'Training', st === 'rest' || dp.pause ? 'frei' : 'offen', st === 'rest' || dp.pause),
+    chip('sheet:steps', 'steps', s >= g.steps, '👟', 'Schritte', s ? nf(s / 1000, 1) + 'k' : 'offen'),
+    chip('sheet:qtrain', 'train', trained, '💪', 'Training', st === 'rest' ? 'frei' : 'offen', st === 'rest'),
     isWeighDay(d) ? chip('sheet:weigh', 'weigh', kg != null, '⚖️', 'Wiegen', 'offen') : '',
     isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
     mainDone(x) || x.extra?.done || x.xgym ? chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Zusatzeinheit', '+', true) : ''].join('');
   const score = `<div class="card dc-score ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
-  const pauseNote = dp.pause ? '<p class="gt-note">Pause-Tag: Schritte und Training zählen heute nicht mit.</p>' : '';
   const cnt = l => `${l.filter(i => i.hit).length} / ${l.length}`, ess = dp.items.filter(isEss), rest = dp.items.filter(i => !isEss(i));
   return `${score}<div class="sec"><h2>Essenziell</h2><span>${cnt(ess)}</span></div>
     <div class="gtiles ess">${waterT + kcalT + sleepT + tog('supps', '💊', 'Supps') + (plus ? tog('teeth', '🪥', 'Zähne') + tog('fiber', '🥤', 'Ballaststoffe') : '')}</div>
-    <div class="sec"><h2>Außerdem heute</h2><span>${rest.length ? cnt(rest) : 'nichts'}</span></div>${pauseNote}<div class="gchips">${chips}</div>`.replace('Außerdem heute', d === today() ? 'Außerdem heute' : 'Außerdem');
+    <div class="sec"><h2>Außerdem heute</h2><span>${rest.length ? cnt(rest) : 'nichts'}</span></div><div class="gchips">${chips}</div>`.replace('Außerdem heute', d === today() ? 'Außerdem heute' : 'Außerdem');
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
@@ -896,7 +897,7 @@ function yesterdayOpen() {
 // Alles, was an einem Tag noch offen ist – mit Eingabe direkt in der Zeile
 function openRows(y) {
   const x = R(y), g = G(y), t = totals(x), st = trainStatus(y), isT = y === today();
-  const rows = [];
+  const rows = []; if (x.pause) return rows;
   // Jede Zeile: was offen ist, wie der Stand ist und wie man es direkt nachträgt
   if (x.water < g.water) rows.push({ icon: '💧', title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`,
     ctl: `<div class="grow">${waterBar(x.water, y)}</div>` });
@@ -949,6 +950,7 @@ function endDaySheet(d, shHead) {
   const rows = openRows(d), must = rows.filter(r => !r.bonus).length, dp = dayPoints(d), isT = d === today(), n = UI.ed = clamp(UI.ed || 0, 0, 4), j = jOn(d), w = isT ? 'heute' : 'gestern';
   const head = shHead(isT ? 'Tag beenden' : `${esc(fmtD(d))} beenden`) + `<div class="ed-st" role="img" aria-label="Schritt ${n + 1} von 5">${[0, 1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
   const nav = (txt, act = 'ednext') => `<div class="btnrow ed-nav">${n ? '<button class="btn ghost" data-act="edback">Zurück</button>' : ''}<button class="btn" data-act="${act}">${txt}</button></div>`;
+  if (n === 0 && dp.pause) return head + `<div class="card pday"><b>Pause-Tag</b><p>Zählt nicht mit, es gibt nichts nachzutragen.</p></div>${nav('Weiter')}`;
   if (n === 0) return head + `<div class="ed-sum"><div class="ring" style="--p:${dp.all ? Math.min(1, dp.hit / dp.all) : 0}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
       <div>${must ? `<b>Fehlt noch etwas?</b><small>${must === 1 ? 'Ein Eintrag ist' : `${must} Einträge sind`} offen</small>` : '<b class="good">Alles eingetragen ✓</b><small>Weiter mit deinen vier Fragen</small>'}</div></div>`
     + rows.map(r => `<div class="yrow"><div class="yhead"><span class="yic">${r.icon}</span><div class="grow"><b>${esc(r.title)}</b>${r.bonus ? ' <small class="muted">Bonus</small>' : ''}<div class="last" style="margin:0">${r.info}</div></div></div>${r.ctl ? `<div class="inrow ybtns">${r.ctl}</div>` : ''}</div>`).join('')
@@ -959,7 +961,7 @@ function endDaySheet(d, shHead) {
   }
   const y = addDays(d, -1), st = startDate(), py = st && y >= st ? dayPoints(y) : null;
   return head + `<div class="ed-q"><h4>${isT ? 'War ich heute besser als gestern?' : 'War ich gestern besser als am Tag davor?'}</h4>
-    ${py ? `<p class="muted">Deine Ziele: ${isT ? 'gestern' : 'am Tag davor'} ${py.hit} von ${py.all}, ${w} ${dp.hit} von ${dp.all}. Entscheiden tust du.</p>` : ''}
+    ${py?.all && dp.all ? `<p class="muted">Deine Ziele: ${isT ? 'gestern' : 'am Tag davor'} ${py.hit} von ${py.all}, ${w} ${dp.hit} von ${dp.all}. Entscheiden tust du.</p>` : ''}
     <div class="seg" role="group">${[[1, 'Ja'], [0, 'Gleich'], [-1, 'Nein']].map(([v, l]) => `<button class="${j.b === v ? 'on' : ''}" data-act="jbetter" data-v="${v}" aria-pressed="${j.b === v}">${l}</button>`).join('')}</div>
     <textarea class="brain" rows="3" maxlength="1000" data-jq="w" aria-label="Woran lag es?" placeholder="Woran lag es?">${esc(j.w || '')}</textarea>${nav(R(d).closed ? 'Fertig' : 'Tag beenden', 'yclose')}</div>`;
 }
@@ -1177,8 +1179,8 @@ function copySource(d) {
 
 /* ----- TRAINING ----- */
 // Abhak-Liste einer Gym-Einheit (normal: tag '', Zusatzeinheit: tag 'x')
-// Übungsliste: eine Zeile pro Übung. Aufgeklappt ist immer nur eine, von selbst die nächste offene.
-const exOpen = (d, g, tag) => UI.exo?.k === tag + d ? UI.exo.i : g.ex.some(e => e.done) || !gymDone({ gym: g }) ? g.ex.findIndex(e => !e.done) : -1;
+// Übungsliste: Sätze, Wiederholungen und Kilo stehen immer da und sind direkt änderbar. „⋯“ klappt Verlauf und Umbenennen auf.
+const exOpen = (d, tag) => UI.exo?.k === tag + d ? UI.exo.i : -1;
 const exNum = v => String(v).replace('.', ',');
 function exHead(g) {
   const n = g.ex.filter(e => e.done).length, ab = S.templates[g.tpl]?.ex.some(e => e.wk);
@@ -1186,14 +1188,15 @@ function exHead(g) {
     <div class="exp" role="img" aria-label="${n} von ${g.ex.length} Übungen abgehakt">${g.ex.map((e, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
 }
 function exList(d, g, tag) {
-  const o = exOpen(d, g, tag), at = i => `data-i="${i}" data-g="${tag}"`;
+  const o = exOpen(d, tag), at = i => `data-i="${i}" data-g="${tag}"`, kgT = v => nf(v, v % 1 ? (v * 10 % 1 ? 2 : 1) : 0);
   return g.ex.map((e, i) => {
-    const last = i === o ? exHistory(e.name, d).at(-1) : null, f = (l, key, mode) => `<label>${l}<input type="text" inputmode="${mode}" autocomplete="off" enterkeyhint="done" value="${exNum(e[key])}" data-chg="exval" data-f="${key}" ${at(i)}></label>`;
+    const last = exHistory(e.name, d).at(-1), dif = last && (last.sets !== e.sets || last.reps !== e.reps || last.kg !== e.kg);
+    const f = (l, key, mode) => `<label><input type="text" inputmode="${mode}" autocomplete="off" enterkeyhint="done" value="${exNum(e[key])}" data-chg="exval" data-f="${key}" ${at(i)} aria-label="${esc(e.name)}, ${key === 'sets' ? 'Sätze' : key === 'reps' ? 'Wiederholungen' : 'Kilo'}">${l}</label>`;
     return `<div class="xr ${e.done ? 'done' : ''} ${i === o ? 'open' : ''}"><div class="xr-h"><button class="xr-c" data-act="exdone" ${at(i)} aria-pressed="${!!e.done}" aria-label="${esc(e.name)} abhaken"><i>${e.done ? '✓' : ''}</i></button>
-        <button class="xr-t" data-act="exopen" ${at(i)} aria-expanded="${i === o}"><span><b>${esc(e.name)}</b>${i === o ? '' : `<small>${e.sets} × ${e.reps} mit ${nf(e.kg, e.kg % 1 ? 1 : 0)} kg</small>`}</span></button></div>
-      ${i === o ? `<div class="xr-b"><div class="xr-f">${f('Sätze', 'sets', 'numeric')}${f('Wdh.', 'reps', 'numeric')}${f('kg', 'kg', 'decimal')}</div>
-        ${last ? `<div class="xr-l">Letztes Mal: ${last.sets} × ${last.reps} mit ${nf(last.kg, last.kg % 1 ? 1 : 0)} kg${monthAgoHTML(e, d, last)}</div>` : ''}
-        <div class="xr-a"><button data-act="exren" ${at(i)}>Umbenennen</button><button data-act="exdel" ${at(i)}>Entfernen</button></div></div>` : ''}</div>`;
+        <span class="xr-n">${esc(e.name)}</span><button class="xr-m" data-act="exopen" ${at(i)} aria-expanded="${i === o}" aria-label="Mehr zu ${esc(e.name)}">⋯</button></div>
+      <div class="xr-f">${f(e.sets === 1 ? 'Satz' : 'Sätze', 'sets', 'numeric')}${f('Wdh.', 'reps', 'numeric')}${f('kg', 'kg', 'decimal')}</div>
+      ${last && (dif || i === o) ? `<div class="xr-l">Letztes Mal ${last.sets} × ${last.reps} mit ${kgT(last.kg)} kg${i === o ? monthAgoHTML(e, d, last) : ''}</div>` : ''}
+      ${i === o ? `<div class="xr-a"><button data-act="exren" ${at(i)}>Umbenennen</button><button data-act="exdel" ${at(i)}>Entfernen</button></div>` : ''}</div>`;
   }).join('');
 }
 // Zahlenfelder im Training: antippen markiert den Wert, du tippst einfach die neue Zahl
@@ -1344,7 +1347,7 @@ function maybeRecap() {
 function recapHTML(d) {
   const st = startDate(), win = o => Array.from({ length: 7 }, (_, i) => addDays(d, i - 7 - o)).filter(z => z >= st), days = win(0), prev = win(7);
   const ws = sortedW(), i = ws.findIndex(w => w.date === d), w = ws[i], b = ws.filter(z => z.date <= addDays(d, -6)).at(-1) || (i > 0 ? ws[0] : null), tr0 = trendAt(d), tr = tr0 && tr0.n > 2 && tr0.span >= 7 ? tr0 : null, df = tr ? r1(tr.week) : w && b ? r1(w.kg - b.kg) : 0;
-  const avg = (l, f) => { const v = l.map(f).filter(z => z != null && z > 0); return v.length ? v.reduce((a, z) => a + z, 0) / v.length : null; };
+  const avg = (l, f) => { const v = l.filter(z => !R(z).pause).map(f).filter(z => z != null && z > 0); return v.length ? v.reduce((a, z) => a + z, 0) / v.length : null; };
   const pts = days.map(z => [z, dayPoints(z)]), short = z => fmtD(z, { day: 'numeric', month: 'short' });
   const kc = z => R(z).meals.length ? totals(R(z)).kcal : null;
   // Punkte je Tag: erreicht, verpasst oder an dem Tag kein Ziel (Ruhetag, Pause)
@@ -1384,22 +1387,22 @@ function maybePeriod() {
 const kgOn = w => { const t = trendAt(w.date); return t && t.n > 2 && t.span >= 7 ? r1(t.kg) : w.kg; };
 function periodHTML(e) {
   const yr = isYearEnd(e), ds = perDays(e); if (!ds.length) return '<div class="empty">Für diesen Zeitraum gibt es keine Einträge.</div>';
-  const pts = ds.map(d => [d, dayPoints(d)]), perf = pts.filter(q => q[1].perfect).length;
+  const on = ds.filter(d => !R(d).pause), off = ds.length - on.length, pts = on.map(d => [d, dayPoints(d)]), perf = pts.filter(q => q[1].perfect).length;
   const ws = sortedW(), a = ws.filter(w => w.date < ds[0]).at(-1) || ws.find(w => w.date <= e), z = ws.filter(w => w.date <= e && w.date >= ds[0]).at(-1);
   let h = '';
   if (a && z && a !== z) {
     const x = kgOn(a), y = kgOn(z), df = r1(y - x);
     h += `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg</i></b><span>Von ${nf(x, 1)} kg auf ${nf(y, 1)} kg</span></div>`;
   }
-  h += `<p class="rc-s"><b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'} von ${ds.length}${(y => `, ${y} gelb, ${ds.length - perf - y} rot`)(pts.filter(q => dayState(q[0]) === 'y').length)}</p>`;
-  const avg = (f, l = ds) => { const v = l.map(f).filter(q => q != null && q > 0); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+  h += `<p class="rc-s"><b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'} von ${on.length}${(y => `, ${y} gelb, ${on.length - perf - y} rot${off ? `, ${off} ${off === 1 ? 'Pause-Tag' : 'Pause-Tage'}` : ''}`)(pts.filter(q => dayState(q[0]) === 'y').length)}</p>`;
+  const avg = (f, l = on) => { const v = l.map(f).filter(q => q != null && q > 0); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
   const rows = [['sleep', 'Schlaf', d => R(d).sleepH, v => nf(v, 1) + ' h'], ['supps', 'Supplements'], ['teeth', 'Zähne'], ['fiber', 'Ballaststoffe'], ['kcal', 'Nahrung', d => R(d).meals.length ? totals(R(d)).kcal : null, v => nf(v) + ' kcal'], ['water', 'Wasser', d => R(d).water, v => nf(v / 1000, 2) + ' l'], ['steps', 'Schritte', stepsOf, v => nf(v)], ['train', 'Sport']].map(([k, l, f, fm]) => {
     const it = pts.map(q => q[1].items.find(i => i.key === k)).filter(Boolean), n = it.length, c = it.filter(i => i.hit).length, m = f && avg(f);
     return { l, n, c, html: n ? `<div class="rc-r"><b>${l}</b><span class="pr-b" aria-hidden="true"><i style="width:${c / n * 100}%"></i></span><em>${c} von ${n}</em>${m != null ? `<small>Ø ${fm(m)}</small>` : ''}</div>` : '' };
   });
   h += rows.map(q => q.html).join('');
   const act = rows.filter(q => q.n).sort((p, q) => q.c / q.n - p.c / p.n), top = act[0], low = act.at(-1);
-  h += `<p class="rc-tip">${low.c === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `${top.c && top.c / top.n > low.c / low.n ? `Am stärksten: <b>${top.l}</b>. ` : ''}Am meisten Luft nach oben: <b>${low.l}</b>.`}</p>` + tallyHTML(ds);
+  h += `<p class="rc-tip">${!low ? '' : low.c === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `${top.c && top.c / top.n > low.c / low.n ? `Am stärksten: <b>${top.l}</b>. ` : ''}Am meisten Luft nach oben: <b>${low.l}</b>.`}</p>` + tallyHTML(ds);
   if (yr) {
     const ms = [...new Set(ds.map(d => d.slice(0, 7)))].map(m => {
       const p = pts.filter(q => q[0].slice(0, 7) === m), all = p.reduce((n, q) => n + q[1].all, 0), w = ws.filter(q => q.date.slice(0, 7) === m).at(-1);
@@ -2072,7 +2075,7 @@ const ACT = {
     if (!jEdit(d) && !R(d).closed) { closeSheet(); render(); return toast(LOCK_MSG()); }
     if (R(d).closed) { store(); UI.sheet = null; UI.cd = null; return render(), renderSheet(); }
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
-    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} beendet · ${dp.hit}/${dp.all} Ziele`, 'pts');
+    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} beendet${dp.pause ? '' : ` · ${dp.hit}/${dp.all} Ziele`}`, 'pts');
     render(); if (!(isT && maybeRecap())) maybePeriod();
   },
   ednext: () => { clearTimeout(JT); store(); edGo(1); },
@@ -2143,16 +2146,16 @@ const ACT = {
   exdone: b => {
     const isX = b.dataset.g === 'x', g = isX ? R(SEL).xgym : R(SEL).gym, e = g.ex[+b.dataset.i], had = !!R(SEL).extra?.done;
     const hist = exHistory(e.name, SEL), best = hist.length ? Math.max(...hist.map(h => h.kg)) : null;
-    commit(() => { e.done = !e.done; UI.exo = e.done ? null : { k: b.dataset.g + SEL, i: +b.dataset.i }; if (isX) syncXGym(SEL); });
+    commit(() => { e.done = !e.done; if (isX) syncXGym(SEL); });
     if (isX && !had && R(SEL).extra?.done) toast('✓ 💪 Zusatzeinheit eingetragen', 'pts');
     if (e.done && best != null && e.kg > best && e.prShown !== e.kg) { e.prShown = e.kg; save(); toast(`🏆 Neuer Rekord: ${esc(e.name)} ${nf(e.kg, 1)} kg`, 'lvl'); }
   },
-  exopen: b => { const d = SEL, tag = b.dataset.g, g = gSess(b), i = +b.dataset.i; UI.exo = { k: tag + d, i: exOpen(d, g, tag) === i ? -1 : i }; renderSheet(); },
+  exopen: b => { const d = SEL, tag = b.dataset.g, i = +b.dataset.i; UI.exo = { k: tag + d, i: exOpen(d, tag) === i ? -1 : i }; renderSheet(); },
   exadd: b => {
     const name = (prompt('Name der Übung (wird auch für künftige Einheiten gespeichert):') || '').trim(); if (!name) return;
     commit(() => {
       const ex = { name, sets: 3, reps: 10, kg: 20 }, g = gSess(b);
-      g.ex.push({ ...ex, done: false }); UI.exo = { k: b.dataset.g + SEL, i: g.ex.length - 1 }; if (b.dataset.g === 'x') syncXGym(SEL);
+      g.ex.push({ ...ex, done: false }); if (b.dataset.g === 'x') syncXGym(SEL);
       const t = S.templates[g.tpl];
       if (t && !t.ex.some(z => z.name.toLowerCase() === name.toLowerCase())) t.ex.push(ex);
     });
@@ -2754,15 +2757,15 @@ function checkinCard(d, x) {
 // Jahreskacheln: jede Kachel ein Tag, vergangene Tage füllen sich von selbst (laufendes Jahr)
 // Ein Feld pro Tag: grün = alle Ziele, gelb = alles Essenzielle, rot = Essenzielles fehlt. Heute bekommt seine Farbe, sobald der Tag zu oder perfekt ist.
 function yearGrid() {
-  const t = today(), y = parse(t).getFullYear(), a = `${y}-01-01`, len = diffDays(a, `${y + 1}-01-01`), past = diffDays(a, t), st = startDate() || t, n = { g: 0, y: 0, r: 0 };
+  const t = today(), y = parse(t).getFullYear(), a = `${y}-01-01`, len = diffDays(a, `${y + 1}-01-01`), past = diffDays(a, t), st = startDate() || t, n = { g: 0, y: 0, r: 0, p: 0 };
   const cells = Array.from({ length: len }, (_, i) => {
     if (i > past) return '<i></i>';
     const d = addDays(a, i); if (d < st) return '<i></i>';
-    const c = dayState(d); if (i === past && !R(d).closed && c !== 'g') return '<i class="now"></i>';
+    const c = dayState(d); if (i === past && !R(d).closed && c !== 'g' && c !== 'p') return '<i class="now"></i>';
     n[c]++; return `<i class="d-${c}${i === past ? ' now' : ''}"></i>`;
   }).join('');
-  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card"><div class="yg" role="img" aria-label="${n.g} Tage mit allen Zielen, ${n.y} Tage mit allem Essenziellen, ${n.r} Tage, an denen Essenzielles fehlt">${cells}</div>
-    <div class="yg-l"><span><i class="d-g"></i>alles <b>${n.g}</b></span><span><i class="d-y"></i>Essenzielles <b>${n.y}</b></span><span><i class="d-r"></i>Essenzielles fehlt <b>${n.r}</b></span></div></div>`;
+  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card"><div class="yg" role="img" aria-label="${n.g} Tage mit allen Zielen, ${n.y} Tage mit allem Essenziellen, ${n.r} Tage, an denen Essenzielles fehlt, ${n.p} Pause-Tage">${cells}</div>
+    <div class="yg-l"><span><i class="d-g"></i>alles <b>${n.g}</b></span><span><i class="d-y"></i>Essenzielles <b>${n.y}</b></span><span><i class="d-r"></i>Essenzielles fehlt <b>${n.r}</b></span>${n.p ? `<span><i class="d-p"></i>Pause <b>${n.p}</b></span>` : ''}</div></div>`;
 }
 // To-do-Reiter: Liste mit Priorität (1 hoch, 2 normal, 3 niedrig) und Deadline (S.planner.list).
 // Sortiert nach Priorität, dann nach Deadline; ohne Deadline zuletzt.

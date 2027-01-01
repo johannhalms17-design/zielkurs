@@ -550,7 +550,7 @@ const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 143;
+const APP_BUILD = 144;
 // Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
   { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
@@ -867,9 +867,21 @@ function dayCard(d, dp, x, t, g) {
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
 const cdate = () => UI.cd || addDays(today(), -1);
-// Gestern nachtragen/abschließen geht bis 8 Uhr, danach bleibt der Tag, wie er ist
-// Sperrzeit = Uhrzeit der Erinnerung „Gestern ist verfallen“ (Standard 08:00, unter Mehr einstellbar)
-const yLock = () => S.remind?.lock || '08:00';
+// Gestern nachtragen/abschließen: werktags bis 8 Uhr, samstags, sonntags und an Feiertagen in Bayern bis 10 Uhr.
+// Es zählt der Tag, an dem abgeschlossen wird (t). Beide Zeiten sind unter Mehr → Erinnerungen einstellbar.
+const HOLI = {};
+function holidays(y) {
+  if (HOLI[y]) return HOLI[y];
+  // Ostersonntag (gregorianisch, nach Meeus/Jones/Butcher)
+  const a = y % 19, b = y / 100 | 0, c = y % 100, h = (19 * a + b - (b >> 2) - ((b - ((b + 8) / 25 | 0) + 1) / 3 | 0) + 15) % 30,
+    l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, m = (a + 11 * h + 22 * l) / 451 | 0, n = h + l - 7 * m + 114;
+  const east = `${y}-${pad(n / 31 | 0)}-${pad(n % 31 + 1)}`;
+  // Karfreitag, Ostermontag, Christi Himmelfahrt, Pfingstmontag, Fronleichnam
+  return HOLI[y] = new Set(['01-01', '01-06', '05-01', '08-15', '10-03', '11-01', '12-25', '12-26'].map(z => `${y}-${z}`).concat([-2, 1, 39, 50, 60].map(z => addDays(east, z))));
+}
+const freeDay = d => dow(d) % 6 === 0 || holidays(+d.slice(0, 4)).has(d);
+const lockWork = () => S.remind?.lock || '08:00', lockFree = () => S.remind?.lockFree || (lockWork() > '10:00' ? lockWork() : '10:00');
+const yLock = (t = today()) => freeDay(t) ? lockFree() : lockWork();
 // Einmalig: alte Frist 10 Uhr auf 8 Uhr stellen
 if (!S.lock8) { if (S.remind?.lock === '10:00') S.remind.lock = '08:00'; S.lock8 = true; store(); }
 const yPending = d => d === addDays(today(), -1) && !R(d).closed && yGrace();
@@ -1521,7 +1533,8 @@ function vMehr() {
       <button class="btn sm ${S.remind?.on ? '' : 'ghost'}" data-act="remindtoggle">${S.remind?.on ? '✓ An' : 'Aus'}</button></div>
     ${[['remind.time', S.remind?.time || '22:00', '🌙 Beende deinen Tag', 'ab dann auch der Knopf „Tag beenden“'],
        ['remind.morning', S.remind?.morning || '06:00', '🌅 Gestern abschließen', 'nur wenn gestern noch offen ist'],
-       ['remind.lock', yLock(), '🔒 Gestern ist verfallen', 'ab dann ist gestern gesperrt']].map(([k, v, t, sub]) =>
+       ['remind.lock', lockWork(), '🔒 Gestern ist verfallen', 'Montag bis Freitag'],
+       ['remind.lockFree', lockFree(), '🔒 Am Wochenende und an Feiertagen', 'Samstag, Sonntag, Feiertage in Bayern']].map(([k, v, t, sub]) =>
       `<div class="inrow" style="align-items:center;margin-top:8px"><span class="grow">${t}<br><small class="muted">${sub}</small></span><input type="time" data-set="${k}" value="${esc(v)}" style="max-width:110px"></div>`).join('')}
     <p class="muted" style="font-size:12px;margin:6px 0 0">${typeof Notification === 'undefined' ? 'Dein Browser kann leider keine Benachrichtigungen anzeigen.' : Notification.permission === 'denied' ? '⚠️ Benachrichtigungen sind gerade blockiert. Erlaub sie in den Einstellungen deines Handys.' : 'Klappt am zuverlässigsten, wenn Fokus als App auf dem Handy installiert ist.'}</p></div>`;
   h += myListsCard();
@@ -2506,7 +2519,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // Bei offener/im Hintergrund laufender App feuert ein Timer; zusätzlich prüft Periodic Sync (Android-Chrome, installierte App).
 const REM_URL = 'zk-reminder.json';
 // Drei Erinnerungen: abends „Beende deinen Tag“ (einstellbar, Standard 22:00),
-// 6:00 „Gestern abschließen“, 8:00 „Gestern ist verfallen“ (danach nicht mehr änderbar)
+// 6:00 „Gestern abschließen“, 8:00 bzw. an freien Tagen 10:00 „Gestern ist verfallen“ (danach nicht mehr änderbar)
 const hm = v => { const [a, b] = v.split(':').map(Number); return a * 60 + b; };
 const remKinds = () => [
   { k: 'eve', at: S.remind?.time || '22:00', d: today(), title: '🌙 Beende deinen Tag', url: './#abschluss',
@@ -2522,7 +2535,7 @@ async function syncReminder() {
   const t = today(), st = startDate(), rc = await remCache(); if (!rc) return;
   const closedDays = [-2, -1, 0].map(i => addDays(t, i)).filter(d => R(d).closed);
   const sent = { ...(rc.old?.sent || {}), ...(S.remind?.sent || {}) };
-  const info = { on: !!S.remind?.on, time: S.remind?.time || '22:00', morning: S.remind?.morning || '06:00', lock: yLock(), start: st || null, closedDays, sent };
+  const info = { on: !!S.remind?.on, time: S.remind?.time || '22:00', morning: S.remind?.morning || '06:00', lock: lockWork(), locks: Object.fromEntries([...Array(15).keys()].map(i => [addDays(t, i), yLock(addDays(t, i))])), start: st || null, closedDays, sent };
   try { await rc.c.put(REM_URL, new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { }
 }
 let remTimers = [];

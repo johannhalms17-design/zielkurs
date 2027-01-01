@@ -1,7 +1,7 @@
 // Start sofort aus dem Cache, auch ohne oder mit schlechtem Netz. Eine neue Version wird im Hintergrund komplett geladen
 // (neue Nummer in CACHE) und übernimmt erst, wenn alle Dateien da sind.
-const CACHE = 'zielkurs-v143';
-const FILES = ['./', 'index.html', 'styles.css?v=143', 'app.js?v=143', 'ph.js?v=143', 'manifest.webmanifest', 'icons/fokus3-192.png', 'icons/fokus3-512.png', 'icons/fokus3-maske-192.png', 'icons/fokus3-maske-512.png', 'icons/fokus3-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2'];
+const CACHE = 'zielkurs-v144';
+const FILES = ['./', 'index.html', 'styles.css?v=144', 'app.js?v=144', 'ph.js?v=144', 'manifest.webmanifest', 'icons/fokus3-192.png', 'icons/fokus3-512.png', 'icons/fokus3-maske-192.png', 'icons/fokus3-maske-512.png', 'icons/fokus3-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2'];
 
 const VER = CACHE.split('-v')[1];
 self.addEventListener('install', e => {
@@ -46,7 +46,7 @@ self.addEventListener('periodicsync', e => {
     const c = await caches.open('zielkurs-state'), r = await c.match('zk-reminder.json');
     if (!r) return;
     const info = await r.json(), now = new Date(), t = ymd(now), yd = new Date(now); yd.setDate(yd.getDate() - 1);
-    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), until = info.lock ? hmin(info.lock) : (info.until ?? 8) * 60, lockTxt = info.lock || `${until / 60}:00`;
+    const y = ymd(yd), mins = now.getHours() * 60 + now.getMinutes(), lockTxt = info.locks?.[t] || info.lock || '08:00', until = hmin(lockTxt);
     if (!info.on) return;
     const sent = info.sent || {}, open = d => !(info.closedDays || []).includes(d) && info.start && info.start <= d;
     const list = [

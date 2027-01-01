@@ -1,7 +1,7 @@
 // Start sofort aus dem Cache, auch ohne oder mit schlechtem Netz. Eine neue Version wird im Hintergrund komplett geladen
 // (neue Nummer in CACHE) und übernimmt erst, wenn alle Dateien da sind.
-const CACHE = 'zielkurs-v139';
-const FILES = ['./', 'index.html', 'styles.css?v=139', 'app.js?v=139', 'ph.js?v=139', 'manifest.webmanifest', 'icons/fokus3-192.png', 'icons/fokus3-512.png', 'icons/fokus3-maske-192.png', 'icons/fokus3-maske-512.png', 'icons/fokus3-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2'];
+const CACHE = 'zielkurs-v140';
+const FILES = ['./', 'index.html', 'styles.css?v=140', 'app.js?v=140', 'ph.js?v=140', 'manifest.webmanifest', 'icons/fokus3-192.png', 'icons/fokus3-512.png', 'icons/fokus3-maske-192.png', 'icons/fokus3-maske-512.png', 'icons/fokus3-apple.png', 'img/mallorca.webp', 'fonts/geist-latin-wght-normal.woff2'];
 
 const VER = CACHE.split('-v')[1];
 self.addEventListener('install', e => {

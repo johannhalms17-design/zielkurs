@@ -1585,3 +1585,10 @@ body:has([data-tab=essen].on){--room:#F6E6CE}body:has([data-tab=training].on){--
 .xr-a{display:flex;gap:22px;margin-top:8px}.xr-a button{border:0;background:none;color:var(--muted);font:inherit;font-size:13.5px;min-height:40px;padding:0;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(74,46,31,.25)}
 .sp-c{border:0;background:none;color:var(--c-amber2);font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:0 0 10px}
 #sheet .tread{border:0;background:var(--card2);padding:16px;border-radius:18px}#sheet .tread .chk{width:28px;height:28px;border-radius:50%;border:1.5px solid rgba(74,46,31,.35);font-size:15px}#sheet .note{border:0;background:var(--card2);border-radius:18px;padding:16px}
+
+/* ---------- 140: Essenziell und Außerdem ---------- */
+#view .gtiles.ess{grid-template-columns:repeat(3,minmax(0,1fr))}
+#view .gt-tog{width:100%;border:0;font:inherit;color:var(--text);padding:14px 4px 16px}#view .gt-tog b{font-size:14.5px;letter-spacing:0}
+.gt-supps{--c:var(--g-supps)}.gt-teeth{--c:var(--g-teeth)}.gt-fiber{--c:var(--g-fiber)}
+.stg.sep,.cl-ok i.sep{margin-left:8px}
+.sc-h{margin:22px 0 4px;font-size:15px;font-weight:650}.sh-h+.sc-h{margin-top:0}.sc-p{margin:22px 0 0;font-size:13.5px;line-height:1.5;color:var(--muted)}

@@ -430,8 +430,11 @@ function dayPoints(d, ignorePause = false) {
   const hit = items.filter(i => i.hit).length, all = items.length;
   return { items, hit, all, perfect: hit === all, pause: sick };
 }
-// Farbe eines Tages: g = alle Ziele, y = mindestens die Hälfte, r = weniger
-const dayState = d => { const p = dayPoints(d); return p.perfect ? 'g' : p.hit * 2 >= p.all ? 'y' : 'r'; };
+// Essenziell: muss jeden Tag sein. Fehlt davon etwas, bleibt der Tag rot, egal was sonst geschafft ist.
+const ESS = ['sleep', 'teeth', 'supps', 'fiber', 'kcal', 'water'];
+const isEss = i => ESS.includes(i.key);
+// Farbe eines Tages: g = alle Ziele, y = alles Essenzielle, r = Essenzielles fehlt
+const dayState = d => { const p = dayPoints(d); return p.perfect ? 'g' : p.items.every(i => i.hit || !isEss(i)) ? 'y' : 'r'; };
 function allDates() {
   const s = new Set(Object.keys(S.days)); S.weights.forEach(w => s.add(w.date));
   return [...s].filter(d => d <= today()).sort();
@@ -560,7 +563,7 @@ const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 139;
+const APP_BUILD = 140;
 // Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
   { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
@@ -826,21 +829,21 @@ function weightTile(d) {
     <div class="t-cta">${due ? 'Heute wiegen' : isDay ? '✓ Erledigt' : 'Wiegen am ' + weighTxt()}</div></button>`;
 }
 // Eine Karte für den Tag: oben der Weg zum perfekten Tag, darunter alle Ziele zum Antippen
-function dayCard(d, dp, x, t, g, compact = false) {
+function dayCard(d, dp, x, t, g) {
   const st = trainStatus(d), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
   const trainP = st === 'done' ? 1 : x.sport && x.gym?.ex.length ? x.gym.ex.filter(e => e.done).length / x.gym.ex.length : 0;
   const s = stepsOf(d), { hit, all } = dp;
   // Der Anstieg: jedes Tagesziel ist ein Abschnitt, der sich mit dem Fortschritt füllt; oben wartet der perfekte Tag
   const part = { water: x.water / g.water, kcal: t.kcal / g.kcal, steps: s / g.steps, sleep: (x.sleepH || 0) / g.sleep, train: trainP };
-  const ORD = ['sleep', 'teeth', 'supps', 'fiber', 'kcal', 'water', 'steps', 'train', 'weigh', 'photo'];
+  const ORD = [...ESS, 'steps', 'train', 'weigh', 'photo'];
   const stages = dp.items.slice().sort((a, b) => ORD.indexOf(a.key) - ORD.indexOf(b.key));
   const climb = k => 100 - (30 + 70 * Math.pow(k / all, 1.9)); // Oberkante in %, unten flach, zum Gipfel steil
-  const open = all - hit;
+  const open = all - hit, sep = z => !isEss(z) && isEss(stages[stages.indexOf(z) - 1] || z) ? 'sep' : '';
   const head = `<button class="climb" data-act="sheet" data-k="score" title="Ziele-Details">
       <span class="cl-top"><span class="cl-t">${dp.perfect ? 'Perfekter Tag' : open === 1 ? 'Noch 1 Ziel' : `Noch ${open} Ziele`}</span>
         <span class="cl-s">${hit} von ${all} geschafft</span></span>
-      <span class="cl-hill" role="img" aria-label="${hit} von ${all} Zielen geschafft">${stages.map((z, k) => `<span class="stg k-${z.key} ${z.hit ? 'hit' : ''}" style="--p:${z.hit ? 1 : Math.min(.94, Math.max(0, part[z.key] || 0)).toFixed(3)};--a:${climb(k).toFixed(1)}%;--b:${climb(k + 1).toFixed(1)}%;--k:${Math.round(k / Math.max(1, all - 1) * 100)}%"><i>${z.icon}</i></span>`).join('')}</span>
-      <span class="cl-ok" aria-hidden="true">${stages.map(z => `<i class="${z.hit ? 'on' : ''}">${z.hit ? '✓' : ''}</i>`).join('')}</span>
+      <span class="cl-hill" role="img" aria-label="${hit} von ${all} Zielen geschafft">${stages.map((z, k) => `<span class="stg k-${z.key} ${z.hit ? 'hit' : ''} ${sep(z)}" style="--p:${z.hit ? 1 : Math.min(.94, Math.max(0, part[z.key] || 0)).toFixed(3)};--a:${climb(k).toFixed(1)}%;--b:${climb(k + 1).toFixed(1)}%;--k:${Math.round(k / Math.max(1, all - 1) * 100)}%"><i>${z.icon}</i></span>`).join('')}</span>
+      <span class="cl-ok" aria-hidden="true">${stages.map(z => `<i class="${z.hit ? 'on' : ''} ${sep(z)}">${z.hit ? '✓' : ''}</i>`).join('')}</span>
     </button>`;
   // Kacheln (Hauptziele) und Chips (Nebenziele) – Tippen öffnet wie bisher das jeweilige Fenster
   const tile = (target, key, pr, icon, val, sub, lbl, force) => {
@@ -854,21 +857,22 @@ function dayCard(d, dp, x, t, g, compact = false) {
       <button class="gt-glass" data-act="water" data-n="500" aria-label="Ein Glas dazu, 500 Milliliter">${window.phIcon?.('glass-plus') || '+'}</button><b>${nf(x.water / 1000, 2)} l</b><small>Wasser</small><i class="gt-bar"><i style="width:${Math.round(clamp(x.water / g.water, 0, 1) * 100)}%"></i></i>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
   const kLow = t.kcal > 0 && t.kcal < kcalMin(d);
   const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', kLow ? `ab ${nf(kcalMin(d))}` : 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
-  const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte', s >= g.steps);
   const sleepT = tile('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + 'h' : '–', '', 'Schlaf');
   // Training ist frei wählbar; die Zusatzeinheit erscheint, sobald die erste Einheit steht
-  const tog = (key, icon, lbl) => `<button class="gchip ${x[key] ? 'hit' : ''}" data-act="tog" data-k="${key}" aria-pressed="${!!x[key]}"><span class="gc-ic">${icon}</span>${lbl}<em>${x[key] ? '✓' : 'offen'}</em></button>`;
+  const tog = (key, icon, lbl) => `<button class="gt gt-tog gt-${key} ${x[key] ? 'hit' : ''}" data-act="tog" data-k="${key}" aria-pressed="${!!x[key]}"><span class="gt-ic">${icon}</span><b>${lbl}</b><small>${x[key] ? 'erledigt' : 'offen'}</small>${x[key] ? '<i class="gt-ok">✓</i>' : ''}</button>`;
   const trained = trainStatus(d, true) === 'done', plus = d >= (S.plus || DAY1);
   const chips = [
-    tog('supps', '💊', 'Supps'), plus ? tog('teeth', '🪥', 'Zähne') + tog('fiber', '🥤', 'Ballaststoffe') : '',
+    chip('sheet:steps', 'steps', s >= g.steps, '👟', 'Schritte', s ? nf(s / 1000, 1) + 'k' : 'offen', dp.pause),
     chip('sheet:qtrain', 'train', trained, '💪', 'Training', st === 'rest' || dp.pause ? 'frei' : 'offen', st === 'rest' || dp.pause),
     isWeighDay(d) ? chip('sheet:weigh', 'weigh', kg != null, '⚖️', 'Wiegen', 'offen') : '',
     isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
     mainDone(x) || x.extra?.done || x.xgym ? chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Zusatzeinheit', '+', true) : ''].join('');
   const score = `<div class="card dc-score ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
   const pauseNote = dp.pause ? '<p class="gt-note">Pause-Tag: Schritte und Training zählen heute nicht mit.</p>' : '';
-  return `${score}<div class="sec"><h2>Tagesziele</h2><span>${hit} / ${all}</span></div>${pauseNote}
-    <div class="gtiles ${compact ? 'two' : ''}">${compact ? kcalT + stepsT : waterT + kcalT + stepsT + sleepT}</div><div class="gchips">${chips}</div>`;
+  const cnt = l => `${l.filter(i => i.hit).length} / ${l.length}`, ess = dp.items.filter(isEss), rest = dp.items.filter(i => !isEss(i));
+  return `${score}<div class="sec"><h2>Essenziell</h2><span>${cnt(ess)}</span></div>
+    <div class="gtiles ess">${waterT + kcalT + sleepT + tog('supps', '💊', 'Supps') + (plus ? tog('teeth', '🪥', 'Zähne') + tog('fiber', '🥤', 'Ballaststoffe') : '')}</div>
+    <div class="sec"><h2>Außerdem heute</h2><span>${rest.length ? cnt(rest) : 'nichts'}</span></div>${pauseNote}<div class="gchips">${chips}</div>`.replace('Außerdem heute', d === today() ? 'Außerdem heute' : 'Außerdem');
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
 // Tag, der gerade abgeschlossen wird (Abend: heute, Morgen-Rückfall: gestern)
@@ -1683,7 +1687,8 @@ function renderSheet() {
     body = shHead('Dein Wochenrückblick') + recapHTML(s.date);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
-    body = shHead(`Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}</span><b class="${i.hit ? 'good' : 'muted'}">${i.hit ? '✓' : 'offen'}</b></div>`).join('');
+    body = shHead(`Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + [['Essenziell', dp.items.filter(isEss)], ['Außerdem', dp.items.filter(i => !isEss(i))]].map(([h, l]) => l.length ? `<h4 class="sc-h">${h}</h4>` + l.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}</span><b class="${i.hit ? 'good' : 'muted'}">${i.hit ? '✓' : 'offen'}</b></div>`).join('') : '').join('')
+      + '<p class="sc-p">Grün: alles erledigt. Gelb: alles Essenzielle erledigt. Rot: Essenzielles fehlt.</p>';
   } else if (s.kind === 'todo') {
     const z = PL().list.find(y => y.id === s.id) || { t: '' };
     body = shHead('To-do bearbeiten') + `<label class="fld" style="flex-direction:column;align-items:stretch;gap:6px"><span>Was?</span><input id="te-t" value="${esc(z.t)}"></label>
@@ -2747,7 +2752,7 @@ function checkinCard(d, x) {
   return pc('check', '⚡', 'Check-in', '', row('mood', 'Stimmung', ['Mies', 'Schwach', 'Okay', 'Gut', 'Super']) + row('energy', 'Energie', ['Leer', 'Niedrig', 'Stabil', 'Hoch', 'Voll']));
 }
 // Jahreskacheln: jede Kachel ein Tag, vergangene Tage füllen sich von selbst (laufendes Jahr)
-// Ein Feld pro Tag: grün = alle Ziele, gelb = mindestens die Hälfte, rot = weniger. Heute bekommt seine Farbe, sobald der Tag zu oder perfekt ist.
+// Ein Feld pro Tag: grün = alle Ziele, gelb = alles Essenzielle, rot = Essenzielles fehlt. Heute bekommt seine Farbe, sobald der Tag zu oder perfekt ist.
 function yearGrid() {
   const t = today(), y = parse(t).getFullYear(), a = `${y}-01-01`, len = diffDays(a, `${y + 1}-01-01`), past = diffDays(a, t), st = startDate() || t, n = { g: 0, y: 0, r: 0 };
   const cells = Array.from({ length: len }, (_, i) => {
@@ -2756,8 +2761,8 @@ function yearGrid() {
     const c = dayState(d); if (i === past && !R(d).closed && c !== 'g') return '<i class="now"></i>';
     n[c]++; return `<i class="d-${c}${i === past ? ' now' : ''}"></i>`;
   }).join('');
-  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card"><div class="yg" role="img" aria-label="${n.g} Tage mit allen Zielen, ${n.y} Tage mit mindestens der Hälfte, ${n.r} Tage mit weniger">${cells}</div>
-    <div class="yg-l"><span><i class="d-g"></i>alle Ziele <b>${n.g}</b></span><span><i class="d-y"></i>ab 50 % <b>${n.y}</b></span><span><i class="d-r"></i>unter 50 % <b>${n.r}</b></span></div></div>`;
+  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card"><div class="yg" role="img" aria-label="${n.g} Tage mit allen Zielen, ${n.y} Tage mit allem Essenziellen, ${n.r} Tage, an denen Essenzielles fehlt">${cells}</div>
+    <div class="yg-l"><span><i class="d-g"></i>alles <b>${n.g}</b></span><span><i class="d-y"></i>Essenzielles <b>${n.y}</b></span><span><i class="d-r"></i>Essenzielles fehlt <b>${n.r}</b></span></div></div>`;
 }
 // To-do-Reiter: Liste mit Priorität (1 hoch, 2 normal, 3 niedrig) und Deadline (S.planner.list).
 // Sortiert nach Priorität, dann nach Deadline; ohne Deadline zuletzt.

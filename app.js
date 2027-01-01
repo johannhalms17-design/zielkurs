@@ -427,7 +427,7 @@ function allDates() {
   return [...s].filter(d => d <= today()).sort();
 }
 // Echte Eingabe an einem Tag (nicht nur angesehen)
-const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.tread || x.teeth || x.fiber || x.extra?.done || x.gym?.ex.some(e => e.done) || x.xgym?.ex.some(e => e.done));
+const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.tread || x.teethAm || x.teeth || x.fiber || x.extra?.done || x.gym?.ex.some(e => e.done) || x.xgym?.ex.some(e => e.done));
 // Erster Tag = Tag des Startgewichts. Davor ist nichts sichtbar.
 // Ohne Startgewicht gibt es noch keinen Tag 1 – dann wird nichts ausgeblendet
 const minDay = () => { const s = sortedW()[0]?.date; return !s ? (S.day1 ? DAY1 : '2000-01-01') : s < today() ? s : today(); };
@@ -550,7 +550,7 @@ const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 142;
+const APP_BUILD = 143;
 // Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
   { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
@@ -822,7 +822,7 @@ function dayCard(d, dp, x, t, g) {
   const trainP = st === 'done' ? 1 : x.sport && x.gym?.ex.length ? x.gym.ex.filter(e => e.done).length / x.gym.ex.length : 0;
   const s = stepsOf(d), { hit, all } = dp;
   // Der Anstieg: jedes Tagesziel ist ein Abschnitt, der sich mit dem Fortschritt füllt; oben wartet der perfekte Tag
-  const part = { water: x.water / g.water, kcal: t.kcal / g.kcal, steps: s / g.steps, sleep: (x.sleepH || 0) / g.sleep, train: trainP };
+  const part = { water: x.water / g.water, kcal: t.kcal / g.kcal, steps: s / g.steps, sleep: (x.sleepH || 0) / g.sleep, train: trainP, teeth: x.teethAm ? .5 : 0 };
   const ORD = [...ESS, 'steps', 'train', 'weigh', 'photo'];
   const stages = dp.items.slice().sort((a, b) => ORD.indexOf(a.key) - ORD.indexOf(b.key));
   const climb = k => 100 - (30 + 70 * Math.pow(k / all, 1.9)); // Oberkante in %, unten flach, zum Gipfel steil
@@ -848,6 +848,9 @@ function dayCard(d, dp, x, t, g) {
   const sleepT = tile('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + 'h' : '–', '', 'Schlaf');
   // Training ist frei wählbar; die Zusatzeinheit erscheint, sobald die erste Einheit steht
   const tog = (key, icon, lbl) => `<button class="gt gt-tog gt-${key} ${x[key] ? 'hit' : ''}" data-act="tog" data-k="${key}" aria-pressed="${!!x[key]}"><span class="gt-ic">${icon}</span><b>${lbl}</b><small>${x[key] ? 'erledigt' : 'offen'}</small>${x[key] ? '<i class="gt-ok">✓</i>' : ''}</button>`;
+  // Zähne in zwei Schritten: erstes Tippen = morgens (halb voll), zweites = abends (abgehakt)
+  const half = !x.teeth && !!x.teethAm, teethTxt = x.teeth ? 'erledigt' : half ? 'abends offen' : 'offen';
+  const teethT = `<button class="gt gt-tog gt-teeth ${x.teeth ? 'hit' : half ? 'half' : ''}" data-act="tog" data-k="teeth" aria-label="Zähne putzen: ${x.teeth ? 'morgens und abends erledigt' : half ? 'morgens erledigt, abends offen' : 'offen'}"><span class="gt-ic">🪥</span><b>Zähne</b><small>${teethTxt}</small>${x.teeth ? '<i class="gt-ok">✓</i>' : ''}</button>`;
   const trained = trainStatus(d, true) === 'done', plus = d >= (S.plus || DAY1);
   const chips = [
     chip('sheet:steps', 'steps', s >= g.steps, '👟', 'Schritte', s ? nf(s / 1000, 1) + 'k' : 'offen'),
@@ -858,7 +861,7 @@ function dayCard(d, dp, x, t, g) {
   const score = `<div class="card dc-score ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
   const cnt = l => `${l.filter(i => i.hit).length} / ${l.length}`, ess = dp.items.filter(isEss), rest = dp.items.filter(i => !isEss(i));
   return `${score}<div class="sec"><h2>Essenziell</h2><span>${cnt(ess)}</span></div>
-    <div class="gtiles ess">${waterT + kcalT + sleepT + tog('supps', '💊', 'Supps') + (plus ? tog('teeth', '🪥', 'Zähne') + tog('fiber', '🥤', 'Ballaststoffe') : '')}</div>
+    <div class="gtiles ess">${waterT + kcalT + sleepT + tog('supps', '💊', 'Supps') + (plus ? teethT + tog('fiber', '🥤', 'Ballaststoffe') : '')}</div>
     <div class="sec"><h2>Außerdem heute</h2><span>${rest.length ? cnt(rest) : 'nichts'}</span></div><div class="gchips">${chips}</div>`.replace('Außerdem heute', d === today() ? 'Außerdem heute' : 'Außerdem');
 }
 /* Gestern abschließen: Schritte & Co. werden oft erst am nächsten Morgen eingetragen */
@@ -901,8 +904,8 @@ function openRows(y) {
     rows.push({ icon: '💪', title: 'Training', info: n ? `Gym ${esc(tplName(x.gym.tpl))}: ${n} von ${x.gym.ex.length} Übungen abgehakt` : 'Noch nichts eingetragen', ctl: `<button class="btn sm" data-act="ytrain">Training eintragen</button>` });
   }
   if (!x.supps) rows.push({ icon: '💊', title: 'Supplements', info: isT ? 'Heute genommen?' : 'Gestern genommen?', ctl: `<button class="btn sm" data-act="ysupps">Genommen</button>` });
-  if (y >= (S.plus || DAY1)) for (const [key, icon, title, btn] of [['teeth', '🪥', 'Zähneputzen', 'Geputzt'], ['fiber', '🥤', 'Ballaststoffdrink', 'Getrunken']])
-    if (!x[key]) rows.push({ icon, title, info: 'Noch nicht abgehakt', ctl: `<button class="btn sm" data-act="ytog" data-k="${key}">${btn}</button>` });
+  if (y >= (S.plus || DAY1)) for (const [key, icon, title, btn] of [['teeth', '🪥', 'Zähneputzen', x.teethAm ? 'Abends geputzt' : 'Beides geputzt'], ['fiber', '🥤', 'Ballaststoffdrink', 'Getrunken']])
+    if (!x[key]) rows.push({ icon, title, info: key === 'teeth' && x.teethAm ? 'Morgens erledigt, abends noch offen' : 'Noch nicht abgehakt', ctl: `<button class="btn sm" data-act="ytog" data-k="${key}">${btn}</button>` });
   const wsY = weekStart(y);
   if (isWeighDay(y) && !S.weights.some(w => w.date === y))
     rows.push({ icon: '⚖️', title: 'Wiegen', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag', ctl: `<input type="number" inputmode="decimal" step="0.1" placeholder="kg"><button class="btn sm" data-act="yweight">Speichern</button>` });
@@ -1980,7 +1983,11 @@ const ACT = {
   goday: b => { if (b.dataset.d <= today()) { SEL = b.dataset.d; render(); } },
   water: b => commit(() => { const x = W(SEL); x.water = Math.max(0, x.water + +b.dataset.n); }),
   wateradd: b => { const v = num($('#waterIn').value); if (!(v > 0)) return toast('Trag eine Menge in ml ein.'); commit(() => { const x = W(SEL); x.water = Math.max(0, Math.round(x.water + v * +b.dataset.n)); }); },
-  tog: b => commit(() => { const x = W(SEL), f = b.dataset.k; x[f] = !x[f]; }),
+  tog: b => commit(() => { const x = W(SEL), f = b.dataset.k;
+    if (f !== 'teeth') x[f] = !x[f];
+    else if (x.teeth) x.teeth = x.teethAm = false;
+    else if (x.teethAm) x.teeth = true;
+    else x.teethAm = true; }),
   ytog: b => { const y = cdate(), f = b.dataset.k; commit(() => { W(y)[f] = true; }, true, y); yAfter(); },
   sptype: b => { const t = b.dataset.t, x = R(SEL); UI.sp = { d: SEL, t };
     commit(() => { if (t === 'rad') W(SEL).sport = 'rad'; else if (x.gym?.ex.some(e => e.done)) W(SEL).sport = 'gym:' + x.gym.tpl; else if (x.sport === 'rad') W(SEL).sport = null; }); },

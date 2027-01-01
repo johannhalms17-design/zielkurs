@@ -1607,3 +1607,7 @@ body:has([data-tab=essen].on){--room:#F6E6CE}body:has([data-tab=training].on){--
 .xr-f label:focus-within{box-shadow:0 0 0 2px var(--green)}
 .xr.done .xr-f label{background:var(--tint)}
 .xr-l{margin:10px 0 0 46px}.xr-a{margin:4px 0 0 46px}
+
+/* ---------- 143: Zähne morgens halb, abends ganz ---------- */
+#view .gt.half{background:linear-gradient(to top,color-mix(in srgb,var(--c) 78%,#FFFAF3) 50%,color-mix(in srgb,var(--c) 30%,#FFFAF3) 50%)}
+#view .gt.half small{color:var(--text)}

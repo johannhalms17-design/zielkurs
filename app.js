@@ -200,6 +200,20 @@ function day1Cut() {
   }
   S.day1 = true; SEL = today(); store();
 }
+// Einmalige Umstellung auf die freie Trainingswahl (x.sport = gemachte Einheit, x.tread = Laufband).
+// S.plus = ab diesem Tag zählen Zähneputzen und Ballaststoffdrink mit, frühere Tage bleiben, wie sie waren.
+function upgrade() {
+  if (S.plus) return;
+  for (const x of Object.values(S.days)) {
+    if (x.gym?.treadmill) x.tread = true;
+    const ticks = !!x.gym?.ex.some(e => e.done), e = x.extra;
+    if (x.ride?.done) x.sport = 'rad';
+    else if (ticks) x.sport = 'gym:' + x.gym.tpl;
+    else if (e?.done && e.type === 'rad') { x.ride = { mode: e.sub || 'zwift', min: e.min, km: e.km, speed: e.speed, watt: e.watt, done: true }; x.sport = 'rad'; x.extra = null; }
+    else if (e?.done && x.xgym) { x.gym = x.xgym; x.sport = 'gym:' + x.gym.tpl; x.xgym = null; x.extra = null; }
+  }
+  S.plus = today(); store();
+}
 // Hintergrundbilder der Ziele: eigener Speicher-Schlüssel, bleibt nur auf diesem Gerät
 const EVIMG_KEY = 'zielkurs-evimg';
 let EVIMG = {}; try { EVIMG = JSON.parse(localStorage.getItem(EVIMG_KEY) || '{}'); } catch (e) { EVIMG = {}; }
@@ -238,7 +252,7 @@ const W = d => S.days[d] || (S.days[d] = { water: 0, steps: 0, sleepH: null, sle
 
 /* ---------- Plan & Training ---------- */
 // Ziele, Wochenplan, Wiegetag und Laufband gelten ab dem Tag der Änderung: Für frühere Tage liegt der alte Stand in S.hist
-// ([{ until, goals, weekPlan, weighDay, treadmill }], aufsteigend). So bleiben XP, Serien und Totenköpfe von damals, wie sie waren.
+// ([{ until, goals, weekPlan, weighDay, treadmill }], aufsteigend). So bleibt die Bewertung von damals, wie sie war.
 function ruleOn(d) { return (d < today() && S.hist?.find(h => h.until >= d)) || S; }
 const G = d => ruleOn(d).goals;
 function freezeRules() {
@@ -255,14 +269,24 @@ function planInfo(p) {
   return { type: 'gym', tpl: k, icon: '🏋️', label: S.templates[k]?.name || S.tplNames?.[k] || k };
 }
 const gymDone = x => !!(x.gym && x.gym.ex.length && x.gym.ex.every(e => e.done));
+const mainDone = x => !!x.ride?.done || gymDone(x);
+// Jede Einheit zählt, egal was im Wochenplan steht. Nur an geplanten Ruhetagen gehört Sport nicht zu den Tageszielen.
 function trainStatus(d, ignorePause = false) {
   const x = R(d);
   if (x.pause && !ignorePause) return 'pause';
-  // Erledigt zählt nur für das Training, das an diesem Tag geplant ist
-  const pt = planInfo(planOf(d)).type;
-  if ((pt === 'gym' && gymDone(x)) || (pt === 'rad' && x.ride?.done)) return 'done';
-  if (pt === 'rest') return 'rest';
+  if (mainDone(x) || x.extra?.done) return 'done';
+  if (planInfo(planOf(d)).type === 'rest') return 'rest';
   return d < today() ? 'missed' : 'open';
+}
+const treadOn = x => !!x.tread;
+const tplName = id => S.templates[id]?.name || S.tplNames?.[id] || '';
+// Alles, was an einem Tag trainiert wurde
+function sessions(x) {
+  const l = [], rad = o => `Rad ${o === 'outdoor' ? 'draußen' : 'Zwift'}`;
+  if (x.ride?.done) l.push({ type: 'rad', icon: '🚴', label: rad(x.ride.mode), km: x.ride.km || 0 });
+  if (gymDone(x)) l.push({ type: 'gym', icon: '🏋️', label: `Gym ${tplName(x.gym.tpl)}`, km: 0 });
+  const e = x.extra; if (e?.done) l.push({ type: e.type, icon: e.type === 'rad' ? '🚴' : '🏋️', label: e.type === 'rad' ? rad(e.sub) : `Gym ${tplName(e.sub)}`, km: e.km || 0, extra: true });
+  return l;
 }
 // Neue Symbole (Sport-Reiter): farbiger Kreis mit weißem Zeichen, wie in der Trainingswoche
 const SYM_COL = { gym: '#7C3AED', rad: '#0891B2', rest: '#A1A1AA', pause: '#F59E0B', week: '#2563EB', plan: '#0EA5E9', tread: '#10B981' };
@@ -307,15 +331,15 @@ function syncTpl(d, e, g = R(d).gym) {
 }
 // Vorlage im Sport-Reiter geändert: noch nicht begonnene Einheiten werden beim nächsten Öffnen neu aufgebaut
 function tplChanged() { S.tplRev = (S.tplRev || 0) + 1; save(); render(); }
+// Übungsliste zur gewählten Gym-Einheit (x.sport) anlegen; begonnene Listen bleiben, wie sie sind
 function ensureGym(d) {
-  const p = planInfo(planOf(d));
-  if (p.type !== 'gym') return;
-  const x = R(d);
+  const x = R(d), p = x.sport && planInfo(x.sport);
+  if (!p || p.type !== 'gym') return;
   if (x.gym && x.gym.ex.some(e => e.done)) return;
   if (x.gym && x.gym.tpl === p.tpl && (x.gym.rev || 0) === (S.tplRev || 0)) return;
   const t = S.templates[p.tpl]; if (!t) return;
   const wk = weekAB(d);
-  W(d).gym = { tpl: p.tpl, wk, rev: S.tplRev || 0, ex: t.ex.filter(e => !e.wk || e.wk === wk).map(e => ({ ...e, done: false })), treadmill: !!x.gym?.treadmill };
+  W(d).gym = { tpl: p.tpl, wk, rev: S.tplRev || 0, ex: t.ex.filter(e => !e.wk || e.wk === wk).map(e => ({ ...e, done: false })) };
   save();
 }
 // Gym-Zusatzeinheit: gleiche Übungen wie der Trainingstag. Bei A/B-Übungen gilt die Woche,
@@ -343,19 +367,20 @@ function weekAB(d) { const n = Math.floor(diffDays(AB_ANCHOR, weekStart(d)) / 7)
 /* ---------- Ernährung & Habits ---------- */
 const totals = x => x.meals.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: a.p + m.p, f: a.f + m.f, c: a.c + m.c }), { kcal: 0, p: 0, f: 0, c: 0 });
 const treadSteps = (d = today()) => { const t = ruleOn(d).treadmill; return t.stride > 0 ? Math.round(t.speed * t.minutes / 60 * 1000 / t.stride) : 0; };
-const stepsOf = d => { const x = R(d); return (x.steps || 0) + (x.gym?.treadmill ? treadSteps(d) : 0); };
+const stepsOf = d => { const x = R(d); return (x.steps || 0) + (treadOn(x) ? treadSteps(d) : 0); };
 const carbGoal = (d = today()) => { const g = G(d); return Math.max(0, Math.round((g.kcal - g.protein * 4 - (g.fatMin + g.fatMax) / 2 * 9) / 4)); };
 
 const HABITS = [
-  { key: 'water', icon: '💧', label: 'Wasser', pts: 10, test: d => R(d).water >= G(d).water },
-  { key: 'kcal', icon: '🔥', label: 'Kalorien im Rahmen', pts: 25, test: d => { const x = R(d), t = totals(x); return x.meals.length > 0 && t.kcal <= G(d).kcal && t.kcal >= kcalMin(d); } },
-  { key: 'steps', icon: '👟', label: 'Schritte', pts: 10, test: d => stepsOf(d) >= G(d).steps },
-  { key: 'sleep', icon: '🌙', label: 'Schlaf', pts: 10, test: d => R(d).sleepH != null && R(d).sleepH >= G(d).sleep },
-  { key: 'supps', icon: '💊', label: 'Supplements', pts: 5, test: d => !!R(d).supps },
+  { key: 'water', icon: '💧', label: 'Wasser', test: d => R(d).water >= G(d).water },
+  { key: 'kcal', icon: '🔥', label: 'Kalorien im Rahmen', test: d => { const x = R(d), t = totals(x); return x.meals.length > 0 && t.kcal <= G(d).kcal && t.kcal >= kcalMin(d); } },
+  { key: 'steps', icon: '👟', label: 'Schritte', test: d => stepsOf(d) >= G(d).steps },
+  { key: 'sleep', icon: '🌙', label: 'Schlaf', test: d => R(d).sleepH != null && R(d).sleepH >= G(d).sleep },
+  { key: 'supps', icon: '💊', label: 'Supplements', test: d => !!R(d).supps },
+  { key: 'teeth', icon: '🪥', label: 'Zähne geputzt', neu: true, test: d => !!R(d).teeth },
+  { key: 'fiber', icon: '🥤', label: 'Ballaststoffdrink', neu: true, test: d => !!R(d).fiber },
 ];
 // Kalorien zählen nur im Rahmen Mindestwert (Standard 2000) bis Ziel (Standard 2200)
 const kcalMin = (d = today()) => G(d).kcalMin ?? 2000;
-const HT = k => HABITS.find(h => h.key === k).test;
 
 /* ---------- Gewicht / Zielkurve ---------- */
 const sortedW = () => S.weights.slice().sort((a, b) => a.date < b.date ? -1 : 1);
@@ -383,7 +408,7 @@ function trendAt(d) {
 // Eigenes Abnahmetempo in kg pro Woche (positiv = weniger geworden), erst ab 7 Tagen Abstand
 function pace() { const l = sortedW().at(-1), t = l && trendAt(l.date); return t && t.span >= 7 ? -t.week : null; }
 
-/* ---------- Punkte, Level, Serien ---------- */
+/* ---------- Tagesziele ---------- */
 // Weitere Wiegetage ohne Foto: Standard Mittwoch und Freitag; alte Stände in S.hist kannten sie noch nicht
 const moreDays = r => r.weighMore || (r === S ? [3, 5] : []);
 const isPhotoDay = d => d === DAY1 || dow(d) === ruleOn(d).weighDay;
@@ -394,48 +419,25 @@ const weighTxt = () => { const l = [1, 2, 3, 4, 5, 6, 0].filter(i => i === S.wei
 function nowW() { const l = sortedW().at(-1), t = l && trendAt(l.date); return !l ? null : t && t.n > 2 && t.span >= 7 ? { date: l.date, kg: r1(t.kg), tr: true } : { date: l.date, kg: l.kg, tr: false }; }
 function dayPoints(d, ignorePause = false) {
   const x = R(d), items = [];
-  // Pause-Tag (krank): Training, Schritte und Laufband fallen weg, Essen/Wasser/Schlaf/Supps (und Wiegetag) zählen weiter
-  const sick = !!x.pause && !ignorePause, habits = sick ? HABITS.filter(h => h.key !== 'steps') : HABITS;
-  for (const h of habits) items.push({ key: h.key, icon: h.icon, label: h.label, pts: h.pts, hit: h.test(d) });
+  // Pause-Tag (krank): Training und Schritte fallen weg, der Rest (und das Wiegen) zählt weiter
+  const sick = !!x.pause && !ignorePause, plus = d >= (S.plus || DAY1);
+  for (const h of HABITS) if (!(sick && h.key === 'steps') && (plus || !h.neu)) items.push({ key: h.key, icon: h.icon, label: h.label, hit: h.test(d) });
   const st = trainStatus(d, ignorePause);
-  if (st !== 'rest' && !sick) items.push({ key: 'train', icon: '💪', label: 'Training erledigt', pts: 25, hit: st === 'done' });
-  // An jedem Wiegetag ist Wiegen Pflicht, das Fortschrittsfoto nur am großen Wiegetag (Sonntag)
-  const wday = isWeighDay(d), pday = isPhotoDay(d), weighed = S.weights.some(w => w.date === d), photo = (S.photoDays?.[d] || 0) > 0;
-  if (wday) {
-    items.push({ key: 'weigh', icon: '⚖️', label: 'Gewogen', pts: 10, hit: weighed });
-    if (pday) items.push({ key: 'photo', icon: '📸', label: 'Fortschrittsfoto', pts: 10, hit: photo });
-  }
-  // Perfekter Tag = immer genau 100 Punkte: die Gewichte der Pflichtziele werden pro Tag auf 100 hochgerechnet
-  // (Ruhetag ohne Training, Wiegetag mit Wiegen + Foto). Rundung so, dass die Summe exakt 100 ist.
-  // Runde Werte je Tagesart; nur falls eine Kombination fehlt, wird anteilig hochgerechnet
-  const PTS = {
-    'train':       { kcal: 30, train: 30, water: 10, steps: 10, sleep: 10, supps: 10 },
-    'rest':        { kcal: 40, water: 15, steps: 15, sleep: 15, supps: 15 },
-    'train+weigh': { kcal: 25, train: 25, water: 10, steps: 10, sleep: 10, supps: 5, weigh: 10, photo: 5 },
-    'rest+weigh':  { kcal: 35, water: 10, steps: 10, sleep: 10, supps: 10, weigh: 15, photo: 10 },
-    'train+kg':    { kcal: 25, train: 25, water: 10, steps: 10, sleep: 10, supps: 10, weigh: 10 },
-    'rest+kg':     { kcal: 35, water: 15, steps: 15, sleep: 10, supps: 10, weigh: 15 },
-  }[sick ? '' : (st !== 'rest' ? 'train' : 'rest') + (!wday ? '' : pday ? '+weigh' : '+kg')];
-  if (PTS) items.forEach(it => { if (PTS[it.key] != null) it.pts = PTS[it.key]; });
-  const sum = items.reduce((a, i) => a + i.pts, 0), raw = items.map(i => i.pts * 100 / sum);
-  items.forEach((it, k) => { it.pts = Math.floor(raw[k]); });
-  let rest = 100 - items.reduce((a, i) => a + i.pts, 0);
-  raw.map((v, k) => [v - Math.floor(v), k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (rest > 0) { items[k].pts++; rest--; } });
-  // Laufband zählt über die Schritte mit; Perfekter Tag ist das Abzeichen für 100 – beides ohne Extrapunkte
-  if (!sick) items.push({ key: 'tread', icon: '⛰️', label: 'Laufband', pts: 0, xp: BONUS_XP, hit: !!x.gym?.treadmill, bonus: true });
-  const perfect = habits.every(h => h.test(d)) && (sick || st === 'done' || st === 'rest') && (!wday || (weighed && (!pday || photo)));
-  items.push({ key: 'perfect', icon: '🌟', label: 'Perfekter Tag', pts: 0, xp: PERFECT_XP, hit: perfect, bonus: true });
-  const total = items.reduce((a, i) => a + (i.hit ? i.pts : 0), 0);
-  const max = items.filter(i => !i.bonus).reduce((a, i) => a + i.pts, 0);
-  const req = items.filter(i => !i.bonus), hit = req.filter(i => i.hit).length, all = req.length;
-  return { items, total, max, perfect, hit, all, pause: sick };
+  if (st !== 'rest' && !sick) items.push({ key: 'train', icon: '💪', label: 'Training', hit: st === 'done' });
+  // An jedem Wiegetag ist Wiegen dran, das Fortschrittsfoto nur am großen Wiegetag (Sonntag)
+  if (isWeighDay(d)) items.push({ key: 'weigh', icon: '⚖️', label: 'Gewogen', hit: S.weights.some(w => w.date === d) });
+  if (isPhotoDay(d)) items.push({ key: 'photo', icon: '📸', label: 'Fortschrittsfoto', hit: (S.photoDays?.[d] || 0) > 0 });
+  const hit = items.filter(i => i.hit).length, all = items.length;
+  return { items, hit, all, perfect: hit === all, pause: sick };
 }
+// Farbe eines Tages: g = alle Ziele, y = mindestens die Hälfte, r = weniger
+const dayState = d => { const p = dayPoints(d); return p.perfect ? 'g' : p.hit * 2 >= p.all ? 'y' : 'r'; };
 function allDates() {
   const s = new Set(Object.keys(S.days)); S.weights.forEach(w => s.add(w.date));
   return [...s].filter(d => d <= today()).sort();
 }
 // Echte Eingabe an einem Tag (nicht nur angesehen)
-const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.gym?.treadmill || x.extra?.done || x.gym?.ex.some(e => e.done) || x.xgym?.ex.some(e => e.done));
+const hasInput = x => !!(x.water || x.supps ||x.steps || x.sleepH != null || x.sleepQ || x.meals?.length || x.pause || x.ride?.done || x.tread || x.teeth || x.fiber || x.extra?.done || x.gym?.ex.some(e => e.done) || x.xgym?.ex.some(e => e.done));
 // Erster Tag = Tag des Startgewichts. Davor ist nichts sichtbar.
 // Ohne Startgewicht gibt es noch keinen Tag 1 – dann wird nichts ausgeblendet
 const minDay = () => { const s = sortedW()[0]?.date; return !s ? (S.day1 ? DAY1 : '2000-01-01') : s < today() ? s : today(); };
@@ -445,12 +447,7 @@ function startDate() {
   const ds =Object.keys(S.days).filter(d => hasInput(S.days[d]) && !(S.day1 && d < DAY1)).concat(S.weights.map(w => w.date)).sort();
   return ds[0] || null;
 }
-// XP = Tagespunkte + Bonus-XP (perfekter Tag, Laufband) – der Bonus zählt nicht in die 100 Tagespunkte
-const BONUS_XP = 50, PERFECT_XP = 100;
-// XP gibt es NUR für perfekte Tage: 100 + 50 (Perfekt-Bonus) + 50 (Laufband), mal Serien-Multiplikator.
-// Serie = perfekte Tage am Stück (Pause-Tage überspringen): ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3.
-/* ---------- Tagesquests: jeden Tag dieselben 3 festen Aufgaben, je +20 XP ---------- */
-const QUEST_XP = 20, QUEST_MAX = 3;
+/* ---------- Zusatzaufgaben: freiwillig, zählen nur für die Auswertung im Rückblick ---------- */
 const isSunday = d => dow(d) === 0;
 const questPlan = d => [
   { id: 'read', icon: '📚', text: '30 Minuten lesen' },
@@ -460,7 +457,6 @@ const questPlan = d => [
 // Anzeige-Text immer aktuell, auch für schon gespeicherte Tage
 const QTXT = { read: '30 Minuten lesen', walk: '30 Min. spazieren' };
 const questsOf = d => { const x = R(d); return x.quests || (x.quest ? [x.quest] : []); };
-const questsDone = d => Math.min(QUEST_MAX, questsOf(d).filter(q => q.done).length);
 function ensureQuests(d) {
   const x = W(d);
   // Alte Zufallsquests von heute durch die festen ersetzen
@@ -475,7 +471,7 @@ function questCard(d) {
     ${qs.map((q, i) => `<button class="q-row ${q.done ? 'on' : ''}" data-act="questtoggle" data-i="${i}">
       <span class="q-ic">${q.icon}</span><span class="q-txt">${esc(QTXT[q.id] || q.text)}</span><span class="q-chk">${q.done ? '✓' : ''}</span></button>`).join('')}</div>`;
 }
-/* ----- Side Quests: Quests über Wochen oder Monate, unabhängig vom Gewicht und von den Tagespunkten -----
+/* ----- Side Quests: Quests über Wochen oder Monate, unabhängig vom Gewicht und von den Tageszielen -----
    num = Zahl erreichen (from0 → to, Stand val) · freq = per× pro Woche (days) · steps = Teilschritte abhaken */
 const SQ_TYPES = [['num', 'Zahl erreichen'], ['freq', 'Regelmäßig'], ['steps', 'In Schritten']];
 const sideAll = () => S.side ||= [];
@@ -561,174 +557,50 @@ function sqSet(q, v) {
   if (sideInfo(q).full) toast(`Ziel erreicht: <b>${esc(q.t)}</b>`); sqDraw();
 }
 const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
-// Zusatzeinheit: an jedem Tag möglich (z. B. im Urlaub), optional, zählt für die Woche und bringt XP
-const EXTRA_XP = 100;
-// Pause-Tag (krank): Sport und Schritte zählen nicht als Ziel – schafft man sie trotzdem, gibt es je +50 XP Bonus
-const SICK_XP = 50;
-const sickTrain = d => R(d).pause && trainStatus(d, true) === 'done';
-const sickSteps = d => R(d).pause && stepsOf(d) >= G(d).steps;
-const sickBonus = d => (sickTrain(d) ? SICK_XP : 0) + (sickSteps(d) ? SICK_XP : 0);
-// 💀 Totenkopf: jeder Trainingstag ohne Einheit – bezahlt wird am Wochenende-Ende (Nacht auf Montag) mit XP (nie unter 0)
-const SKULL_XP = 100;
-const multOf = n => n >= 20 ? 3 : n >= 7 ? 2 : n >= 3 ? 1.5 : 1;
-const mtxt = m => m === 1.5 ? '1,5' : String(m);
-function xpInfo() {
-  const days = allDates(), t = today(), per = {};
-  let total = 0, run = 0, best = 0;
-  if (days.length) for (let d = days[0]; d <= t; d = addDays(d, 1)) {
-    total += questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0) + sickBonus(d);
-    if (dow(d) === 1) { const k = weekSkulls(addDays(d, -7)); if (k) total = Math.max(0, total - k * SKULL_XP); } // Wochenabrechnung
-    const p = dayPoints(d);
-    if (R(d).pause && !p.perfect) continue; // Pause-Tag: perfekt zählt, sonst bleibt die Serie stehen
-    if (p.perfect) {
-      run++; best = Math.max(best, run);
-      const base = p.items.reduce((a, i) => a + (i.hit && i.xp ? i.xp : 0), 0), m = multOf(run);
-      per[d] = { xp: Math.round(base * m), base, mult: m }; total += per[d].xp;
-    } else if (d < t) run = 0; // heute läuft noch
-  }
-  return { total, per, run, best, mult: multOf(run + 1) };
-}
-const dayXP = d => xpInfo().per[d]?.xp || 0;
-const xp = () => xpInfo().total;
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 137;
-const TITLES = [[1, 'Frischling'], [3, 'Aufsteiger'], [5, 'Durchzieher'], [8, 'Eiserner Wille'], [12, 'Kämpfer'], [16, 'Bestie'], [20, 'Titan'], [25, 'Champion'], [30, 'Legende']];
-// Der Punkte-Ring wird mit dem Level heroischer
-const RING_TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant', 'Legende'];
-const ringTier = (n = level(xp()).n) => n >= 25 ? 5 : n >= 20 ? 4 : n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
-// Farbdesigns, die mit dem Level freigeschaltet werden
+const APP_BUILD = 138;
+// Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
-  { id: 'standard', name: 'Salbei', lvl: 1, acc: '#56643F', acc2: '#56643F' },
-  { id: 'ozean', name: 'Ozean', lvl: 3, acc: '#1D5FA8', acc2: '#1D5FA8' },
-  { id: 'sunset', name: 'Sunset', lvl: 6, acc: '#B4532A', acc2: '#B4532A' },
-  { id: 'gold', name: 'Gold', lvl: 10, acc: '#8A6A12', acc2: '#8A6A12' },
-  { id: 'neon', name: 'Wald', lvl: 15, acc: '#3F6B2A', acc2: '#3F6B2A' },
-  { id: 'legende', name: 'Legende', lvl: 20, acc: '#27272A', acc2: '#27272A' },
+  { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
+  { id: 'ozean', name: 'Ozean', acc: '#1D5FA8', acc2: '#1D5FA8' },
+  { id: 'sunset', name: 'Sunset', acc: '#B4532A', acc2: '#B4532A' },
+  { id: 'gold', name: 'Gold', acc: '#8A6A12', acc2: '#8A6A12' },
+  { id: 'neon', name: 'Wald', acc: '#3F6B2A', acc2: '#3F6B2A' },
+  { id: 'legende', name: 'Legende', acc: '#27272A', acc2: '#27272A' },
 ];
 function applyTheme() {
-  const th = (UI.themePv && THEMES.find(z => z.id === UI.themePv)) || THEMES.find(z => z.id === S.theme && level(xp()).n >= z.lvl) || THEMES[0], st = document.documentElement.style;
+  const th = THEMES.find(z => z.id === S.theme) || THEMES[0], st = document.documentElement.style;
   st.setProperty('--acc', th.acc); st.setProperty('--acc2', th.acc2);
 }
-function level(x) {
-  let n = 1; while (50 * (n + 1) * n <= x) n++;
-  const cur = 50 * n * (n - 1), next = 50 * (n + 1) * n;
-  return { n, title: TITLES.filter(t => t[0] <= n).pop()[1], cur, next, x, pct: (x - cur) / (next - cur) };
-}
-function streak(test) {
-  const first = allDates()[0]; if (!first) return 0;
-  let d = today(), n = 0;
-  const y = addDays(d, -1);
-  if (!R(d).pause && !test(d)) d = y; // heute läuft noch
-  while (d >= first) {
-    if (R(d).pause) { if (test(d)) n++; d = addDays(d, -1); continue; }
-    // Gestern noch nicht abgeschlossen → kann nachgetragen werden, Serie reißt (noch) nicht
-    if (d === y && !R(d).closed && yGrace() && !test(d)) { d = addDays(d, -1); continue; }
-    if (test(d)) { n++; d = addDays(d, -1); } else break;
-  }
-  return n;
-}
-function longest(test) {
-  const ds = allDates(); if (!ds.length) return 0;
-  let best = 0, cur = 0;
-  for (let d = ds[0]; d <= today(); d = addDays(d, 1)) {
-    if (R(d).pause) { if (test(d)) { cur++; best = Math.max(best, cur); } continue; }
-    if (test(d)) { cur++; best = Math.max(best, cur); } else cur = 0;
-  }
-  return best;
-}
+// Einheiten einer Woche: gemacht und geplant (der Plan ist nur ein Vorschlag)
 function weekInfo(ws) {
-  let planned = 0, done = 0, pts = 0, perf = 0; const st0 = startDate();
+  let planned = 0, done = 0; const st0 = startDate();
   for (let i = 0; i < 7; i++) {
-    const d = addDays(ws, i), st = trainStatus(d);
-    if (st0 && d < st0) continue; // vor dem Start zählt nichts
-    if (st === 'done') done++;
-    if (R(d).extra?.done) done++; // Zusatzeinheit
-    if ((st !== 'rest' && st !== 'pause') || R(d).moved === 'skip') planned++; // ausgefallene Einheit bleibt offen
-    if (d <= today()) { const p = dayPoints(d); pts += p.total; if (p.perfect) perf++; }
+    const d = addDays(ws, i); if (st0 && d < st0) continue;
+    done += sessions(R(d)).length;
+    if (planInfo(planOf(d)).type !== 'rest' && !R(d).pause) planned++;
   }
-  return { planned, done, pts, perf };
+  return { planned, done };
 }
-// 💀 Totenkopf: geplanter Trainingstag endet ohne Einheit (Mitternacht vorbei oder Tag abgeschlossen).
-// Auch eine ausgefallene („fällt aus“) Einheit zählt. Pause-Tage nie.
-function skullDay(d) {
-  const x = R(d), st = startDate();
-  if (x.pause || !st || d < st || d > today()) return false;
-  const s = trainStatus(d), fin = (d < today() && !yPending(d)) || !!x.closed;
-  return fin && (s === 'missed' || s === 'open' || x.moved === 'skip');
-}
-function skulls() {
-  const st = startDate(); if (!st) return 0;
-  let n = 0; for (let d = st; d <= today(); d = addDays(d, 1)) if (skullDay(d)) n++;
-  return n;
-}
-const weekSkulls = ws => Array.from({ length: 7 }, (_, i) => addDays(ws, i)).filter(skullDay).length;
-// Totenköpfe aus Wochen, die schon abgerechnet sind (Woche vorbei)
-function paidSkulls() {
-  const st = startDate(); if (!st) return 0;
-  let n = 0; for (let ws = weekStart(st); addDays(ws, 6) < today(); ws = addDays(ws, 7)) n += weekSkulls(ws);
-  return n;
-}
-// Neuer Totenkopf oder frische Wochenabrechnung? Einmal deutlich melden (beim Öffnen und nach jeder Eingabe)
-function checkSkulls() {
-  const k = skulls(), pd = paidSkulls();
-  if (pd > (S.skullPaid || 0)) toast(`💀 Wochenabrechnung: ${pd - (S.skullPaid || 0)} ${pd - (S.skullPaid || 0) === 1 ? 'Totenkopf' : 'Totenköpfe'} · <b>−${nf((pd - (S.skullPaid || 0)) * SKULL_XP)} XP</b>`, 'bad');
-  else if (k > (S.skullSeen || 0)) toast(`💀 Training verpasst<br><small>Kostet ${SKULL_XP} XP zum Wochenende – eine Zusatzeinheit gleicht aus</small>`, 'bad');
-  if (k !== S.skullSeen || pd !== S.skullPaid) { S.skullSeen = k; S.skullPaid = pd; save(); }
-}
-// „Durchgezogen“: Tag mit mindestens 75 % der Tagesziele (bei 6 Zielen: 5). Pause-Tage überspringen, reißen nicht.
-const DURCH = 0.75;
-// Krank-Markierung ändert nichts: ein schon durchgezogener Tag zählt weiter, sonst wird er nur übersprungen
-const durchTest = d => { const p = dayPoints(d, true); return p.all > 0 && p.hit >= Math.ceil(p.all * DURCH); };
-durchTest.pauseCounts = true;
-function longestWeeks() {
-  const first = allDates()[0]; if (!first) return 0;
-  let best = 0, cur = 0;
-  for (let ws = weekStart(first); ws <= weekStart(today()); ws = addDays(ws, 7)) {
-    const w = weekInfo(ws);
-    if (w.planned > 0 && w.done >= w.planned) { cur++; best = Math.max(best, cur); } else if (ws !== weekStart(today())) cur = 0;
-  }
-  return best;
-}
-function weekStreak() {
-  const first = allDates()[0]; if (!first) return 0;
-  let ws = weekStart(today()), n = 0;
-  const ok = w => w.planned > 0 && w.done >= w.planned;
-  if (!ok(weekInfo(ws))) ws = addDays(ws, -7);
-  while (ws >= weekStart(first)) { if (ok(weekInfo(ws))) { n++; ws = addDays(ws, -7); } else break; }
-  return n;
-}
-
 
 /* ---------- Mutationen mit Feedback ---------- */
 function commit(fn, immediate = true, d = SEL) {
-  const before = dayPoints(d), lvB = level(xp()).n, sbB = sickBonus(d);
+  const before = dayPoints(d);
   const sfx = d === addDays(today(), -1) && SEL !== d ? ' (gestern)' : '';
   fn(); save();
   const after = dayPoints(d);
-  // Jedes Ziel gibt pro Tag nur einmal Punkte und meldet sich nur einmal
+  // Jedes Ziel meldet sich pro Tag nur einmal
   let marked = false;
   for (const i of after.items) {
     if (!i.hit || before.items.find(b => b.key === i.key && b.hit)) continue;
     const aw = (W(d).awarded ||= {});
     if (aw[i.key]) continue;
     aw[i.key] = true; marked = true;
-    if (i.key === 'perfect') { const px = xpInfo().per[d]; toast(`🌟 Perfekter Tag${sfx} · <b>+${nf(px?.xp || 0)} XP</b>${px && px.mult > 1 ? ` (🔥 ×${mtxt(px.mult)} Serie)` : ''}`, 'lvl'); }
-    else if (i.key === 'tread') toast(`⛰️ Laufband · +${BONUS_XP} XP, sobald der Tag perfekt ist`, 'pts');
-    else toast(`✓ ${i.icon} ${esc(i.label)}${sfx} · <b>${after.hit}/${after.all}</b>`, 'pts');
-    if (i.key === 'perfect') confetti();
+    toast(`✓ ${i.icon} ${esc(i.label)}${sfx} · <b>${after.hit}/${after.all}</b>`, 'pts');
   }
   if (marked) save();
-  if (sickBonus(d) > sbB) toast(`🤒 Trotz Pause-Tag · <b>+${SICK_XP} XP</b> Bonus`, 'pts');
-  checkSkulls();
-  const lv = level(xp());
-  if (lv.n > lvB && lv.n > (S.maxLevel || 1)) {
-    S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti();
-    // Freischaltungen melden: neuer Ring, neues Design
-    if (ringTier(lv.n) > ringTier(lvB)) toast(`💍 Neuer Ring freigeschaltet: <b>${RING_TIERS[ringTier(lv.n)]}</b>`, 'lvl');
-    THEMES.filter(th => th.lvl > lvB && th.lvl <= lv.n).forEach(th => toast(`🎨 Neues Design freigeschaltet: <b>${th.name}</b> – unter „Mehr“ auswählen`, 'lvl'));
-  }
   immediate ? render() : scheduleRender();
 }
 const isTyping = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#view') && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'file'); };
@@ -772,7 +644,7 @@ function safetyBar() {
 }
 const crashCard = () => `<div class="card alarm"><b>Diese Ansicht lässt sich nicht anzeigen</b><p>Ein Eintrag ist fehlerhaft. Deine Daten sind noch da.</p>${RESCUE_BTNS}<div class="btnrow"><button class="btn sm ghost" data-act="rescuefile">Rettungsdatei speichern</button></div></div>`;
 function render() {
-  day1Cut();
+  day1Cut(); upgrade();
   DIRTY = false;
   applyTheme();
   $('#top').innerHTML = headerHTML();
@@ -797,7 +669,7 @@ function render() {
 }
 
 // Ja/Nein-Ziele (Supps, Sport, Wiegen, Foto) haben keinen Verlauf – dort keine Aufbau-Animation
-const BIN_KEYS = new Set(['supps', 'train', 'tread', 'extra', 'weigh', 'photo']);
+const BIN_KEYS = new Set(['supps', 'teeth', 'fiber', 'train', 'weigh', 'photo']);
 function growRings(els, oldP = []) {
   const todo = [];
   els.forEach((e, i) => { const to = e.style.getPropertyValue('--p'); if (to === '' || e.closest('.bin')) return;
@@ -806,31 +678,10 @@ function growRings(els, oldP = []) {
   if (!todo.length) return;
   requestAnimationFrame(() => requestAnimationFrame(() => todo.forEach(([e, to]) => e.style.setProperty('--p', to))));
 }
-// Offene Totenköpfe der laufenden Woche (verpasst minus Zusatzeinheiten) – ab Montag wieder 0
-const openSkulls = (d = today()) => { const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i)); return Math.max(0, wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length); };
-// XP eines Tages: verdient (perfekter Tag + Quests + Zusatzeinheit) und maximal möglich
-// Max = perfekter Tag (+ Laufband an Gym-Tagen, mit Serien-Multiplikator) + alle Quests + Zusatzeinheit nur Sa/So
-const dayEarned = d => { const xi = xpInfo(); return (xi.per[d]?.xp || 0) + questsDone(d) * QUEST_XP + (R(d).extra?.done ? EXTRA_XP : 0) + sickBonus(d); };
-const dayMax = d => { const xi = xpInfo(), m = xi.per[d]?.mult || (d === today() ? xi.mult : 1);
-  return Math.round((PERFECT_XP + (planInfo(planOf(d)).type === 'gym' && !R(d).pause ? BONUS_XP : 0)) * m) + QUEST_MAX * QUEST_XP + ([0, 6].includes(dow(d)) ? EXTRA_XP : 0)
-    + (R(d).pause ? SICK_XP + (planInfo(planOf(d)).type !== 'rest' ? SICK_XP : 0) : 0); };
-// Serie perfekter Tage + Rekord: oben in der Kopfzeile neben den XP
-function streakBtn() {
-  const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur);
-  return `<button class="ws-streak hdr-streak m${m === 3 ? 3 : m === 2 ? 2 : m > 1 ? 15 : 1}" data-act="sheet" data-k="score" title="Perfekte Tage am Stück">${m > 1 ? `<span class="ws-mult">×${mtxt(m)}</span>` : ''}<b>🔥 ${cur}</b><small>Rekord ${best}</small></button>`;
-}
 function headerHTML() {
-  const lv = level(xp()), isT = SEL === today();
+  const isT = SEL === today(), st = startDate(), n = st && SEL >= st ? diffDays(st, SEL) + 1 : 0;
   return `<div class="hdr">
-    <div class="lvl" data-act="sheet" data-k="levels" title="${nf(lv.x)} XP – alle Level ansehen">
-      <div class="lvl-badge t${ringTier(lv.n)}" style="--p:${lv.pct}"><span>${lv.n}</span></div>
-      <div class="lvl-txt">
-        <div class="lvl-top"><b>${esc(lv.title)}</b></div>
-        <div class="xpbar"><i style="width:${Math.max(3, lv.pct * 100)}%"></i></div>
-        <div class="lvl-sub"><span><b>${nf(lv.x)}</b> / ${nf(lv.next)} XP</span></div>
-      </div>
-    </div>
-    ${streakBtn()}
+    <div class="hd-w"><b>${n ? `Woche ${Math.floor((n - 1) / 7) + 1}` : 'Fokus'}</b>${n ? `<small>Tag ${n}</small>` : ''}</div>
     <div class="datenav">
       <button data-act="day" data-n="-1" aria-label="Vortag" ${SEL <= minDay() ? 'disabled' : ''}>‹</button>
       <label class="dlabel">${isT ? 'Heute' : esc(fmtD(SEL))}<input type="date" data-chg="seldate" value="${SEL}" min="${minDay()}" max="${today()}"></label>
@@ -845,14 +696,14 @@ function vHeute(d) {
   // „Gestern abschließen“ (morgens) und „Tag beenden“ (ab der Erinnerungszeit) stehen ganz oben
   const cc = d === today() ? closeCard() : '', ccTop = cc.includes('card closecard');
   if (ccTop) h += cc;
-  // Grundansicht: Kernzahlen zum Gewicht, Tagesziele, Quests. Alles Weitere schaltet man unter Mehr → Zusatzfunktionen ein (S.show).
+  // Grundansicht: Kernzahlen zum Gewicht, Tagesziele, Zusatzaufgaben. Alles Weitere schaltet man unter Mehr → Zusatzfunktionen ein (S.show).
   h += extra('hero') ? `<div class="pgrid">${heroCard(d, dp)}</div>` : greetHTML(d, dp);
   h += weightNumbers() + (extra('goalcd') ? countdownBar() : '');
   // Gewicht nur zum Start (danach steckt das Wiegen als Ziel in der Tageskarte, der Verlauf unter Fortschritt)
   if (!sortedW().length) h += weightTile(d).replace('class="tile t-weight', 'class="tile wide t-weight');
   h += dayCard(d, dp, x, t, g) + (extra('strip') ? dayStrip(d) : '');
   const q = questCard(d);
-  if (q) h += secHead('Quests', `${questsOf(d).filter(z => z.done).length} / ${QUEST_MAX}, je +${QUEST_XP} XP`) + q;
+  if (q) h += secHead('Zusatzaufgaben', 'freiwillig') + q;
   if (d === today()) h += sideToday();
   if (cc && !ccTop) h += `<div class="cc-wrap">${cc}</div>`;
   // Kleine Karten stehen nur dann nebeneinander, wenn beide eingeschaltet sind
@@ -869,7 +720,7 @@ function vHeute(d) {
 
 // Begrüßung oben auf „Heute“: Tageszeit, Datum und ein kurzer Satz zum Stand (nur Anzeige)
 function greetHTML(d, dp) {
-  const line = dp.pause && !dp.perfect ? `Pause-Tag · ${dp.hit} von ${dp.all} Zielen` : dp.perfect ? '🌟 Perfekter Tag' : `${dp.hit} von ${dp.all} Zielen`;
+  const line = dp.pause && !dp.perfect ? `Pause-Tag · ${dp.hit} von ${dp.all} Zielen` : dp.perfect ? 'Perfekter Tag' : `${dp.hit} von ${dp.all} Zielen`;
   return `<div class="greet"><h1>${d === today() ? 'Heute' : esc(fmtD(d, { weekday: 'long' }))}</h1><p>${esc(fmtD(d, { weekday: d === today() ? 'long' : undefined, day: 'numeric', month: 'long' }))} · ${line}</p></div>`;
 }
 /* ----- Dashboard-Kacheln ----- */
@@ -908,28 +759,6 @@ function profileSVG(p) {
     <path class="pf-flag" d="M${fx - 1},${fy}v-16h11l-3,4l3,4h-10z"/>
     <circle class="pf-dot" cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="6" vector-effect="non-scaling-stroke"/></svg>`;
 }
-// Woche X · Tag Y seit Start (zählt jeden Kalendertag, auch Krank-Tage) + Durchzieh-Serie
-function journeyRow() {
-  const st = startDate(), t = today();
-  const dn = st ? diffDays(st, t) + 1 : 0, wk = Math.floor((dn - 1) / 7) + 1, wd = ((dn - 1) % 7) + 1;
-  const cur = streak(durchTest), best = longest(durchTest);
-  return `<div class="journey">
-    <div class="jr j-day"><small>📆 Dein Weg</small>${st ? `<b>Woche ${wk}</b><span>Tag ${dn} · ${(w => `${w.done}/${w.planned} Einheiten`)(weekInfo(weekStart(t)))}</span>` : `<b>Tag 0</b><span>Startet mit deinem ersten Eintrag</span>`}
-      ${sportDots()}</div>
-    <button class="jr j-streak ${cur >= 7 ? 'hot' : ''}" data-act="goto" data-to="fortschritt:#sec-streaks"><small>🔥 Durchgezogen</small><b>${cur} ${cur === 1 ? 'Tag' : 'Tage'}</b><span>am Stück · Rekord ${best}</span>
-      <div class="flames">${cur ? '🔥'.repeat(Math.min(7, Math.ceil(cur / 3))) : '<span class="muted">heute starten</span>'}</div></button>
-  </div>`;
-}
-// Sport-Balken Mo–So: grün = Training erledigt (Ruhetag zählt grün, sobald er erreicht ist), rot = verpasst
-function sportDots() {
-  const ws = weekStart(today()), t = today();
-  return `<div class="wkdots sport">${Array.from({ length: 7 }, (_, i) => {
-    const dd = addDays(ws, i), s = trainStatus(dd);
-    if (dd < minDay()) return `<i class="gone"><b>${WD[dow(dd)][0]}</b></i>`;
-    const cls = s === 'done' || (s === 'rest' && dd <= t) ? 'on' : s === 'pause' ? 'pause' : s === 'missed' ? 'miss' : dd === t ? 'now' : '';
-    return `<i class="${cls}" title="${WD[dow(dd)]}: ${esc(planInfo(planOf(dd)).label)}"><b>${WD[dow(dd)][0]}</b></i>`;
-  }).join('')}</div>`;
-}
 // Wochen-Streifen: jeden Tag antippen, um ihn auf dem Homescreen anzusehen und zu bearbeiten
 function dayStrip(d) {
   const ws = weekStart(d), t = today(), st = startDate();
@@ -941,29 +770,18 @@ function dayStrip(d) {
     const before = st ? x < st : true, empty = !fut && !hasInput(r) && !r.pause;
     // Pause-Tag (krank): rotes Verletzungs-Kreuz am Ring (wie am großen Tagesring)
     const sick = !fut && !!r.pause;
-    const mark = !fut && dp.perfect ? '🌟' : '';
-    // Balken = Tagesergebnis: grün perfekt, gelb nicht perfekt (ab 50 %), rot unter 50 %; heute läuft noch
-    // Balken grün = Sporteinheit erledigt (auch Zusatzeinheit), sonst grau; Ring immer blau, grün mit 🌟 nur am perfekten Tag
-    const sc = !fut && (trainStatus(x, true) === 'done' || r.extra?.done) ? 'on' : '';
-    const col = !fut && dp.perfect ? 'var(--acc)' : 'var(--acc2)';
+    // Balken = Sport gemacht, Ring = Tagesziele in der Farbe des Tages
+    const sc = !fut && sessions(r).length ? 'on' : '', col = fut ? 'var(--acc2)' : `var(--d-${dayState(x)})`, mark = '';
     return `<button class="ws-d ${x === d ? 'sel' : ''} ${x === t ? 'today' : ''} ${fut ? 'fut' : ''} ${before && !fut && empty ? 'pre' : ''} ${sick ? 'sick' : ''}" title="${sick ? 'Pause-Tag (krank)' : ''}" ${fut ? 'disabled' : `data-act="pickday" data-d="${x}"`}>
       <small>${WD[dow(x)]}</small><span class="ws-r">${ring(p, col, mark, 34)}${sick ? '<i class="inj" aria-label="Pause-Tag"></i>' : ''}</span><em>${+x.slice(8)}.</em><i class="ws-sp ${sc}"></i></button>`;
   };
-  // Kopf: Woche X deines Wegs + Durchgezogen-Serie; Zeile darunter: Einheiten der Woche
   const wkN = st ? Math.floor(diffDays(weekStart(st), ws) / 7) + 1 : 0, isCur = ws === weekStart(t), w = weekInfo(ws);
-  const xi = xpInfo(), cur = xi.run, best = xi.best, m = multOf(cur), nx = cur < 3 ? 3 - cur : cur < 7 ? 7 - cur : cur < 20 ? 20 - cur : 0;
   return `<div class="card wstrip"><div class="ws-h"><button class="mini" data-act="wkstep" data-n="-7" ${ws <= minDay() ? 'disabled' : ''}>‹</button>
     <div class="ws-title"><b>${st ? `Woche ${wkN}` : 'Diese Woche'}${isCur && st ? ` · Tag ${diffDays(st, t) + 1}` : ''}</b><small>${isCur ? '' : `${fmtD(ws, { day: '2-digit', month: '2-digit' })} – ${fmtD(addDays(ws, 6), { day: '2-digit', month: '2-digit' })}`}</small></div>
     <button class="mini" data-act="wkstep" data-n="7" ${isCur ? 'disabled' : ''}>›</button>
 </div>
     <div class="ws-row">${days.map(cell).join('')}</div>
-    <div class="ws-f"><span>💪 <b>${w.done}/${w.planned}</b> Einheiten</span><span>${(() => {
-      const k = days.filter(skullDay).length, ex = days.filter(z => R(z).extra?.done).length;
-      if (k) return `<span class="bad">💀 ${k} · −${nf(k * SKULL_XP)} XP${days[6] >= t ? ' fällig am Sonntag' : ''}</span>${ex ? ` <span class="good">➕ ${ex} · +${nf(ex * EXTRA_XP)} XP</span>` : ''}`;
-      if (ex) return `<span class="good">➕ ${ex} Bonus · +${nf(ex * EXTRA_XP)} XP</span>`;
-      if (w.planned && w.done >= w.planned) return '<span class="good">✓ Woche geschafft</span>';
-      return w.planned ? `noch ${w.planned - w.done} offen` : '';
-    })()}</span></div></div>`;
+    <div class="ws-f"><span>💪 <b>${w.done}</b> ${w.done === 1 ? 'Einheit' : 'Einheiten'}</span><span>${w.planned} geplant</span></div></div>`;
 }
 const ring = (p, col, inner = '', size = 44) => `<span class="mring" style="--p:${clamp(p, 0, 1)};--c:${col};--s:${size}px"><span>${inner}</span></span>`;
 // Kernzahlen oben auf Heute: abgenommen, Start, aktuell, Zielgewicht des nächsten Ziels, Tempo. Antippen öffnet die Ziele.
@@ -1007,55 +825,23 @@ function weightTile(d) {
       <div class="t-sub">${nf(p * 100)} % geschafft bis ${goal.icon} ${esc(goal.name)} (${nf(tg, 1)} kg)</div>` : `<div class="t-sub">${Math.abs(lost) < 0.05 ? 'Startgewicht' : 'seit Start'}</div>`}
     <div class="t-cta">${due ? 'Heute wiegen' : isDay ? '✓ Erledigt' : 'Wiegen am ' + weighTxt()}</div></button>`;
 }
-function streakList() {
-  return [['🔥', 'Durchgezogen', streak(durchTest)], ['💧', 'Wasser', streak(HT('water'))], ['🔥', 'Kalorien', streak(HT('kcal'))], ['👟', 'Schritte', streak(HT('steps'))],
-    ['🌙', 'Schlaf', streak(HT('sleep'))], ['💊', 'Supplements', streak(HT('supps'))], ['🌟', 'Perfekt', streak(d => dayPoints(d).perfect)], ['📅', 'Wochen', weekStreak()]];
-}
-// Eine Karte für den Tag: oben Punkte & Weg zum perfekten Tag, darunter alle Ziele als Ringe zum Antippen.
-// Erreichtes Ziel = Kreis füllt sich mit seiner Ringfarbe; offen = weiß mit Fortschrittsring.
+// Eine Karte für den Tag: oben der Weg zum perfekten Tag, darunter alle Ziele zum Antippen
 function dayCard(d, dp, x, t, g, compact = false) {
-  const st = trainStatus(d), p = planInfo(planOf(d)), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
-  const trainP = st === 'done' ? 1 : p.type === 'gym' && x.gym ? x.gym.ex.filter(e => e.done).length / Math.max(1, x.gym.ex.length) : 0;
-  const item = (target, key, pr, col, icon, val, lbl, bonus, xpTxt = '+XP') => {
-    const hit = bonus ? pr >= 1 : hitOf(key), on = hit || pr > 0;
-    const cls = `gl-i ${hit ? 'hit' : ''} ${on ? 'on' : ''} ${bonus ? 'bonus' : ''} ${BIN_KEYS.has(key) ? 'bin' : ''} ${key === 'steps' || key === 'sleep' ? 'seg' : ''}`;
-    const badge = hit ? (bonus ? `<i class="gl-ok">✓</i><i class="gl-xp">${xpTxt}</i>` : '<i class="gl-ok">✓</i>') : '';
-    return `<button class="${cls}" data-act="goto" data-to="${target}"><span class="gl-r">${ring(pr, col, icon, 64)}${badge}</span><b>${val}</b><small>${hit && !bonus ? '<em class="gl-tick">✓</em>' : ''}${lbl}</small></button>`;
-  };
-  const s = stepsOf(d), tread = !!x.gym?.treadmill;
-  const goals = dp.items.filter(i => !i.bonus), hit = goals.filter(i => i.hit).length, all = goals.length;
-  const pct = dp.all ? Math.min(1, dp.hit / dp.all) : 0;
-  const xi = xpInfo(), px = xi.per[d];
-  // Fluch: offene 💀 dieser Woche (verpasste Einheiten minus Zusatzeinheiten), Stufe 1 oder 2
-  const wd = Array.from({ length: 7 }, (_, i) => addDays(weekStart(d), i));
-  const curse = clamp(wd.filter(skullDay).length - wd.filter(z => R(z).extra?.done).length, 0, 3);
+  const st = trainStatus(d), hitOf = k => !!dp.items.find(i => i.key === k)?.hit;
+  const trainP = st === 'done' ? 1 : x.sport && x.gym?.ex.length ? x.gym.ex.filter(e => e.done).length / x.gym.ex.length : 0;
+  const s = stepsOf(d), { hit, all } = dp;
   // Der Anstieg: jedes Tagesziel ist ein Abschnitt, der sich mit dem Fortschritt füllt; oben wartet der perfekte Tag
   const part = { water: x.water / g.water, kcal: t.kcal / g.kcal, steps: s / g.steps, sleep: (x.sleepH || 0) / g.sleep, train: trainP };
-  const ORD = ['sleep', 'supps', 'kcal', 'water', 'steps', 'train', 'weigh', 'photo'];
-  const stages = goals.slice().sort((a, b) => ORD.indexOf(a.key) - ORD.indexOf(b.key));
+  const ORD = ['sleep', 'teeth', 'supps', 'fiber', 'kcal', 'water', 'steps', 'train', 'weigh', 'photo'];
+  const stages = dp.items.slice().sort((a, b) => ORD.indexOf(a.key) - ORD.indexOf(b.key));
   const climb = k => 100 - (30 + 70 * Math.pow(k / all, 1.9)); // Oberkante in %, unten flach, zum Gipfel steil
   const open = all - hit;
-  const sub = dp.perfect ? `<b>+${nf(px?.xp || 0)} XP</b> verdient` : d === today() ? `Perfekt bringt <b>+${nf(PERFECT_XP * xi.mult)} XP</b>` : '';
-  const mult = dp.perfect ? px?.mult : d === today() ? xi.mult : 1;
   const head = `<button class="climb" data-act="sheet" data-k="score" title="Ziele-Details">
       <span class="cl-top"><span class="cl-t">${dp.perfect ? 'Perfekter Tag' : open === 1 ? 'Noch 1 Ziel' : `Noch ${open} Ziele`}</span>
-        ${sub ? `<span class="cl-s">${sub}</span>` : ''}</span>
+        <span class="cl-s">${hit} von ${all} geschafft</span></span>
       <span class="cl-hill" role="img" aria-label="${hit} von ${all} Zielen geschafft">${stages.map((z, k) => `<span class="stg k-${z.key} ${z.hit ? 'hit' : ''}" style="--p:${z.hit ? 1 : Math.min(.94, Math.max(0, part[z.key] || 0)).toFixed(3)};--a:${climb(k).toFixed(1)}%;--b:${climb(k + 1).toFixed(1)}%;--k:${Math.round(k / Math.max(1, all - 1) * 100)}%"><i>${z.icon}</i></span>`).join('')}</span>
       <span class="cl-ok" aria-hidden="true">${stages.map(z => `<i class="${z.hit ? 'on' : ''}">${z.hit ? '✓' : ''}</i>`).join('')}</span>
-      <span class="cl-f"><span>${d === today() ? 'Heute' : 'An dem Tag'} <b>${nf(dayEarned(d))}</b> von ${nf(dayMax(d))} XP</span>${mult > 1 ? `<span>Serie <b>×${mtxt(mult)}</b></span>` : ''}</span>
-      ${curse ? `<span class="cl-curse"><span class="cl-sk">${'<i>💀</i>'.repeat(curse)}</span><span>${['', 'Eine Einheit', 'Zwei Einheiten', 'Drei Einheiten'][curse]} verpasst. ${curse === 1 ? 'Eine Zusatzeinheit hebt den Fluch auf.' : 'Jede Zusatzeinheit nimmt einen Totenkopf weg.'}</span></span>` : ''}
     </button>`;
-  const water = item('sheet:qwater', 'water', x.water / g.water, 'var(--acc2)', '💧', nf(x.water / 1000, 1) + ' l', 'Wasser'),
-    kcal = item('sheet:qfood', 'kcal', t.kcal / g.kcal, t.kcal > g.kcal ? 'var(--bad)' : 'var(--acc2)', '🔥', nf(t.kcal), 'Kalorien'),
-    steps = item('sheet:steps', 'steps', s / g.steps, 'var(--acc2)', '👟', s ? nf(s / 1000, 1) + 'k' : '–', dp.pause ? 'Schritte' : 'Schritte', dp.pause, `+${SICK_XP} XP`),
-    sleep = item('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, 'var(--acc2)', '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + ' h' : '–', 'Schlaf'),
-    supps = item('sheet:qsupps', 'supps', x.supps ? 1 : 0, 'var(--acc2)', '💊', x.supps ? '✓' : 'offen', 'Supps'),
-    train = p.type === 'rest' ? '' : item('sheet:qtrain', 'train', dp.pause ? (sickTrain(d) ? 1 : Math.min(.99, trainP)) : trainP, 'var(--acc2)', p.icon, st === 'done' || sickTrain(d) ? '✓' : dp.pause ? 'Bonus' : 'offen', p.label, dp.pause, `+${SICK_XP} XP`),
-    weigh = !isWeighDay(d) ? '' : (() => { const kg = S.weights.find(w => w.date === d)?.kg, ph = (S.photoDays?.[d] || 0) > 0;
-      return item('sheet:weigh', 'weigh', kg != null ? 1 : 0, 'var(--acc2)', '⚖️', kg != null ? nf(kg, 1) : 'offen', 'Wiegen')
-        + (isPhotoDay(d) ? item(ph ? 'sheet:weigh' : 'cam', 'photo', ph ? 1 : 0, 'var(--acc2)', '📸', ph ? '✓' : 'offen', 'Foto') : ''); })(),
-    treadI = p.type !== 'gym' ? '' : item('sheet:qtread', 'tread', tread ? 1 : 0, 'var(--acc2)', '⛰️', tread ? '+' + BONUS_XP + ' XP' : 'Bonus', 'Laufband', true, '+' + BONUS_XP + ' XP'),
-    extra = item('sheet:qextra', 'extra', x.extra?.done ? 1 : 0, 'var(--acc2)', '➕', 'Bonus', 'Extra', true, '+' + EXTRA_XP + ' XP');
   // Kacheln (Hauptziele) und Chips (Nebenziele) – Tippen öffnet wie bisher das jeweilige Fenster
   const tile = (target, key, pr, icon, val, sub, lbl, force) => {
     const h1 = hitOf(key) || !!force, w = Math.round(clamp(pr, 0, 1) * 100);
@@ -1065,22 +851,23 @@ function dayCard(d, dp, x, t, g, compact = false) {
   const chip = (target, key, done, icon, lbl, state, bonus) => `<button class="gchip ${done ? 'hit' : ''} ${bonus ? 'bonus' : ''}" data-act="goto" data-to="${target}"><span class="gc-ic">${icon}</span>${lbl}<em>${done ? '✓' : state}</em></button>`;
   const kg = isWeighDay(d) ? S.weights.find(w => w.date === d)?.kg : undefined, phd = (S.photoDays?.[d] || 0) > 0;
   const waterT = `<div class="gt gt-water ${hitOf('water') ? 'hit' : ''}" data-act="goto" data-to="sheet:qwater" role="button" tabindex="0">
-      <small class="gt-lbl">Wasser</small><span class="gt-ic">💧</span><b>${nf(x.water / 1000, 1)} l</b><small>/ ${nf(g.water / 1000, 1)} l</small>
-      <button class="gt-add" data-act="water" data-n="250">+ 250 ml</button>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
+      <small class="gt-lbl">Wasser</small><span class="gt-ic">💧</span><b>${nf(x.water / 1000, 2)} l</b><small>/ ${nf(g.water / 1000, 1)} l</small>
+      <button class="gt-add" data-act="water" data-n="150">+ 150 ml</button><button class="gt-add" data-act="water" data-n="250">+ 250 ml</button>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
   const kLow = t.kcal > 0 && t.kcal < kcalMin(d);
   const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', kLow ? `ab ${nf(kcalMin(d))}` : 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
   const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte', s >= g.steps);
   const sleepT = tile('sheet:sleep', 'sleep', x.sleepH != null ? x.sleepH / g.sleep : 0, '🌙', x.sleepH != null ? nf(x.sleepH, x.sleepH % 1 ? 1 : 0) + 'h' : '–', '', 'Schlaf');
-  const trainDone = st === 'done' || (dp.pause && sickTrain(d));
+  // Training ist frei wählbar; die Zusatzeinheit erscheint, sobald die erste Einheit steht
+  const tog = (key, icon, lbl) => `<button class="gchip ${x[key] ? 'hit' : ''}" data-act="tog" data-k="${key}" aria-pressed="${!!x[key]}"><span class="gc-ic">${icon}</span>${lbl}<em>${x[key] ? '✓' : 'offen'}</em></button>`;
+  const trained = trainStatus(d, true) === 'done', plus = d >= (S.plus || DAY1);
   const chips = [
-    chip('sheet:qsupps', 'supps', x.supps, '💊', 'Supps', 'offen'),
-    p.type === 'rest' ? '' : chip('sheet:qtrain', 'train', trainDone, p.icon, p.label, dp.pause ? 'Bonus' : 'offen', dp.pause),
+    tog('supps', '💊', 'Supps'), plus ? tog('teeth', '🪥', 'Zähne') + tog('fiber', '🥤', 'Ballaststoffe') : '',
+    chip('sheet:qtrain', 'train', trained, '💪', 'Training', st === 'rest' || dp.pause ? 'frei' : 'offen', st === 'rest' || dp.pause),
+    mainDone(x) || x.extra?.done || x.xgym ? chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Zusatzeinheit', '+', true) : '',
     isWeighDay(d) ? chip('sheet:weigh', 'weigh', kg != null, '⚖️', 'Wiegen', 'offen') : '',
-    isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
-    p.type !== 'gym' ? '' : chip('sheet:qtread', 'tread', tread, '⛰️', 'Laufband', '+' + BONUS_XP + ' XP', true),
-    chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Bonus', '+', true)].join('');
-  const score = `<div class="card dc-score ${curse ? 'cursed' : ''} ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
-  const pauseNote = dp.pause ? `<p class="gt-note">Pause-Tag: Schritte und Training sind freiwillig und bringen je +${SICK_XP} XP.</p>` : '';
+    isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : ''].join('');
+  const score = `<div class="card dc-score ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
+  const pauseNote = dp.pause ? '<p class="gt-note">Pause-Tag: Schritte und Training zählen heute nicht mit.</p>' : '';
   return `${score}<div class="sec"><h2>Tagesziele</h2><span>${hit} / ${all}</span></div>${pauseNote}
     <div class="gtiles ${compact ? 'two' : ''}">${compact ? kcalT + stepsT : waterT + kcalT + stepsT + sleepT}</div><div class="gchips">${chips}</div>`;
 }
@@ -1105,33 +892,32 @@ function yesterdayOpen() {
 }
 // Alles, was an einem Tag noch offen ist – mit Eingabe direkt in der Zeile
 function openRows(y) {
-  const x = R(y), g = G(y), t = totals(x), p = planInfo(planOf(y)), st = trainStatus(y), isT = y === today();
-  const dpY = dayPoints(y), P = k => dpY.items.find(i => i.key === k)?.pts || 0;
+  const x = R(y), g = G(y), t = totals(x), st = trainStatus(y), isT = y === today();
   const rows = [];
   // Jede Zeile: was offen ist, wie der Stand ist und wie man es direkt nachträgt
-  if (x.water < g.water) rows.push({ icon: '💧', pts: P('water'), title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`,
+  if (x.water < g.water) rows.push({ icon: '💧', title: 'Wasser', info: `${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l`,
     ctl: `<div class="grow">${waterBar(x.water, y)}</div>` });
-  if (!x.meals.length) rows.push({ icon: '🍽️', pts: P('kcal'), title: 'Ernährung', info: 'Noch keine Mahlzeit drin', ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
+  if (!x.meals.length) rows.push({ icon: '🍽️', title: 'Ernährung', info: 'Noch keine Mahlzeit drin', ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
   else {
-    if (t.kcal > g.kcal) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `${nf(t.kcal - g.kcal)} kcal über dem Ziel`, ctl: '' });
-    else if (t.kcal < kcalMin(y)) rows.push({ icon: '🔥', pts: P('kcal'), title: 'Kalorien', info: `erst ${nf(t.kcal)} kcal, mindestens ${nf(kcalMin(y))}`, ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
+    if (t.kcal > g.kcal) rows.push({ icon: '🔥', title: 'Kalorien', info: `${nf(t.kcal - g.kcal)} kcal über dem Ziel`, ctl: '' });
+    else if (t.kcal < kcalMin(y)) rows.push({ icon: '🔥', title: 'Kalorien', info: `erst ${nf(t.kcal)} kcal, mindestens ${nf(kcalMin(y))}`, ctl: `<button class="btn sm" data-act="ymeal">+ Mahlzeit nachtragen</button>` });
   }
-  if (!x.pause && stepsOf(y) < g.steps) rows.push({ icon: '👟', pts: P('steps'), title: 'Schritte', info: x.steps ? `${nf(stepsOf(y))} von ${nf(g.steps)}` : `noch nicht eingetragen${x.gym?.treadmill ? ` (+${nf(treadSteps())} Laufband zählt automatisch)` : ''}`,
+  if (!x.pause && stepsOf(y) < g.steps) rows.push({ icon: '👟', title: 'Schritte', info: x.steps ? `${nf(stepsOf(y))} von ${nf(g.steps)}` : `noch nicht eingetragen${treadOn(x) ? ` (+${nf(treadSteps())} Laufband zählt automatisch)` : ''}`,
     ctl: `<input type="number" inputmode="numeric" placeholder="Schritte von Handy oder Uhr" data-chg="ysteps" value="${x.steps || ''}"><button class="btn sm">Speichern</button>` });
-  if (x.sleepH == null || x.sleepH < g.sleep) rows.push({ icon: '🌙', pts: P('sleep'), title: 'Schlaf (Nacht davor)', info: x.sleepH == null ? 'noch leer' : `${nf(x.sleepH, 2)} h von ${nf(g.sleep, 1)} h`,
+  if (x.sleepH == null || x.sleepH < g.sleep) rows.push({ icon: '🌙', title: 'Schlaf (Nacht davor)', info: x.sleepH == null ? 'noch leer' : `${nf(x.sleepH, 2)} h von ${nf(g.sleep, 1)} h`,
     ctl: `<input type="number" inputmode="decimal" step="0.25" placeholder="Stunden" data-chg="ysleep" value="${x.sleepH ?? ''}"><button class="btn sm">Speichern</button>` });
   if (!x.pause && (st === 'open' || st === 'missed')) {
-    const info = p.type === 'gym' && x.gym ? `Gym ${esc(p.label)}: ${x.gym.ex.filter(e => e.done).length} von ${x.gym.ex.length} Übungen abgehakt` : p.type === 'rad' ? 'Radeinheit noch nicht eingetragen' : `${esc(p.label)} offen`;
-    rows.push({ icon: '💪', pts: P('train'), title: 'Training', info, ctl: `<button class="btn sm" data-act="ytrain">Zum Training</button>` });
+    const n = x.sport && x.gym ? x.gym.ex.filter(e => e.done).length : 0;
+    rows.push({ icon: '💪', title: 'Training', info: n ? `Gym ${esc(tplName(x.gym.tpl))}: ${n} von ${x.gym.ex.length} Übungen abgehakt` : 'Noch nichts eingetragen', ctl: `<button class="btn sm" data-act="ytrain">Training eintragen</button>` });
   }
-  if (!x.pause && x.gym && x.gym.ex.some(e => e.done) && !x.gym.treadmill)
-    rows.push({ icon: '⛰️', pts: 0, title: 'Laufband', info: `${S.treadmill.minutes} Min. gelaufen? Zählt +${nf(treadSteps())} Schritte`, ctl: `<button class="btn sm" data-act="ytread">Gelaufen</button>`, bonus: true });
-  if (!x.supps) rows.push({ icon: '💊', pts: P('supps'), title: 'Supplements', info: isT ? 'Heute genommen?' : 'Gestern genommen?', ctl: `<button class="btn sm" data-act="ysupps">Genommen</button>` });
+  if (!x.supps) rows.push({ icon: '💊', title: 'Supplements', info: isT ? 'Heute genommen?' : 'Gestern genommen?', ctl: `<button class="btn sm" data-act="ysupps">Genommen</button>` });
+  if (y >= (S.plus || DAY1)) for (const [key, icon, title, btn] of [['teeth', '🪥', 'Zähneputzen', 'Geputzt'], ['fiber', '🥤', 'Ballaststoffdrink', 'Getrunken']])
+    if (!x[key]) rows.push({ icon, title, info: 'Noch nicht abgehakt', ctl: `<button class="btn sm" data-act="ytog" data-k="${key}">${btn}</button>` });
   const wsY = weekStart(y);
   if (isWeighDay(y) && !S.weights.some(w => w.date === y))
-    rows.push({ icon: '⚖️', pts: P('weigh'), title: 'Wiegen', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag', ctl: `<input type="number" inputmode="decimal" step="0.1" placeholder="kg"><button class="btn sm" data-act="yweight">Speichern</button>` });
+    rows.push({ icon: '⚖️', title: 'Wiegen', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag', ctl: `<input type="number" inputmode="decimal" step="0.1" placeholder="kg"><button class="btn sm" data-act="yweight">Speichern</button>` });
   if (isPhotoDay(y) && !(S.photoDays?.[y] > 0))
-    rows.push({ icon: '📸', pts: P('photo'), title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
+    rows.push({ icon: '📸', title: 'Fortschrittsfoto', info: isT ? 'Heute ist Wiegetag' : 'Gestern war Wiegetag – Foto nachholen', ctl: `<label class="btn sm" style="text-align:center;flex:1">Foto aufnehmen<input type="file" accept="image/*" capture="user" hidden data-chg="yphoto"></label>` });
   return rows;
 }
 // Abend-Karte (ab der Erinnerungszeit) bzw. Morgen-Rückfall für gestern: kompakt, öffnet den Abschluss
@@ -1226,7 +1012,7 @@ function jText(ds) {
 function journalCard() {
   const ds = jDays(), last = ds.filter(d => jOn(d).l).at(-1);
   return secHead('Meine Tage', ds.length ? `${ds.length} ${ds.length === 1 ? 'Tag' : 'Tage'} beantwortet` : '') + `<div class="card">${last ? `<p class="jr-l"><small>Zuletzt gelernt, ${esc(fmtD(last, { day: 'numeric', month: 'long' }))}</small>${esc(jOn(last).l)}</p>` : `<p class="muted" style="margin:0 0 12px">${ds.length ? 'Was gut war, was nicht und was du gelernt hast.' : 'Beende abends deinen Tag mit vier Fragen. Hier siehst du dann, was dich beschäftigt hat und woran du gewachsen bist.'}</p>`}
-    ${ds.length ? '<button class="btn ghost wide" data-act="journal">Rückblick öffnen</button>' : ''}${(e => e ? `<button class="btn ghost wide" data-act="period" style="margin-top:10px">${isYearEnd(e) ? 'Jahresrückblick' : 'Monatsrückblick'} ${isYearEnd(e) ? e.slice(0, 4) : esc(perName(e))} ansehen</button>` : '')(perLast())}</div>`;
+    ${ds.length ? '<button class="btn ghost wide" data-act="journal">Rückblick öffnen</button>' : ''}</div>`;
 }
 
 function edGo(n) { UI.ed = (UI.ed || 0) + n; document.activeElement?.blur?.(); renderSheet(); const el = $('#sheet .sh'); if (el) el.scrollTop = 0; }
@@ -1282,41 +1068,6 @@ function goalsCard() {
     <div class="motto">„${esc(motto())}“</div>
   </div>`;
 }
-function heroHTML() {
-  const t = today();
-  const evs = S.events.slice().sort((a, b) => a.date < b.date ? -1 : 1);
-  const upcoming = evs.filter(e => (e.end || e.date) >= t);
-  const first = upcoming.find(e => e.isGoal) || upcoming[0];
-  if (!first) return `<div class="card hero"><h2>Alle Ziele erreicht 🎉</h2><p class="muted">Leg unter „Mehr“ neue Termine an.</p></div>`;
-  // Ausgewähltes Ziel (antippen oder mit ‹ › durchblättern), Standard: das nächste
-  const goal = upcoming.find(e => e.id === UI.heroGoal) || first;
-  const gi = upcoming.indexOf(goal);
-  const chips = upcoming.map(e => {
-    const n = diffDays(t, e.date), run = e.end && n <= 0;
-    const lbl = run ? `noch ${diffDays(t, e.end)} T` : n === 0 ? 'heute' : `${nf(n)} T`;
-    return `<button class="evchip ${e === goal ? 'on' : ''}" data-act="herogoal" data-id="${esc(e.id)}"><span>${e.icon}</span><b>${lbl}</b><small>${esc(e.name)}</small></button>`;
-  }).join('');
-  const n = diffDays(t, goal.date), tg = eventTarget(goal), last = nowW();
-  const rest = tg != null && last ? last.kg - tg : null, perWk = rest != null && n > 0 ? rest / (n / 7) : null;
-  const nav = upcoming.length > 1 ? `<div class="hero-nav"><button data-act="herostep" data-n="-1" ${gi === 0 ? 'disabled' : ''} aria-label="Vorheriges Ziel">‹</button><button data-act="herostep" data-n="1" ${gi === upcoming.length - 1 ? 'disabled' : ''} aria-label="Nächstes Ziel">›</button></div>` : '';
-  return `<div class="card hero">
-    <div class="hero-top"><span class="hero-ic">${goal.icon}</span><div class="grow"><div class="muted">${goal === first ? 'Nächstes Ziel' : `Ziel ${gi + 1} von ${upcoming.length}`}</div><h2>${esc(goal.name)}</h2><div class="muted">${fmtD(goal.date, { day: '2-digit', month: 'long', year: 'numeric' })}</div></div>${nav}</div>
-    <div class="hero-count"><b>${nf(n)}</b><span>Tage<br>${wkTxt(n)}</span>${tg != null ? `<div class="hero-tg"><small>Zielgewicht</small><b>${nf(tg, 1)} kg</b></div>` : goal.isGoal ? `<div class="hero-tg"><small>Zielgewicht</small><b style="font-size:13px">nach dem<br>1. Wiegen</b></div>` : ''}</div>
-    ${rest != null ? `<div class="hero-sub">${rest > 0 ? `Noch <b>${nf(rest, 1)} kg</b> bis dahin · ${nf(perWk, 2)} kg pro Woche` : '<b class="good">✓ Zielgewicht erreicht</b>'}</div>` : ''}
-    <div class="motto">„${esc(motto())}“</div>
-    <div class="evrow">${chips}</div></div>`;
-}
-function pointsCard(d, dp) {
-  if (dp.pause) return '';
-  const pct = dp.all ? Math.min(1, dp.hit / dp.all) : 0;
-  const ws = weekStart(d), w = weekInfo(ws), lw = weekInfo(addDays(ws, -7)), diff = w.perf - lw.perf;
-  return `<div class="card pts">
-    <div class="ring" style="--p:${pct}"><div><b>${dp.hit}</b><small>/ ${dp.all} Ziele</small></div></div>
-    <div class="grow"><div class="lbl">Tagesziele</div>
-      <div class="chips">${dp.items.map(i => `<span class="chip ${i.hit ? 'hit' : ''} ${i.bonus ? 'bonus' : ''}" title="${esc(i.label)}">${i.icon} ${i.bonus ? (i.hit ? '+' + i.xp + ' XP' : 'Bonus') : i.hit ? '✓' : ''}</span>`).join('')}</div>
-      <div class="wk">Woche: 🌟 <b>${w.perf}</b>/7 perfekte Tage ${lw.perf || w.perf ? `<span class="${diff >= 0 ? 'good' : 'bad'}">${diff > 0 ? '▲ ' + diff : diff < 0 ? '▼ ' + -diff : '='} zur Vorwoche</span>` : ''}</div>
-    </div></div>`;
-}
 function weighForm() {
   return `<div class="inrow"><input type="number" inputmode="decimal" step="0.1" placeholder="Gewicht in kg" id="wkg"><button class="btn" data-act="addweight">Speichern</button></div>`;
 }
@@ -1355,57 +1106,19 @@ function waterBar(ml, d = today()) {
       <div class="wb-val"><b>${nf(ml / 1000, 2)} l</b><small>/ ${nf(goal / 1000, 1)} l${hit ? ' ✓' : ''}</small></div></div>
     <div class="wb-foot"><span>0</span><span>Tippen oder ziehen · 1 Strich = 250 ml</span><span>${nf(max / 1000, 1)} l</span></div>`;
 }
-function waterCard(x, g) {
-  return `<div class="card" id="sec-water"><div class="hl"><b>Wasser</b><span>${x.water >= g.water ? '<span class="good">Ziel erreicht ✓</span>' : `noch ${nf((g.water - x.water) / 1000, 2)} l`}</span></div>
-    ${waterBar(x.water, SEL)}</div>`;
-}
-function nutriCard(t, g) {
-  const over = t.kcal > g.kcal;
-  return `<div class="card"><div class="hl"><b>Ernährung</b><button class="link" data-act="tab" data-tab="essen">Details ›</button></div>
-    <div class="mrow"><div class="hl"><b>Kalorien</b><span>${nf(t.kcal)} / ${nf(g.kcal)} kcal · ${over ? `<span class="bad">${nf(t.kcal - g.kcal)} drüber</span>` : `noch ${nf(g.kcal - t.kcal)}`}</span></div>${bar(t.kcal, g.kcal, over ? 'over' : 'gold')}</div>
-    <div class="mrow"><div class="hl"><b>Eiweiß</b><span>${nf(t.p)} / ${nf(g.protein)} g</span></div>${bar(t.p, g.protein)}</div>
-    <button class="btn wide" data-act="addmeal">+ Mahlzeit hinzufügen</button></div>`;
-}
-function stepsCard(d, x, g) {
-  const s = stepsOf(d), tr = x.gym?.treadmill ? treadSteps() : 0;
-  return `<div class="card"><div class="hl"><b>Schritte</b><span>${nf(s)} / ${nf(g.steps)}</span></div>${bar(s, g.steps, 'purple')}
-    <div class="inrow" style="margin-top:10px"><input type="number" inputmode="numeric" placeholder="Schritte laut Handy/Uhr" data-chg="steps" value="${x.steps || ''}"></div>
-    ${tr ? `<div class="last">inkl. ⛰️ +${nf(tr)} Laufband (${nf(S.treadmill.speed, 1)} km/h, ${S.treadmill.minutes} Min.)</div>` : ''}</div>`;
-}
-function sleepCard(x, g) {
-  return `<div class="card"><div class="hl"><b>Schlaf letzte Nacht</b><span>Ziel ${nf(g.sleep, 1)} h</span></div>
-    <div class="two"><label class="fld"><span>Stunden</span><input type="number" inputmode="decimal" step="0.25" placeholder="z. B. 7,5" data-chg="sleepH" value="${x.sleepH ?? ''}"></label>
-    <div class="fld"><span>Qualität</span><div class="stars">${[1, 2, 3, 4, 5].map(i => `<button class="star ${i <= x.sleepQ ? 'on' : ''}" data-act="sleepq" data-n="${i}" aria-label="${i} Sterne">⭐</button>`).join('')}</div></div></div></div>`;
-}
-function trainCard(d) {
-  const p = planInfo(planOf(d)), st = trainStatus(d), x = R(d);
-  let info = '';
-  if (st === 'done') info = `<span class="good">✅ Erledigt${x.gym?.treadmill ? ' + ⛰️ Bonus' : ''}</span>`;
-  else if (st === 'rest') info = 'Ruhetag';
-  else if (st === 'pause') info = 'Pause-Tag';
-  else if (p.type === 'gym' && x.gym) info = `${x.gym.ex.filter(e => e.done).length} / ${x.gym.ex.length} Übungen abgehakt`;
-  else info = st === 'missed' ? '<span class="bad">Nicht erledigt</span>' : 'Noch offen';
-  return `<div class="card"><div class="hl"><b>${p.icon} Training: ${esc(p.type === 'gym' ? 'Gym ' + p.label : p.label)}</b></div>
-    <div class="inrow"><div class="grow">${info}</div><button class="btn sm" data-act="sheet" data-k="qtrain">${st === 'done' || st === 'rest' ? 'Ansehen' : 'Öffnen'} ›</button></div></div>`;
-}
 function weekStrip(d) {
-  // Trainingswoche: pro Tag ein farbiger Kreis (Gym lila, Rad türkis, Pause orange), darunter ✓ bzw. ✗
+  // Trainingswoche: gemachte Einheiten mit ✓, sonst blass, was im Plan steht
   const ws = weekStart(d), w = weekInfo(ws), t = today();
-  const COL = { gym: 'var(--text2)', rad: 'var(--text2)', rest: 'var(--muted)', pause: 'var(--muted)' };
   let cells = '';
   for (let i = 0; i < 7; i++) {
-    const dd = addDays(ws, i), p = planInfo(planOf(dd)), x = R(dd), fut = dd > t;
-    let st = trainStatus(dd); if (st === 'missed' && dd < (startDate() || t)) st = 'pre'; // vor dem Start: neutral statt ✗
-    const kind = st === 'pause' || p.type === 'rest' ? 'pause' : p.type;
-    const icon = st === 'pause' ? SHIELD_X(18) : p.type === 'rest' ? SHIELD_H(18) : p.icon;
-    const name = st === 'pause' ? 'Krank' : p.type === 'gym' ? p.label : p.type === 'rad' ? 'Rad' : 'Pause';
-    const sub = st === 'pause' ? '' : fut && p.type !== 'rest' ? 'geplant' : '';
-    const mark = st === 'done' ? '<i class="wd-ok">✓</i>' : st === 'missed' ? '<i class="wd-ok bad">✗</i>' : '<i class="wd-ok"></i>';
-    cells += `<button class="wd st-${st} ${fut ? 'fut' : ''} ${dd === t ? 'today' : ''} ${dd === SEL ? 'sel' : ''}" data-act="goday" data-d="${dd}" title="${esc(name)}${sub ? ' · ' + sub : ''}" style="--c:${COL[kind] || COL.rest}">
+    const dd = addDays(ws, i), p = planInfo(planOf(dd)), x = R(dd), l = sessions(x), on = l.length > 0;
+    const icon = on ? l[0].icon : x.pause ? SHIELD_X(18) : p.type === 'rest' ? SHIELD_H(18) : p.icon;
+    const name = on ? l.map(z => z.label).join(' + ') : x.pause ? 'Krank' : p.type === 'rest' ? 'Ruhetag' : `geplant: ${p.type === 'gym' ? 'Gym ' + p.label : 'Rad'}`;
+    cells += `<button class="wd st-${on ? 'done' : 'rest'} ${dd > t ? 'fut' : ''} ${dd === t ? 'today' : ''} ${dd === SEL ? 'sel' : ''}" data-act="goday" data-d="${dd}" title="${esc(name)}" aria-label="${esc(WD_LONG[dow(dd)])}: ${esc(name)}" style="--c:${on ? 'var(--text2)' : 'var(--muted)'}">
       ${dd === t ? '<i class="wd-tag">Heute</i>' : ''}<b class="wd-d">${WD[dow(dd)]}</b>
-      <span class="wd-ic"><span>${icon}</span>${x.extra?.done ? '<i class="wd-x">+</i>' : ''}</span>${mark}</button>`;
+      <span class="wd-ic"><span>${icon}</span>${l.length > 1 ? '<i class="wd-x">+</i>' : ''}</span><i class="wd-ok">${on ? '✓' : ''}</i></button>`;
   }
-  return `<div class="card wk-card"><div class="hl"><b>Trainingswoche</b><span>${w.done} / ${w.planned} Einheiten</span></div>${bar(w.done, w.planned, 'wkbar')}<div class="week">${cells}</div></div>`;
+  return `<div class="card wk-card"><div class="hl"><b>Diese Woche</b><span>${w.done} ${w.done === 1 ? 'Einheit' : 'Einheiten'} gemacht</span></div><div class="week">${cells}</div></div>`;
 }
 
 /* ----- ESSEN ----- */
@@ -1436,7 +1149,7 @@ function vEssen(d) {
   h += secHead('Wasser & Hydration') + `<div class="card hydro">
     <div class="hy-top"><span class="hy-ic">💧</span><div class="grow"><b>${nf(x.water / 1000, 2)} l</b><span> / ${nf(g.water / 1000, 1)} l</span></div><b class="hy-pct">${wp} %</b></div>
     <div class="hy-bar"><i style="width:${wp}%"></i></div>
-    <div class="hy-btns"><button class="hyb b1" data-act="water" data-n="250"><b>+ 250 ml</b><small>Glas</small></button><button class="hyb b2" data-act="water" data-n="500"><b>+ 500 ml</b><small>Flasche</small></button><button class="hyb b3" data-act="water" data-n="750"><b>+ 750 ml</b><small>Kanne</small></button><button class="hyb b4" data-act="goto" data-to="sheet:qwater"><b>＋</b><small>Eigene Menge</small></button></div></div>`;
+    <div class="hy-btns"><button class="hyb b1" data-act="water" data-n="150"><b>+ 150 ml</b><small>kleines Glas</small></button><button class="hyb b2" data-act="water" data-n="250"><b>+ 250 ml</b><small>Glas</small></button><button class="hyb b3" data-act="water" data-n="500"><b>+ 500 ml</b><small>Flasche</small></button><button class="hyb b4" data-act="goto" data-to="sheet:qwater"><b>＋</b><small>Eigene Menge</small></button></div></div>`;
   return h;
 }
 // Lebensmittel, Gerichte & Standard-Tag verwalten (steht unter „Mehr“)
@@ -1486,11 +1199,10 @@ const secOpen = k => (UI.secs ||= {})[k] ?? SEC_DEF[k] ?? false;
 const fold = (k, title, sub, inner, ic = '') => `<details class="fold" data-sec="${k}" ${secOpen(k) ? 'open' : ''}><summary>${ic}<b>${title}</b>${sub ? `<span class="fold-sub">${sub}</span>` : ''}</summary><div class="fold-in">${inner}</div></details>`;
 document.addEventListener('toggle', e => { const k = e.target?.dataset?.sec; if (k) (UI.secs ||= {})[k] = e.target.open; }, true);
 function vTraining(d) {
-  // Sport-Reiter = Planung („Datenbank“): Regelwoche, Trainingstage mit Übungen, diese Woche verschieben.
-  // Trainiert und abgehakt wird auf „Heute“ über den Sport-Kreis.
+  // Sport-Reiter = Planung („Datenbank“): Wochenplan als Vorschlag, Trainingstage mit Übungen.
+  // Eingetragen wird über „Training“ auf Heute; was im Plan steht, muss es nicht sein.
   const x = R(d), p = planInfo(planOf(d));
   const moved = x.moved ? (x.moved === 'skip' ? 'fällt aus' : `getauscht mit ${esc(fmtD(x.moved))}`) : '';
-  const wi = weekInfo(weekStart(d));
   const wkF = weekStrip(d);
   let h = extra('week') ? weekCal(d) : '';
   // Tageskarte: Symbol, Titel, Erklärung, Buttons (eigene Variante für Krankheitstag und Ruhetag)
@@ -1498,17 +1210,11 @@ function vTraining(d) {
   const MOON = SHIELD_H(28);
   const live = d >= addDays(today(), -1) && d <= today(), mv = `<button class="btn sm ghost" data-act="sheet" data-k="move">Einheit verschieben</button>`;
   const reset = x.plan ? `<button class="btn sm ghost" data-act="planreset">Wie geplant</button>` : '';
-  let dc;
-  if (x.pause) dc = { k: 'pause', ic: SHIELD, t: 'Krankheitspause',
-    tx: '',
-    b: '' };
-  else if (p.type === 'rest') dc = { k: 'pause', ic: MOON, t: 'Erholungspause',
-    tx: '',
-    b: reset };
-  else { const g = p.type === 'gym' ? (x.gym?.tpl === p.tpl ? x.gym : null) : null, st = trainStatus(d);
-    dc = { k: p.type, ic: `<span class="dc-e">${p.icon}</span>`, t: p.type === 'gym' ? `Trainingstag · Gym ${esc(p.label)}` : 'Trainingstag · Rad',
-      tx: st === 'done' ? 'Erledigt – stark! Erholung und Essen machen jetzt den Rest.' : p.type === 'gym' ? `${g ? `${g.ex.length} Übungen${S.templates[p.tpl]?.ex.some(e => e.wk) ? ` · Woche ${g.wk}` : ''}. ` : ''}Abgehakt wird auf „Heute“ über den Sport-Kreis.` : 'Zwift oder draußen – Dauer und Strecke trägst du auf „Heute“ ein.',
-      b: reset + mv + (live && st !== 'done' ? `<button class="btn sm" data-act="trainhome">Training öffnen</button>` : '') }; }
+  const l = sessions(x), go = live ? `<button class="btn sm" data-act="trainhome">${l.length ? 'Ansehen' : 'Training eintragen'}</button>` : '';
+  const dc = l.length ? { k: l[0].type, ic: `<span class="dc-e">${l[0].icon}</span>`, t: l.map(z => esc(z.label)).join(' + '), tx: 'Gemacht.', b: go }
+    : x.pause ? { k: 'pause', ic: SHIELD, t: 'Krankheitspause', tx: '', b: '' }
+    : p.type === 'rest' ? { k: 'pause', ic: MOON, t: 'Ruhetag', tx: '', b: reset + go }
+    : { k: p.type, ic: `<span class="dc-e">${p.icon}</span>`, t: `Geplant: ${p.type === 'gym' ? `Gym ${esc(p.label)}` : 'Rad'}`, tx: 'Nur ein Vorschlag. Jede andere Einheit zählt genauso.', b: reset + mv + go };
   const td = `<div class="card daycard dc-${dc.k} ${dc.b || dc.tx ? '' : 'dc-slim'}" style="--c:${SYM_COL[dc.k] || SYM_COL.rest}"><div class="dc-top"><span class="dc-ic">${dc.ic}</span>
       <div class="dc-txt"><b>${dc.t}</b>${moved ? `<span class="dp-moved">↔ ${moved}</span>` : ''}${dc.tx ? `<p>${dc.tx}</p>` : ''}</div></div>
     <div class="dc-btns">${dc.b}</div></div>`;
@@ -1518,8 +1224,8 @@ function vTraining(d) {
 }
 // Planung: Regelwoche, Trainingstage (Übungen austauschen, Sätze/Wdh./kg, Woche A/B), Laufband
 function planSection() {
-  let h = fold('plan', 'Regelwoche', 'welcher Tag was', `<div class="card"><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
-    <div class="last">Gilt für jede Woche. Einzelne Tage tauschst du oben über „Verschieben“.</div></div>`, sym('plan', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="#fff"/><circle cx="4.5" cy="12" r="1" fill="#fff"/><circle cx="4.5" cy="18" r="1" fill="#fff"/></svg>'));
+  let h = fold('plan', 'Wochenplan', 'dein Vorschlag je Tag', `<div class="card"><div class="formgrid">${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class="fld"><span>${WD_LONG[i]}</span><select data-set="weekPlan.${i}">${planOptions().map(([v, l]) => `<option value="${v}" ${S.weekPlan[i] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="last">Nur ein Vorschlag: Auf Heute wählst du frei, was du machst. An Ruhetagen gehört Sport nicht zu den Tageszielen.</div></div>`, sym('plan', '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="#fff"/><circle cx="4.5" cy="12" r="1" fill="#fff"/><circle cx="4.5" cy="18" r="1" fill="#fff"/></svg>'));
   let tp = '';
   for (const [k, t] of Object.entries(S.templates)) {
     const g = 'tp' + k, ab = t.ex.some(e => e.wk);
@@ -1545,13 +1251,38 @@ function planSection() {
   </div><div class="last">= ca. ${nf(treadSteps())} Schritte pro Einheit</div></div>`, sym('tread', '⛰️'));
   return h;
 }
-// Laufband-Zeile im Trainingsfenster (Bonus an Gym-Tagen)
+// Laufband: freiwillig dazu, im Trainingsfenster
 function treadRow(x) {
-  const tm = S.treadmill;
-  return `<div class="tread ${x.gym.treadmill ? 'on' : ''}"><button class="chk ${x.gym.treadmill ? 'on' : ''}" data-act="tread" aria-label="Laufband abhaken">${x.gym.treadmill ? '✓' : ''}</button>
-      <div class="grow"><b>⛰️ Laufband-Bonus</b><div class="last">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % Steigung · +${BONUS_XP} XP am perfekten Tag und +${nf(treadSteps())} Schritte</div></div></div>`;
+  const tm = S.treadmill, on = treadOn(x);
+  return `<div class="tread ${on ? 'on' : ''}"><button class="chk ${on ? 'on' : ''}" data-act="tread" aria-label="Laufband abhaken">${on ? '✓' : ''}</button>
+      <div class="grow"><b>Laufband dazu</b><div class="last">${tm.minutes} Min. mit ${tm.incline} % Steigung, zählt +${nf(treadSteps())} Schritte</div></div></div>`;
 }
-// Optionale Zusatzeinheit am Samstag/Sonntag: zählt für die Woche (gegen den 💀) und bringt XP
+// Trainingsfenster: erst Fahrrad oder Gym, dann draußen/Zwift bzw. den Gym-Plan. Der Wochenplan ist nur ein Vorschlag.
+function trainSheet(d) {
+  const x = R(d), plan = planOf(d), p = planInfo(plan), fin = '<button class="btn wide" data-act="sheetclose" style="margin-top:12px">Fertig</button>';
+  const more = `<button class="btn ghost wide" data-act="sheet" data-k="qextra" style="margin-top:12px">${x.extra?.done || x.xgym ? 'Zusatzeinheit ansehen' : '+ Zusatzeinheit'}</button>`;
+  const gymList = g => { const ab = S.templates[g.tpl]?.ex.some(e => e.wk), n = g.ex.filter(e => e.done).length;
+    return g.ex.length ? `<div class="last" style="margin-top:0">${ab ? `<span class="wkab">Woche ${g.wk}</span> · ` : ''}${n} / ${g.ex.length} abgehakt. Sind alle abgehakt, zählt das Training.</div>${bar(n, g.ex.length)}${exList(d, g, '')}<button class="btn ghost wide" data-act="exadd" data-g="" style="margin-bottom:12px">+ Übung hinzufügen</button>`
+      : '<div class="empty">Dieser Plan hat noch keine Übungen. Die legst du im Sport-Reiter unter „Trainingstage“ an.</div>'; };
+  if (x.ride?.done) { const r = x.ride, sum = exRideSum({ ...r, type: 'rad', sub: r.mode });
+    return `<div class="note">✅ Rad ${r.mode === 'outdoor' ? 'draußen' : 'Zwift'} erledigt${sum ? `<br>${sum}` : ''}</div><button class="btn sm ghost" data-act="rideundo" style="margin-bottom:14px">Ändern</button>${treadRow(x)}${more}${fin}`; }
+  if (gymDone(x)) return `<div class="note">✅ Gym ${esc(tplName(x.gym.tpl))} erledigt</div>${treadRow(x)}${more}${fin}<h4 class="pr-h">Deine Übungen</h4>${gymList(x.gym)}`;
+  const type = UI.sp?.d === d ? UI.sp.t : x.sport ? planInfo(x.sport).type : null;
+  let h = `<div class="sp-t">${[['rad', '🚴', 'Fahrrad'], ['gym', '🏋️', 'Gym']].map(([v, i, l]) => `<button class="${type === v ? 'on' : ''}" data-act="sptype" data-t="${v}" aria-pressed="${type === v}"><span>${i}</span><b>${l}</b></button>`).join('')}</div>`;
+  if (!type) h += `<p class="muted sp-n">${p.type === 'rest' ? 'Heute ist Ruhetag. Wenn du Lust hast, trag trotzdem etwas ein.' : `Im Wochenplan steht ${p.type === 'gym' ? `Gym ${esc(p.label)}` : 'Rad'}. Du kannst machen, was du willst.`}</p>`.replace('Heute ist', d === today() ? 'Heute ist' : 'An dem Tag war');
+  if (type === 'rad') {
+    const r = x.ride || {}, mode = r.mode || 'outdoor', out = mode === 'outdoor';
+    const f = (lbl, key, step = '1', ph = '') => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="ridef" data-k="${key}" placeholder="${ph}" value="${r[key] ?? ''}"></label>`;
+    h += `<div class="seg" style="margin-bottom:10px">${[['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']].map(([m, l]) => `<button class="${mode === m ? 'on' : ''}" data-act="ridemode" data-m="${m}">${l}</button>`).join('')}</div>
+      <div class="grid3">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>
+      <button class="btn wide" data-act="ridedone" style="margin:10px 0 14px">Erledigt</button>`;
+  }
+  if (type === 'gym') {
+    h += `<div class="sp-g">${Object.entries(S.templates).map(([k, t]) => { const v = 'gym:' + k, on = x.sport === v; return `<button class="${on ? 'on' : ''}" data-act="sport" data-v="${v}" aria-pressed="${on}"><b>${esc(t.name)}</b>${plan === v ? '<small>laut Plan</small>' : ''}</button>`; }).join('')}</div>`;
+    if (x.sport?.startsWith('gym:') && x.gym) h += gymList(x.gym);
+  }
+  return h + treadRow(x) + (x.extra?.done || x.xgym ? more : '') + (type === 'rad' ? '' : fin);
+}
 // Zusatzeinheit: erst Gym oder Rad, dann welches Training bzw. Draußen/Zwift
 const EX_TYPES = [['gym', '🏋️ Gym'], ['rad', '🚴 Rad']];
 const exSubs = type => type === 'rad' ? [['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']] : Object.entries(S.templates).map(([k, t]) => [k, t.name]);
@@ -1567,42 +1298,19 @@ const exRideSum = e => e?.type !== 'rad' ? '' : [e.min ? `${nf(e.min)} Min.` : '
 function extraPicker(d) {
   const e = R(d).extra, xg = R(d).xgym;
   if (xg) { const done = xg.ex.filter(z => z.done).length, ab = S.templates[xg.tpl]?.ex.some(z => z.wk);
-    return `<p class="muted" style="margin:0 0 8px;font-size:13px"><b>🏋️ Gym · ${esc(S.templates[xg.tpl]?.name || xg.tpl)}</b>${ab ? ` · <span class="wkab">Woche ${xg.wk}</span>` : ''} · ${done} / ${xg.ex.length} abgehakt${e?.done ? ` · <b class="good">+${EXTRA_XP} XP</b>` : ` · alle abgehakt = +${EXTRA_XP} XP`}</p>${bar(done, xg.ex.length)}`
+    return `<p class="muted" style="margin:0 0 8px;font-size:13px"><b>🏋️ Gym · ${esc(S.templates[xg.tpl]?.name || xg.tpl)}</b>${ab ? ` · <span class="wkab">Woche ${xg.wk}</span>` : ''} · ${done} / ${xg.ex.length} abgehakt${e?.done ? ' · <b class="good">erledigt</b>' : ''}</p>${bar(done, xg.ex.length)}`
       + exList(d, xg, 'x')
       + `<div class="btnrow" style="margin-bottom:4px"><button class="btn ghost" data-act="exadd" data-g="x">+ Übung hinzufügen</button><button class="btn sm ghost" data-act="xgymdel">Verwerfen</button></div>`; }
-  if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px"><b>${extraLabel(e)}</b>${exRideSum(e) ? ` · ${exRideSum(e)}` : ''} zählt für diese Woche und bringt <b class="good">+${EXTRA_XP} XP</b>.</p>
+  if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px"><b>${extraLabel(e)}</b>${exRideSum(e) ? ` · ${exRideSum(e)}` : ''} ist eingetragen.</p>
     <button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>`;
   const pk = UI.exPick || {}, subs = pk.type ? exSubs(pk.type) : [];
-  return `<p class="muted" style="margin:0 0 10px;font-size:13px">Eine Zusatzeinheit bringt +${EXTRA_XP} XP. Sie nimmt einen offenen 💀 weg, sonst zählt sie als Bonus. Gym läuft wie ein normales Training mit Abhaken.</p>
+  return `<p class="muted" style="margin:0 0 10px;font-size:13px">Noch eine Einheit an diesem Tag? Hier hältst du sie fest. Sie ist freiwillig und taucht in deinem Rückblick auf.</p>
     <div class="seg" style="margin-bottom:10px">${EX_TYPES.map(([v, l]) => `<button class="${pk.type === v ? 'on' : ''}" data-act="expick" data-t="${v}">${l}</button>`).join('')}</div>
     ${pk.type ? `<div class="seg ex-subs" style="margin-bottom:12px;flex-wrap:wrap">${subs.map(([v, l]) => `<button class="${pk.sub === v ? 'on' : ''}" data-act="expick" data-t="${pk.type}" data-s="${v}">${esc(l)}</button>`).join('')}</div>` : ''}
     ${pk.type === 'rad' && pk.sub ? (() => { const out = pk.sub === 'outdoor', v = pk.vals || {};
       const f = (lbl, key, step, ph) => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="exf" data-k="${key}" placeholder="${ph}" value="${v[key] ?? ''}"></label>`;
       return `<div class="grid3" style="margin-bottom:12px">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>`; })() : ''}
     ${pk.type === 'gym' ? `<button class="btn wide" data-act="xgymstart" data-s="${pk.sub || ''}" ${pk.sub ? '' : 'disabled'}>Training starten</button>` : `<button class="btn wide" data-act="extra" data-v="${pk.type || ''}" data-s="${pk.sub || ''}" ${pk.type && pk.sub ? '' : 'disabled'}>Zusatzeinheit erledigt</button>`}`;
-}
-function extraCard(d) {
-  const e = R(d).extra, xg = R(d).xgym;
-  if (xg) {
-    const done = xg.ex.filter(z => z.done).length, n = xg.ex.length, ab = S.templates[xg.tpl]?.ex.some(z => z.wk);
-    return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>Zusatzeinheit · Gym ${esc(S.templates[xg.tpl]?.name || xg.tpl)}${ab ? ` <span class="wkab">Woche ${xg.wk}</span>` : ''}</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `${done} / ${n} abgehakt`}</span></div>${bar(done, n)}
-      <div class="last">${e?.done ? 'Alle Übungen erledigt, die Zusatzeinheit zählt.' : `Hak alle Übungen ab, dann zählt die Zusatzeinheit (+${EXTRA_XP} XP).`}</div></div>`
-      + exList(d, xg, 'x')
-      + `<div class="btnrow" style="margin-bottom:12px"><button class="btn ghost" data-act="exadd" data-g="x">+ Übung hinzufügen</button><button class="btn sm ghost" data-act="xgymdel">Verwerfen</button></div>`;
-  }
-  return `<div class="card extra ${e?.done ? 'on' : ''}" id="sec-extra"><div class="hl"><b>Zusatzeinheit</b><span>${e?.done ? `<span class="good">✅ +${EXTRA_XP} XP</span>` : `optional · +${EXTRA_XP} XP`}</span></div>
-    ${extraPicker(d)}</div>`;
-}
-function rideCard(x) {
-  const r = x.ride || { mode: null };
-  const mode = r.mode;
-  let h = `<div class="card"><div class="hl"><b>Radeinheit</b>${r.done ? '<span class="good">✅ erledigt</span>' : ''}</div>
-    <div class="seg"><button class="${mode === 'outdoor' ? 'on' : ''}" data-act="ridemode" data-m="outdoor">🌄 Draußen</button><button class="${mode === 'zwift' ? 'on' : ''}" data-act="ridemode" data-m="zwift">🖥️ Zwift</button></div>`;
-  if (!mode) return h + `<div class="empty">Wo warst du unterwegs? Wähl oben aus.</div></div>`;
-  const f = (lbl, key, step = '1') => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="ridef" data-k="${key}" value="${r[key] ?? ''}"></label>`;
-  h += `<div class="grid3">${f('Dauer (Min.)', 'min')}${f('Strecke (km)', 'km', '0.1')}${mode === 'outdoor' ? f('Ø km/h', 'speed', '0.1') : f('Ø Watt', 'watt')}</div>`;
-  h += `<div class="btnrow">${r.done ? `<button class="btn ghost" data-act="rideundo">Doch nicht erledigt</button>` : `<button class="btn" data-act="ridedone">Einheit abschließen</button>`}</div></div>`;
-  return h;
 }
 
 /* ----- FORTSCHRITT ----- */
@@ -1616,6 +1324,12 @@ function wishNeed(e, kg) {
   const v = (last.kg - kg) / wk; return v <= 0 ? 'schon erreicht' : `${nf(v, 2)} kg pro Woche nötig${v > 1 ? ', das ist sehr schnell' : ''}`;
 }
 document.addEventListener('input', ev => { const i = ev.target.dataset?.wish; if (!i) return; const e = S.events.find(z => z.id === i), o = $$('[data-need]').find(z => z.dataset.need === i); if (e && o) o.textContent = wishNeed(e, num(ev.target.value)); });
+// Freiwilliges im Rückblick: Zusatzaufgaben und Trainings, nur gezählt, nie bewertet
+function tallyHTML(ds) {
+  const q = id => ds.filter(d => R(d).quests?.some(z => z.id === id && z.done)).length, l = ds.flatMap(d => sessions(R(d))), rad = l.filter(z => z.type === 'rad'), km = rad.reduce((a, z) => a + z.km, 0), ex = l.filter(z => z.extra).length;
+  const box = (ic, n, t, sub = '') => `<div class="ta ${n ? '' : 'nil'}"><span>${ic}</span><b>${n}×</b><small>${t}${sub ? `<br>${sub}` : ''}</small></div>`;
+  return `<h4 class="pr-h">So oft hast du …</h4><div class="tas">${box('🧹', q('tidy'), 'aufgeräumt')}${box('🧽', q('putz'), 'geputzt')}${box('📚', q('read'), 'gelesen')}${box('🚶', q('walk'), 'spaziert')}${box('🚴', rad.length, 'Rad gefahren', km ? `${nf(km, 1)} km` : '')}${box('🏋️', l.length - rad.length, 'im Gym trainiert')}${box('➕', ex, 'eine Zusatzeinheit gemacht')}${box('⛰️', ds.filter(d => treadOn(R(d))).length, 'das Laufband genutzt')}</div>`;
+}
 // Wochenrückblick: die 7 Tage vor dem Wiegetag und das neue Gewicht. Öffnet sich nach dem Wiegen von selbst.
 const recapDate = () => sortedW().filter((w, i) => i && isPhotoDay(w.date)).at(-1)?.date || null;
 function maybeRecap() {
@@ -1629,8 +1343,8 @@ function recapHTML(d) {
   const pts = days.map(z => [z, dayPoints(z)]), short = z => fmtD(z, { day: 'numeric', month: 'short' });
   const kc = z => R(z).meals.length ? totals(R(z)).kcal : null;
   // Punkte je Tag: erreicht, verpasst oder an dem Tag kein Ziel (Ruhetag, Pause)
-  const rows = [['sleep', 'Schlaf', z => R(z).sleepH, v => nf(v, 1) + ' h', .1], ['supps', 'Supplements'], ['kcal', 'Nahrung', kc, v => nf(v) + ' kcal', 25], ['water', 'Wasser', z => R(z).water, v => nf(v / 1000, 1) + ' l', 100], ['steps', 'Schritte', stepsOf, v => nf(v), 250], ['train', 'Sport']].map(([k, l, f, fmt, tol]) => {
-    const c = pts.map(([z, p]) => { const it = p.items.find(q => q.key === k && !q.bonus); return !it ? 0 : it.hit ? 2 : 1; }), n = c.filter(Boolean).length, h = c.filter(q => q === 2).length;
+  const rows = [['sleep', 'Schlaf', z => R(z).sleepH, v => nf(v, 1) + ' h', .1], ['supps', 'Supplements'], ['teeth', 'Zähne'], ['fiber', 'Ballaststoffe'], ['kcal', 'Nahrung', kc, v => nf(v) + ' kcal', 25], ['water', 'Wasser', z => R(z).water, v => nf(v / 1000, 2) + ' l', 100], ['steps', 'Schritte', stepsOf, v => nf(v), 250], ['train', 'Sport']].map(([k, l, f, fmt, tol]) => {
+    const c = pts.map(([z, p]) => { const it = p.items.find(q => q.key === k); return !it ? 0 : it.hit ? 2 : 1; }), n = c.filter(Boolean).length, h = c.filter(q => q === 2).length;
     const a = f && avg(days, f), pa = f && avg(prev, f), up = a != null && pa != null && Math.abs(a - pa) >= tol ? (a > pa ? 'mehr' : 'weniger') : '';
     return { l, n, h, html: `<div class="rc-r"><b>${l}</b><span class="rc-d" aria-hidden="true">${c.map(q => `<i class="${['off', '', 'on'][q]}"></i>`).join('')}</span><em>${n ? `${h} von ${n}` : 'frei'}</em>${a != null ? `<small>Ø ${fmt(a)}${up ? `, ${up} als in der Woche davor` : ''}</small>` : ''}</div>` };
   });
@@ -1638,7 +1352,7 @@ function recapHTML(d) {
   const tip = !low ? '' : low.h === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `Am meisten Luft nach oben: <b>${low.l}</b>, ${low.h} von ${low.n} ${low.n === 1 ? 'Tag' : 'Tagen'}.`;
   const open = d === today() && !(S.photoDays?.[d] > 0);
   return `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg${tr ? ' pro Woche im Trend' : ''}</i></b><span>${w && b ? `${tr ? 'Waage: ' : ''}${nf(w.kg, 1)} kg heute, ${nf(b.kg, 1)} kg am ${esc(short(b.date))}`.replace(' heute', d === today() ? ' heute' : '') : ''}</span>${tr ? `<span>Trendgewicht: <b>${nf(tr.kg, 1)} kg</b></span>` : ''}</div>
-    ${days.length ? `<p class="rc-s">${esc(short(days[0]))} bis ${esc(short(days.at(-1)))}: <b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'}</p>${rows.map(q => q.html).join('')}<p class="rc-tip">${tip}</p>` : ''}
+    ${days.length ? `<p class="rc-s">${esc(short(days[0]))} bis ${esc(short(days.at(-1)))}: <b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'}</p>${rows.map(q => q.html).join('')}<p class="rc-tip">${tip}</p>${tallyHTML(days)}` : ''}
     ${days.some(jHas) ? `<button class="pc-link" data-act="journal">${(z => z ? `An ${z} ${z === 1 ? 'Tag' : 'Tagen'} besser als am Vortag. ` : '')(days.filter(z => jOn(z).b === 1).length)}Antworten ansehen</button>` : ''}
     ${open ? '<button class="btn wide" data-act="camera">Fortschrittsfoto aufnehmen</button>' : ''}
     <div class="btnrow"><button class="btn ghost" data-act="export">Backup speichern</button><button class="btn ${open ? 'ghost' : ''}" data-act="sheetclose">Fertig</button></div>
@@ -1648,7 +1362,9 @@ function recapHTML(d) {
 // Im Dezember ist es der Jahresrückblick. S.perSeen = letzter gezeigter Zeitraum (sein letzter Tag).
 const monthEnd = d => addDays(addDays(d.slice(0, 8) + '01', 31).slice(0, 8) + '01', -1);
 const isYearEnd = e => e.slice(5) === '12-31';
-const perDays = e => { const st = startDate(); if (!st) return []; const from = isYearEnd(e) ? e.slice(0, 4) + '-01-01' : e.slice(0, 8) + '01', l = []; for (let d = from < st ? st : from; d <= e; d = addDays(d, 1)) l.push(d); return l; };
+const perDays = e => { const st = startDate(); if (!st) return []; const from = isYearEnd(e) ? e.slice(0, 4) + '-01-01' : e.slice(0, 8) + '01', l = []; for (let d = from < st ? st : from; d <= e; d = addDays(d, 1)) l.push(d);
+  // läuft der Zeitraum noch, zählt heute erst mit, wenn der Tag beendet ist
+  const t = today(), c = l.filter(d => d < t || (d === t && R(d).closed)); return c.length ? c : l.filter(d => d === t); };
 const perName = e => isYearEnd(e) ? `Jahr ${e.slice(0, 4)}` : fmtD(e, { month: 'long' });
 // Letzter abgeschlossener Zeitraum; ganz kurze (weniger als 7 Tage dabei) zählen nicht
 function perLast() {
@@ -1670,15 +1386,15 @@ function periodHTML(e) {
     const x = kgOn(a), y = kgOn(z), df = r1(y - x);
     h += `<div class="rc-w"><b class="${df < 0 ? 'good' : df > 0 ? 'bad' : ''}">${df < 0 ? '−' : df > 0 ? '+' : '±'}${nf(Math.abs(df), 1)}<i> kg</i></b><span>Von ${nf(x, 1)} kg auf ${nf(y, 1)} kg</span></div>`;
   }
-  h += `<p class="rc-s"><b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'} von ${ds.length}</p>`;
+  h += `<p class="rc-s"><b>${perf}</b> ${perf === 1 ? 'perfekter Tag' : 'perfekte Tage'} von ${ds.length}${(y => `, ${y} gelb, ${ds.length - perf - y} rot`)(pts.filter(q => dayState(q[0]) === 'y').length)}</p>`;
   const avg = (f, l = ds) => { const v = l.map(f).filter(q => q != null && q > 0); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
-  const rows = [['sleep', 'Schlaf', d => R(d).sleepH, v => nf(v, 1) + ' h'], ['supps', 'Supplements'], ['kcal', 'Nahrung', d => R(d).meals.length ? totals(R(d)).kcal : null, v => nf(v) + ' kcal'], ['water', 'Wasser', d => R(d).water, v => nf(v / 1000, 1) + ' l'], ['steps', 'Schritte', stepsOf, v => nf(v)], ['train', 'Sport']].map(([k, l, f, fm]) => {
-    const it = pts.map(q => q[1].items.find(i => i.key === k && !i.bonus)).filter(Boolean), n = it.length, c = it.filter(i => i.hit).length, m = f && avg(f);
+  const rows = [['sleep', 'Schlaf', d => R(d).sleepH, v => nf(v, 1) + ' h'], ['supps', 'Supplements'], ['teeth', 'Zähne'], ['fiber', 'Ballaststoffe'], ['kcal', 'Nahrung', d => R(d).meals.length ? totals(R(d)).kcal : null, v => nf(v) + ' kcal'], ['water', 'Wasser', d => R(d).water, v => nf(v / 1000, 2) + ' l'], ['steps', 'Schritte', stepsOf, v => nf(v)], ['train', 'Sport']].map(([k, l, f, fm]) => {
+    const it = pts.map(q => q[1].items.find(i => i.key === k)).filter(Boolean), n = it.length, c = it.filter(i => i.hit).length, m = f && avg(f);
     return { l, n, c, html: n ? `<div class="rc-r"><b>${l}</b><span class="pr-b" aria-hidden="true"><i style="width:${c / n * 100}%"></i></span><em>${c} von ${n}</em>${m != null ? `<small>Ø ${fm(m)}</small>` : ''}</div>` : '' };
   });
   h += rows.map(q => q.html).join('');
   const act = rows.filter(q => q.n).sort((p, q) => q.c / q.n - p.c / p.n), top = act[0], low = act.at(-1);
-  h += `<p class="rc-tip">${low.c === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `${top.c && top.c / top.n > low.c / low.n ? `Am stärksten: <b>${top.l}</b>. ` : ''}Am meisten Luft nach oben: <b>${low.l}</b>.`}</p>`;
+  h += `<p class="rc-tip">${low.c === low.n ? 'Du hast jedes Ziel an jedem Tag geschafft.' : `${top.c && top.c / top.n > low.c / low.n ? `Am stärksten: <b>${top.l}</b>. ` : ''}Am meisten Luft nach oben: <b>${low.l}</b>.`}</p>` + tallyHTML(ds);
   if (yr) {
     const ms = [...new Set(ds.map(d => d.slice(0, 7)))].map(m => {
       const p = pts.filter(q => q[0].slice(0, 7) === m), all = p.reduce((n, q) => n + q[1].all, 0), w = ws.filter(q => q.date.slice(0, 7) === m).at(-1);
@@ -1751,10 +1467,9 @@ function vFortschritt() {
   h += `</div>`;
 
 
-  h += secHead('Serien', 'jede läuft für sich') + `<div class="card" id="sec-streaks">
-    <div class="streaks">${streakList().map(([i, l, n]) => { const rec = l === 'Wochen' ? longestWeeks() : longest(l === 'Durchgezogen' ? durchTest : l === 'Perfekt' ? (d => dayPoints(d).perfect) : HT({ Wasser: 'water', Kalorien: 'kcal', Schritte: 'steps', Schlaf: 'sleep', Supplements: 'supps' }[l]));
-      return `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small>${rec != null ? `<small class="${rec > 0 && n >= rec ? 'good' : 'muted'}">${rec > 0 && n >= rec ? 'Rekord!' : `Rekord ${rec}`}</small>` : ''}</div>`; }).join('')}</div>
-    ${hint('Wie zählen Serien?', `Die große Zahl ist deine aktuelle Serie, darunter dein Rekord. Verpasst du ein Ziel, startet nur diese eine Serie neu. Gestern gilt erst nach dem Abschließen als verpasst – du kannst also noch nachtragen. „Wochen“ zählt Wochen mit allen geplanten Einheiten. Krank-Tage unterbrechen nichts.`)}</div>`;
+  { const e = monthEnd(t), ye = t.slice(0, 4) + '-12-31', pl = perLast();
+    const btn = (k2, l, c = 'ghost') => `<button class="btn ${c} wide" data-act="period" data-e="${k2}">${l}</button>`;
+    if (startDate()) h += secHead('Rückblick', 'wie oft, wie viel') + `<div class="card rb">${btn(ye, `Mein Jahr ${t.slice(0, 4)} bis heute`, '')}${e !== ye ? btn(e, `${esc(perName(e))} bis heute`) : ''}${pl && pl !== e && pl !== ye ? btn(pl, `${esc(perName(pl))}${isYearEnd(pl) ? '' : ' ' + pl.slice(0, 4)}`) : ''}</div>`; }
   h += secHead('Fotos', 'nur auf deinem Gerät') + `<div class="card">
     <label class="btn wide" style="text-align:center;margin-bottom:10px">Foto für ${esc(fmtD(SEL, { day: '2-digit', month: '2-digit' }))} hinzufügen<input type="file" accept="image/*" hidden data-chg="photo"></label>
     <div id="phbar"></div><div class="photos" id="photos"><div class="empty">Fotos werden geladen …</div></div></div>`;
@@ -1803,14 +1518,8 @@ function vMehr() {
       : e.end ? `<label class="fld"><span>Ende</span><input type="date" data-set="events.${i}.end" value="${e.end}"></label>` : '<span></span>'}
   </div>`).join('<hr style="border:0;border-top:1px solid var(--line)">')}
     <button class="btn ghost wide" data-act="addevent" style="margin-top:10px">+ Neues Ziel hinzufügen</button></div>`;
-  { const lvN = level(xp()).n, cur = (THEMES.find(z => z.id === S.theme && lvN >= z.lvl) || THEMES[0]).id;
-    h += secHead('Spiel & Belohnungen') + `<div class="card grp ${UI.open.has('g5') ? 'open' : ''}"><h3 data-act="grp" data-g="g5" role="button" tabindex="0">Tagesquests</h3><p class="muted" style="font-size:13px;margin:0">Jeden Tag dieselben 3 Aufgaben, je +${QUEST_XP} XP:</p>
-      <div class="lrow"><span>📚 30 Minuten lesen</span></div><div class="lrow"><span>🚶 30 Min. spazieren</span></div>
-      <div class="lrow"><span>🧹 Aufräumen (Mo–Sa) · 🧽 Putzaufgabe direkt erledigen (So)</span></div></div>`;
-    h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">Designs</h3><div class="themes">${THEMES.map(th => { const open = lvN >= th.lvl;
-      const pv = UI.themePv === th.id;
-      return `<button class="theme ${(pv || (!UI.themePv && cur === th.id)) ? 'on' : ''} ${open ? '' : 'locked'}" data-act="${open ? 'settheme' : 'pvtheme'}" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${open ? (cur === th.id && !UI.themePv ? '✓ aktiv' : 'auswählen') : pv ? '👁 Vorschau – nochmal tippen beendet' : `🔒 ab Level ${th.lvl} · antippen zum Testen`}</small></button>`; }).join('')}</div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0">Mit jedem neuen Level kommen weitere Designs dazu.</p></div>`; }
+  const cur = (THEMES.find(z => z.id === S.theme) || THEMES[0]).id;
+  h += `<div class="card grp ${UI.open.has('g6') ? 'open' : ''}"><h3 data-act="grp" data-g="g6" role="button" tabindex="0">Farben</h3><div class="themes">${THEMES.map(th => `<button class="theme ${cur === th.id ? 'on' : ''}" data-act="settheme" data-id="${th.id}" style="--a:${th.acc};--b:${th.acc2}"><i></i><b>${th.name}</b><small>${cur === th.id ? '✓ aktiv' : 'auswählen'}</small></button>`).join('')}</div></div>`;
   h += extrasCard();
   h += secHead('App & Daten') + `<div class="card grp ${UI.open.has('g7') ? 'open' : ''}"><h3 data-act="grp" data-g="g7" role="button" tabindex="0">Erinnerungen</h3>
     <div class="inrow" style="align-items:center"><span class="grow">Erinnerungen</span>
@@ -1948,7 +1657,7 @@ function renderSheet() {
   const shHead = t => `<div class="sh-h"><h3>${t}</h3><button class="mini" data-act="sheetclose" style="font-size:22px">✕</button></div>`;
   const dx = R(SEL), dlabel = SEL === today() ? 'heute' : esc(fmtD(SEL));
   if (s.kind === 'steps') {
-    const tr = dx.gym?.treadmill ? treadSteps() : 0;
+    const tr = treadOn(dx) ? treadSteps() : 0;
     body = shHead(`Schritte · ${dlabel}`) + `
       <div class="big-in"><input id="stepsIn" type="number" inputmode="numeric" placeholder="0" value="${dx.steps || ''}"><span>Schritte</span></div>
       <div class="last" style="text-align:center">Den Wert findest du auf deinem Handy oder deiner Uhr${tr ? ` · Laufband +${nf(tr)} kommt automatisch dazu` : ''}</div>
@@ -1973,11 +1682,7 @@ function renderSheet() {
     body = shHead('Dein Wochenrückblick') + recapHTML(s.date);
   } else if (s.kind === 'score') {
     const dp = dayPoints(SEL);
-    body = shHead(`Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}${i.bonus ? ' <small class="muted">Bonus</small>' : ''}</span><b class="${i.hit ? 'good' : 'muted'}">${i.bonus ? (i.hit ? '✓ ' : '') + '+' + i.xp + ' XP' : (i.hit ? '✓' : 'offen')}</b></div>`).join('')
-      + (() => { const xi = xpInfo(), px = xi.per[SEL]; return `<div class="xpbox">${px ? `🌟 Perfekter Tag: <b>+${nf(px.xp)} XP</b>${px.mult > 1 ? ` (🔥 Serie ×${mtxt(px.mult)})` : ''}` : `XP gibt es nur für einen <b>perfekten Tag</b>: ${PERFECT_XP} XP${R(SEL).gym ? ` + ${BONUS_XP} Laufband` : ''}, mal Serien-Multiplikator (ab 3 Tagen ×1,5, ab 7 Tagen ×2, ab 20 Tagen ×3).`}</div>`; })();
-  } else if (s.kind === 'streaks') {
-    body = shHead('Serien') + `<div class="streaks">${streakList().map(([i, l, n]) => `<div class="stk ${n >= 7 ? 'hot' : n > 0 ? 'warm' : ''}"><span>${i}</span><b>${n}</b><small>${l}</small></div>`).join('')}</div>
-      <p class="muted" style="font-size:12px">Tage in Folge mit erreichtem Ziel. „Wochen“ = Wochen mit allen geplanten Einheiten. Pause-Tage unterbrechen keine Serie.</p>`;
+    body = shHead(`Deine Ziele ${dlabel} · ${dp.hit} von ${dp.all}`) + dp.items.map(i => `<div class="lrow"><span>${i.icon} ${esc(i.label)}</span><b class="${i.hit ? 'good' : 'muted'}">${i.hit ? '✓' : 'offen'}</b></div>`).join('');
   } else if (s.kind === 'todo') {
     const z = PL().list.find(y => y.id === s.id) || { t: '' };
     body = shHead('To-do bearbeiten') + `<label class="fld" style="flex-direction:column;align-items:stretch;gap:6px"><span>Was?</span><input id="te-t" value="${esc(z.t)}"></label>
@@ -2002,7 +1707,9 @@ function renderSheet() {
       <div class="btnrow"><button class="btn wide" data-act="blksave">Speichern</button></div>${b ? '<div class="btnrow"><button class="btn danger wide" data-act="blkdel">Block löschen</button></div>' : ''}`;
   } else if (s.kind === 'qwater') {
     body = shHead(`Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
-      + `<button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
+      + `<div class="quick" style="margin-top:16px">${[150, 250, 500].map(n => `<button data-act="water" data-n="${n}">+ ${n} ml</button>`).join('')}</div>
+      <div class="inrow" style="margin-top:12px"><input id="waterIn" type="number" inputmode="numeric" placeholder="Andere Menge in ml" aria-label="Andere Menge in ml"><button class="btn sm" data-act="wateradd" data-n="1">Dazu</button><button class="btn sm ghost" data-act="wateradd" data-n="-1">Weg</button></div>
+      <button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
   } else if (s.kind === 'qfood') {
     const g = G(SEL), t = totals(dx), y = addDays(SEL, -1), yMeals = R(y).meals.length, std = (S.standardDay || []).length;
     const ok = dx.meals.length > 0 && t.kcal <= g.kcal && t.kcal >= kcalMin(SEL);
@@ -2025,63 +1732,24 @@ function renderSheet() {
     body = shHead(`Supplements · ${dlabel}`) + `<p class="muted" style="margin-top:0">Hast du deine Supplements genommen?</p>
       <div class="btnrow"><button class="btn ${dx.supps ? '' : 'ghost'}" data-act="qsupps" data-v="1">Ja, genommen</button><button class="btn sm ghost" data-act="qsupps" data-v="0">Noch nicht</button></div>`;
   } else if (s.kind === 'qtrain') {
-    const st = trainStatus(SEL), p = planInfo(planOf(SEL));
-    let inner = '';
-    if (st === 'rest') inner = `<div class="empty">😴 Ruhetag – heute darfst du die Füße hochlegen.</div>`;
-    else if (p.type === 'gym') {
-      ensureGym(SEL); const gx = R(SEL).gym;
-      const ab = S.templates[gx?.tpl]?.ex.some(e => e.wk), dn = gx ? gx.ex.filter(e => e.done).length : 0;
-      inner = gx && gx.ex.length ? `<div class="last" style="margin-top:0">${ab ? `<span class="wkab">Woche ${gx.wk}</span> · ` : ''}${dn} / ${gx.ex.length} abgehakt · sind alle abgehakt, zählt das Training.</div>${bar(dn, gx.ex.length)}`
-          + exList(SEL, gx, '') + `<button class="btn ghost wide" data-act="exadd" data-g="" style="margin-bottom:12px">+ Übung hinzufügen</button>` + treadRow(R(SEL))
-        : `<div class="empty">Für diesen Tag sind noch keine Übungen angelegt. Das machst du im Sport-Reiter unter „Trainingstage“.</div>`;
-    } else if (p.type === 'rad') {
-      // Alle drei Werte wie im Sport-Reiter: Dauer, Strecke und je nach Art Ø Watt (Zwift) bzw. Ø km/h (draußen)
-      const r = dx.ride || {}, mode = r.mode || 'zwift', out = mode === 'outdoor';
-      const f = (lbl, key, step = '1', ph = '') => `<label class="fld"><span>${lbl}</span><input type="number" inputmode="decimal" step="${step}" data-chg="ridef" data-k="${key}" placeholder="${ph}" value="${r[key] ?? ''}"></label>`;
-      const sum = [r.min ? `${nf(r.min)} Min.` : '', r.km ? `${nf(r.km, 1)} km` : '', out ? (r.speed ? `Ø ${nf(r.speed, 1)} km/h` : '') : (r.watt ? `Ø ${nf(r.watt)} W` : '')].filter(Boolean).join(' · ');
-      inner = r.done ? `<div class="note">✅ Radeinheit erledigt${sum ? ` · ${sum}` : ''}</div><button class="btn sm ghost" data-act="rideundo">Rückgängig</button>`
-        : `<div class="seg" style="margin-bottom:10px">${[['outdoor', '🌄 Draußen'], ['zwift', '🖥️ Zwift']].map(([m, l]) => `<button class="${mode === m ? 'on' : ''}" data-act="ridemode" data-m="${m}">${l}</button>`).join('')}</div>
-          <div class="grid3">${f('Dauer (Min.)', 'min', '1', '60')}${f('Strecke (km)', 'km', '0.1', out ? '30' : '25')}${out ? f('Ø km/h', 'speed', '0.1', '25') : f('Ø Watt', 'watt', '1', '180')}</div>
-          <button class="btn wide" data-act="ridedone" style="margin-top:10px">Erledigt</button>`;
-    } else inner = `<div class="empty">Für heute ist nichts geplant.</div>`;
-    body = shHead(`${st === 'rest' ? '😴' : p.icon} ${esc(p.label)} · ${dlabel}`) + inner + (st !== 'rest' && p.type !== 'rad' ? `<button class="btn wide" data-act="sheetclose" style="margin-top:10px">Fertig</button>` : '');
+    ensureGym(SEL); body = shHead(`Training · ${dlabel}`) + trainSheet(SEL);
   } else if (s.kind === 'qextra') {
     body = shHead(`Zusatzeinheit · ${dlabel}`) + extraPicker(SEL);
-  } else if (s.kind === 'qtread') {
-    const gx = R(SEL).gym, tm = S.treadmill;
-    body = shHead(`Laufband · ${dlabel}`) + (gx
-      ? `<p class="muted" style="margin-top:0">${tm.minutes} Min. · ${nf(tm.speed, 1)} km/h · ${tm.incline} % → +${BONUS_XP} Bonus-XP und +${nf(treadSteps())} Schritte fürs Schrittziel</p>
-        <div class="btnrow"><button class="btn ${gx.treadmill ? '' : 'ghost'}" data-act="qtread" data-v="1">Gelaufen</button><button class="btn sm ghost" data-act="qtread" data-v="0">Heute nicht</button></div>`
-      : `<div class="empty">Das Laufband gibt es als Bonus an Gym-Tagen.</div>`);
   } else if (s.kind === 'move') {
     const pf = planInfo(planOf(SEL)), t0 = today();
-    // Nur innerhalb derselben Woche (Mo–So) – die Woche muss trotzdem komplett werden
     const wsS = weekStart(SEL), days = Array.from({ length: 7 }, (_, i) => addDays(wsS, i)).filter(dd => dd !== SEL);
     body = shHead(`${pf.icon} ${esc(pf.label)} verschieben`) + `<p class="muted" style="margin-top:0">Nur innerhalb dieser Woche (${esc(fmtD(wsS, { day: '2-digit', month: '2-digit' }))} – ${esc(fmtD(addDays(wsS, 6), { day: '2-digit', month: '2-digit' }))}). Der gewählte Tag tauscht mit ${esc(fmtD(SEL))}.</p>
       <div class="movelist">${days.map(dd => { const q = planInfo(planOf(dd)); return `<button class="mv ${dd === t0 ? 'today' : ''}" data-act="moveto" data-d="${dd}"><small>${esc(fmtD(dd))}</small><span>${q.icon}</span><em>${esc(q.label)}</em></button>`; }).join('')}</div>
-      ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">Diese Woche ausfallen lassen (dann ist die Woche nicht komplett)</button>` : ''}`;
-  } else if (s.kind === 'levels') {
-    // Alle Level mit Titel, nötigen XP und wie viele perfekte Tage (mit 2 Quests, Serie läuft weiter) das ungefähr sind
-    const run0 = xpInfo().run, daysFor = miss => { let n = 0, r = run0, sum = 0; while (sum < miss && n < 5000) { r++; n++; sum += PERFECT_XP * multOf(r) + QUEST_MAX * QUEST_XP; } return n; };
-    const lv = level(xp()), rows = [];
-    for (let n = 1; n <= 30; n++) {
-      const need = 50 * n * (n - 1), t = TITLES.find(z => z[0] === n), done = lv.n > n, cur = lv.n === n;
-      const missing = Math.max(0, need - lv.x), days = daysFor(missing);
-      rows.push(`<div class="lvrow ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${t ? 'ttl' : ''}">
-        <span class="lv-n">${n}</span>
-        <div class="grow"><b>${esc(TITLES.filter(z => z[0] <= n).pop()[1])}</b>${t && n > 1 ? ' <small class="lv-new">neuer Titel</small>' : ''}
-          ${cur ? `<div class="xpbar" style="height:6px;margin-top:4px"><i style="width:${lv.pct * 100}%"></i></div>` : ''}</div>
-        <span class="lv-xp">${done || (cur && n > 1) ? '✓' : `${nf(need)} XP`}${!done && !cur ? `<small>≈ ${nf(days)} perfekte Tage</small>` : cur ? `<small>noch ${nf(lv.next - lv.x)} XP bis ${n + 1}</small>` : ''}</span></div>`);
-    }
-    body = shHead(`Level ${lv.n} · ${esc(lv.title)}`)
-      + `<p class="muted" style="margin-top:0;font-size:13px">XP gibt es nur für <b>perfekte Tage</b>: ${PERFECT_XP} XP (+${BONUS_XP} mit ⛰️ Laufband), mal 🔥 Serie (ab 3 Tagen ×1,5, ab 7 ×2, ab 20 ×3). Jede verpasste Einheit kostet 💀 −${SKULL_XP} XP (bezahlt zum Wochenende), jede Zusatzeinheit (an jedem Tag möglich) bringt ➕ +${EXTRA_XP} XP. Aktuell <b>${nf(lv.x)} XP</b>.</p><div class="tierrow">${RING_TIERS.map((n, k) => `<span class="${ringTier(lv.n) >= k ? 'on' : ''}"><i class="ring t${k}" style="--p:1"><div></div></i>${n}<small>ab Lvl ${[1, 5, 10, 15, 20, 25][k]}</small></span>`).join('')}</div><div class="lvlist">${rows.join('')}</div>`;
+      ${pf.type !== 'rest' ? `<button class="btn sm ghost wide" data-act="moveskip" style="margin-top:10px">Diese Woche ausfallen lassen</button>` : ''}`;
   } else if (s.kind === 'endday') {
     UI.cd = s.date; body = endDaySheet(s.date, shHead);
   } else if (s.kind === 'journal') {
     body = journalHTML(shHead);
+  } else if (s.kind === 'show') {
+    body = shHead('Deine Fotos') + showHTML(s);
   } else if (s.kind === 'cmp') {
     body = `<div class="sh-h"><h3>Vorher / Nachher</h3><button class="mini" data-act="sheetclose" style="font-size:22px">✕</button></div>
-      <div class="cmp">${s.items.map(p => `<div><img src="${p.url}" alt=""><div>${fmtD(p.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</div></div>`).join('')}</div>`;
+      <div class="cmp">${s.items.map(p => `<div><div class="dia"><img src="${p.url}" alt="Foto vom ${esc(fmtD(p.date))}"><div class="dia-c">${phCap(p.date)}</div></div><div>${fmtD(p.date, { day: '2-digit', month: '2-digit', year: 'numeric' })}</div></div>`).join('')}</div>`;
   } else {
     body = `<div class="sh-h"><h3>Mahlzeit · ${s.date && s.date !== today() ? (s.date === addDays(today(), -1) ? 'gestern, ' : '') + esc(fmtD(s.date)) : esc(fmtD(SEL))}</h3><button class="mini" data-act="sheetclose" style="font-size:22px">✕</button></div>
       <div class="seg seg4"><button class="${s.tab === 'scan' ? 'on' : ''}" data-act="sheettab" data-t="scan">📷 Scan</button><button class="${s.tab === 'food' ? 'on' : ''}" data-act="sheettab" data-t="food">🥗 Lebensm.</button><button class="${s.tab === 'tpl' ? 'on' : ''}" data-act="sheettab" data-t="tpl">⭐ Vorlagen</button><button class="${s.tab === 'new' ? 'on' : ''}" data-act="sheettab" data-t="new">+ Neu</button></div>`;
@@ -2254,8 +1922,32 @@ async function snapNow() {
 function replaceData(json) {
   checkData(JSON.parse(json));
   localStorage.setItem(KEY, json); localStorage.removeItem(RESCUE); NOSAVE = false; SAVEFAIL = false;
-  S = load(); UI.sheet = null; SEL = today(); render();
+  S = load(); upgrade(); UI.sheet = null; SEL = today(); render();
 }
+// Beschriftung im Foto: Woche seit dem Start und das Gewicht vom Wiegetag (sonst die nächste Wiegung bis 3 Tage daneben)
+function phInfo(d) {
+  const st = startDate() || d, n = diffDays(st, d), w = S.weights.map(z => [Math.abs(diffDays(z.date, d)), z]).filter(z => z[0] <= 3).sort((a, b) => a[0] - b[0] || (a[1].date < b[1].date ? -1 : 1))[0]?.[1];
+  return { wk: n === 0 ? 'Start' : n < 0 ? 'Vor dem Start' : `Woche ${Math.floor(n / 7) + 1}`, kg: w ? `${nf(w.kg, 1)} kg` : '' };
+}
+const phCap = d => { const i = phInfo(d); return `<b>${i.wk}</b>${i.kg ? `<span>${i.kg}</span>` : ''}`; };
+// Diashow: vom ältesten zum neuesten Foto, von Hand, per Wischen oder von selbst
+const SHOW = { t: 0, x: null };
+const showList = () => PHOTOS.slice().reverse();
+function showHTML(s) {
+  const l = showList(); if (!l.length) return '<div class="empty">Noch keine Fotos.</div>';
+  const i = s.i = clamp(s.i, 0, l.length - 1), p = l[i];
+  return `<div class="dia" data-dia><img src="${p.url}" alt="Foto vom ${esc(fmtD(p.date))}" decoding="sync"><div class="dia-c">${phCap(p.date)}</div></div>
+    <p class="dia-n">${esc(fmtD(p.date, { day: 'numeric', month: 'long', year: 'numeric' }))}<span>${i + 1} von ${l.length}</span></p>
+    <div class="dia-b"><button class="btn ghost" data-act="showstep" data-n="-1" aria-label="Vorheriges Foto" ${i ? '' : 'disabled'}>‹</button><button class="btn" data-act="showplay" ${l.length < 2 ? 'disabled' : ''}>${s.play ? 'Anhalten' : 'Abspielen'}</button><button class="btn ghost" data-act="showstep" data-n="1" aria-label="Nächstes Foto" ${i < l.length - 1 ? '' : 'disabled'}>›</button></div>`;
+}
+function showTick() {
+  clearTimeout(SHOW.t); const s = UI.sheet; if (s?.kind !== 'show' || !s.play) return;
+  SHOW.t = setTimeout(() => { const z = UI.sheet; if (z !== s || !s.play) return; if (s.i >= PHOTOS.length - 1) s.play = false; else s.i++; renderSheet(); showTick(); }, 1800);
+}
+function showStep(n) { const s = UI.sheet; if (s?.kind !== 'show') return; s.play = false; clearTimeout(SHOW.t); s.i = clamp(s.i + n, 0, PHOTOS.length - 1); renderSheet(); }
+document.addEventListener('touchstart', e => { SHOW.x = e.target.closest?.('[data-dia]') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (!SHOW.x) return; const dx = e.changedTouches[0].clientX - SHOW.x[0], dy = e.changedTouches[0].clientY - SHOW.x[1]; SHOW.x = null; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) showStep(dx < 0 ? 1 : -1); });
+document.addEventListener('keydown', e => { if (UI.sheet?.kind === 'show' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) showStep(e.key === 'ArrowLeft' ? -1 : 1); });
 async function loadPhotos() {
   const el = $('#photos'), barEl = $('#phbar'); if (!el) return;
   let list = [];
@@ -2264,9 +1956,10 @@ async function loadPhotos() {
   PHOTOS = list.sort((a, b) => a.date < b.date ? 1 : -1).map(p => ({ id: p.id, date: p.date, url: URL.createObjectURL(p.blob) }));
   UI.cmp = UI.cmp.filter(id => PHOTOS.some(p => p.id === id));
   if (!$('#photos')) return;
-  el.innerHTML = PHOTOS.length ? PHOTOS.map(p => `<figure class="ph ${UI.cmp.includes(p.id) ? 'sel' : ''}" data-act="phsel" data-id="${p.id}"><img src="${p.url}" alt="Foto ${p.date}" loading="lazy"><figcaption>${fmtD(p.date, { day: '2-digit', month: '2-digit', year: '2-digit' })}</figcaption></figure>`).join('')
+  el.innerHTML = PHOTOS.length ? PHOTOS.map(p => `<figure class="ph ${UI.cmp.includes(p.id) ? 'sel' : ''}" data-act="${UI.phPick ? 'phsel' : 'show'}" data-id="${p.id}" role="button" tabindex="0"><img src="${p.url}" alt="Foto vom ${esc(fmtD(p.date))}" loading="lazy"><figcaption>${phCap(p.date)}</figcaption></figure>`).join('')
     : `<div style="grid-column:1/-1">${emptyState('📸', 'Noch keine Fotos', 'Mach ein Startfoto – in ein paar Wochen wirst du froh drüber sein.')}</div>`;
-  barEl.innerHTML = UI.cmp.length ? `<div class="btnrow" style="margin:0 0 10px">${UI.cmp.length === 2 ? '<button class="btn blue" data-act="phcmp">Vergleichen</button>' : '<span class="muted" style="align-self:center;font-size:13px">Zweites Foto antippen zum Vergleichen</span>'}<button class="btn danger sm" data-act="phdel">Löschen (${UI.cmp.length})</button></div>` : (PHOTOS.length > 1 ? '<div class="last" style="margin:0 0 8px">Tipp: zwei Fotos antippen → vergleichen</div>' : '');
+  if (!PHOTOS.length) { barEl.innerHTML = ''; return; }
+  barEl.innerHTML = !UI.phPick ? `<div class="btnrow" style="margin:0 0 14px"><button class="btn ghost" data-act="show">Diashow</button><button class="btn ghost" data-act="phpick">Auswählen</button></div>` : UI.cmp.length ? `<div class="btnrow" style="margin:0 0 10px">${UI.cmp.length === 2 ? '<button class="btn blue" data-act="phcmp">Vergleichen</button>' : ''}<button class="btn danger sm" data-act="phdel">Löschen (${UI.cmp.length})</button><button class="btn sm ghost" data-act="phpick">Fertig</button></div>` : '<div class="btnrow" style="margin:0 0 10px"><span class="muted grow" style="align-self:center;font-size:13px">Ein Foto zum Löschen antippen, zwei zum Vergleichen</span><button class="btn sm ghost" data-act="phpick">Fertig</button></div>';
 }
 async function addPhoto(file, date = SEL) {
   if (!file) return;
@@ -2294,6 +1987,14 @@ const ACT = {
   day: b => { SEL = clampDay(addDays(SEL, +b.dataset.n)); render(); },
   goday: b => { if (b.dataset.d <= today()) { SEL = b.dataset.d; render(); } },
   water: b => commit(() => { const x = W(SEL); x.water = Math.max(0, x.water + +b.dataset.n); }),
+  wateradd: b => { const v = num($('#waterIn').value); if (!(v > 0)) return toast('Trag eine Menge in ml ein.'); commit(() => { const x = W(SEL); x.water = Math.max(0, Math.round(x.water + v * +b.dataset.n)); }); },
+  tog: b => commit(() => { const x = W(SEL), f = b.dataset.k; x[f] = !x[f]; }),
+  ytog: b => { const y = cdate(), f = b.dataset.k; commit(() => { W(y)[f] = true; }, true, y); yAfter(); },
+  sptype: b => { const t = b.dataset.t, x = R(SEL); UI.sp = { d: SEL, t };
+    commit(() => { if (t === 'rad') W(SEL).sport = 'rad'; else if (x.gym?.ex.some(e => e.done)) W(SEL).sport = 'gym:' + x.gym.tpl; else if (x.sport === 'rad') W(SEL).sport = null; }); },
+  sport: b => { const v = b.dataset.v, x = R(SEL);
+    if (x.gym && 'gym:' + x.gym.tpl !== v && x.gym.ex.some(e => e.done) && !confirm('Du hast in der anderen Einheit schon Übungen abgehakt. Trotzdem wechseln? Die Haken gehen dabei verloren.')) return;
+    commit(() => { const w = W(SEL); if (w.gym && 'gym:' + w.gym.tpl !== v) w.gym = null; w.sport = v; ensureGym(SEL); }); },
   glass: b => commit(() => { const x = W(SEL), t = (+b.dataset.i + 1) * 250; x.water = Math.floor(x.water / 250) * 250 === t ? t - 250 : t; }),
   sleepq: b => commit(() => { const x = W(SEL), n = +b.dataset.n; x.sleepQ = x.sleepQ === n ? 0 : n; }),
   pause: () => commit(() => { const x = W(SEL); x.pause = !x.pause; }),
@@ -2303,7 +2004,6 @@ const ACT = {
   trainhome: () => { TAB = 'heute'; openSheet({ kind: 'qtrain' }); },
   supps: () => commit(() => { const x = W(SEL); x.supps = !x.supps; }),
   ysupps: () => { const y = cdate(); commit(() => { W(y).supps = true; }, true, y); yAfter(); },
-  ytread: () => { const y = cdate(); commit(() => { W(y).gym.treadmill = true; }, true, y); yAfter(); },
   yweight: b => {
     const y = cdate(), kg = num(b.closest('.inrow').querySelector('input').value);
     if (!kg || kg < 30 || kg > 300) return toast('Das Gewicht passt nicht ganz – magst du es nochmal eingeben?');
@@ -2321,7 +2021,6 @@ const ACT = {
   rng: b => { UI.rng = +b.dataset.n; render(); },
   qtpl: b => { const t = S.mealTpls.find(z => z.id === b.dataset.id); if (t) commit(() => { W(SEL).meals.push({ id: uid(), name: t.name, kcal: t.kcal, p: t.p, f: t.f, c: t.c, ts: Date.now() }); }); },
   qsupps: b => { const v = b.dataset.v === '1'; if (!!R(SEL).supps !== v) commit(() => { W(SEL).supps = v; }); closeSheet(); },
-  qtread: b => { const v = b.dataset.v === '1', g = W(SEL).gym; if (g && !!g.treadmill !== v) commit(() => { g.treadmill = v; }); closeSheet(); },
   goto: b => {
     const [where, what] = b.dataset.to.split(':');
     if (where === 'sheet') return openSheet({ kind: what });
@@ -2348,7 +2047,7 @@ const ACT = {
     if (v === 'rad') $$('[data-chg="exf"]').forEach(i => { const n = num(i.value); if (n != null) vals[i.dataset.k] = n; });
     UI.exPick = null;
     commit(() => { W(SEL).extra = v ? { type: v, sub, done: true, ...vals } : null; });
-    if (v) { toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl'); if (UI.sheet?.kind === 'qextra') closeSheet(); } },
+    if (v) { toast('✓ 💪 Zusatzeinheit eingetragen', 'pts'); if (UI.sheet?.kind === 'qextra') closeSheet(); } },
   grp: b => { const k = b.dataset.g; UI.open.has(k) ? UI.open.delete(k) : UI.open.add(k); render(); },
   wkstep: b => { SEL = clampDay(addDays(SEL, +b.dataset.n)); render(); },
   savesteps: () => { const v = num($('#stepsIn').value); commit(() => { W(SEL).steps = Math.max(0, Math.round(v || 0)); }); closeSheet(); },
@@ -2357,13 +2056,9 @@ const ACT = {
   gotoday: () => { SEL = today(); render(); scrollTo(0, 0); },
   endday: b => { UI.ed = 0; openSheet({ kind: 'endday', date: b.dataset.d }); },
   remindtoggle: () => enableReminder(!S.remind?.on),
-  settheme: b => { UI.themePv = null; S.theme = b.dataset.id; save(); render(); },
-  // Gesperrtes Design nur ansehen: gilt bis zum Neustart, nichts wird gespeichert
-  pvtheme: b => { const id = b.dataset.id; UI.themePv = UI.themePv === id ? null : id; render(); if (UI.themePv) toast('👁 Vorschau – freigeschaltet wird es mit dem Level', 'lvl'); },
+  settheme: b => { S.theme = b.dataset.id; save(); render(); },
   questtoggle: b => { const qs = W(SEL).quests || [], q = qs[+b.dataset.i]; if (!q) return;
-    const lvB = level(xp()).n; q.done = !q.done; save();
-    if (q.done) { toast(`🎯 Quest geschafft · <b>+${QUEST_XP} XP</b>`, 'lvl');
-      const lv = level(xp()); if (lv.n > lvB && lv.n > (S.maxLevel || 1)) { S.maxLevel = lv.n; save(); toast(`⬆️ Level ${lv.n}: <b>${esc(lv.title)}</b>`, 'lvl'); confetti(); } }
+    q.done = !q.done; save();
     render(); },
   yclose: () => {
     const d = UI.sheet?.kind === 'endday' ? UI.sheet.date : addDays(today(), -1), isT = d === today();
@@ -2371,8 +2066,8 @@ const ACT = {
     if (!jEdit(d) && !R(d).closed) { closeSheet(); render(); return toast(LOCK_MSG()); }
     if (R(d).closed) { store(); UI.sheet = null; UI.cd = null; return render(), renderSheet(); }
     W(d).closed = true; UI.sheet = null; UI.cd = null; save();
-    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} beendet · ${dp.hit}/${dp.all} Ziele${dp.perfect ? ` · 🌟 +${nf(dayXP(d))} XP` : ''}${durchTest(d) ? ' · 🔥 durchgezogen' : ''}`, 'pts');
-    if (durchTest(d)) confetti(); render(); if (!(isT && maybeRecap())) maybePeriod();
+    const dp = dayPoints(d); toast(`${isT ? '🌙 Tag' : '🌅 Gestern'} beendet · ${dp.hit}/${dp.all} Ziele`, 'pts');
+    render(); if (!(isT && maybeRecap())) maybePeriod();
   },
   ednext: () => { clearTimeout(JT); store(); edGo(1); },
   edback: () => { clearTimeout(JT); store(); edGo(-1); },
@@ -2391,7 +2086,7 @@ const ACT = {
     if (S.weights.length === 1 && wishOpen().length) return openSheet({ kind: 'wish' });
     maybeRecap();
   },
-  period: () => { const e = perLast(); if (e) openSheet({ kind: 'period', date: e }); },
+  period: b => { const e = b.dataset.e || perLast(); if (e) openSheet({ kind: 'period', date: e }); },
   percopy: async () => { try { await navigator.clipboard.writeText(jText(perDays(UI.sheet.date).filter(jHas))); toast('Kopiert', 'pts'); } catch (e) { toast('Kopieren hat nicht geklappt.'); } },
   recap: () => { const d = recapDate(); if (d) openSheet({ kind: 'recap', date: d }); },
   wmtog: b => { const i = +b.dataset.i, l = moreDays(S); freezeRules(); S.weighMore = l.includes(i) ? l.filter(z => z !== i) : [...l, i]; save(); render(); },
@@ -2408,7 +2103,7 @@ const ACT = {
     const w = num($('#ftpw').value); if (!w || w < 50 || w > 600) return toast('Gib bitte einen Watt-Wert ein.');
     const prev = Math.max(0, ...S.ftp.map(f => f.w));
     commit(() => { S.ftp = S.ftp.filter(f => f.date !== SEL); S.ftp.push({ date: SEL, w: Math.round(w) }); });
-    if (w > prev && S.ftp.length > 1) { toast(`⚡ Neuer FTP-Bestwert: ${Math.round(w)} W`, 'lvl'); confetti(); }
+    if (w > prev && S.ftp.length > 1) { toast(`⚡ Neuer FTP-Bestwert: ${Math.round(w)} W`, 'lvl'); }
   },
   delftp: b => { if (confirm('FTP-Eintrag löschen?')) commit(() => { S.ftp = S.ftp.filter(f => f.date !== b.dataset.d); }); },
   // Zurück zum Wochenplan – bei einem Tausch auch den Partner-Tag zurücksetzen
@@ -2443,8 +2138,8 @@ const ACT = {
     const isX = b.dataset.g === 'x', g = isX ? R(SEL).xgym : R(SEL).gym, e = g.ex[+b.dataset.i], had = !!R(SEL).extra?.done;
     const hist = exHistory(e.name, SEL), best = hist.length ? Math.max(...hist.map(h => h.kg)) : null;
     commit(() => { e.done = !e.done; if (isX) syncXGym(SEL); });
-    if (isX && !had && R(SEL).extra?.done) toast(`💪 Zusatzeinheit · <b>+${EXTRA_XP} XP</b>`, 'lvl');
-    if (e.done && best != null && e.kg > best && e.prShown !== e.kg) { e.prShown = e.kg; save(); toast(`🏆 Neuer Rekord: ${esc(e.name)} ${nf(e.kg, 1)} kg`, 'lvl'); confetti(); }
+    if (isX && !had && R(SEL).extra?.done) toast('✓ 💪 Zusatzeinheit eingetragen', 'pts');
+    if (e.done && best != null && e.kg > best && e.prShown !== e.kg) { e.prShown = e.kg; save(); toast(`🏆 Neuer Rekord: ${esc(e.name)} ${nf(e.kg, 1)} kg`, 'lvl'); }
   },
   exstep: b => commit(() => {
     const g = gSess(b), e = g.ex[+b.dataset.i], f = b.dataset.f, n = +b.dataset.n;
@@ -2471,14 +2166,14 @@ const ACT = {
     const alsoTpl = confirm('Auch dauerhaft aus dem Trainingstag entfernen?');
     commit(() => { g.ex.splice(i, 1); if (b.dataset.g === 'x') syncXGym(SEL); if (alsoTpl) { const t = S.templates[g.tpl]; if (t) t.ex = t.ex.filter(z => z.name !== e.name); } });
   },
-  tread: () => commit(() => { const g = W(SEL).gym; g.treadmill = !g.treadmill; }),
+  tread: () => commit(() => { const x = W(SEL); x.tread = !x.tread; }),
   ridemode: b => commit(() => { const x = W(SEL); x.ride = { ...(x.ride || {}), mode: b.dataset.m }; }),
   ridedone: () => {
     // Gerade getippte Werte mitnehmen, auch wenn das Feld noch nicht verlassen wurde
-    const x = W(SEL); x.ride = { mode: 'zwift', ...(x.ride || {}) };
+    const x = W(SEL); x.ride = { mode: 'outdoor', ...(x.ride || {}) };
     $$('[data-chg="ridef"]').forEach(i => { const v = num(i.value); if (v != null) x.ride[i.dataset.k] = v; });
     if (!x.ride.min) { save(); return toast('Trag mindestens ein, wie lange du unterwegs warst.'); }
-    commit(() => { x.ride.done = true; });
+    commit(() => { x.ride.done = true; x.sport = 'rad'; });
   },
   rideundo: () => commit(() => { R(SEL).ride.done = false; }),
   // Manuelle Eingabe: ein Eintrag mit Kalorien und optional Makros (fehlende Makros = 0)
@@ -2518,7 +2213,7 @@ const ACT = {
   sqadd: b => { const q = sideOf(b.dataset.id); sqSet(q, Math.round((q.val + +b.dataset.n) * 100) / 100); },
   sqday: b => { const q = sideOf(b.dataset.id), t = today(); q.days ||= {}; if (q.days[t]) delete q.days[t]; else { q.days[t] = 1; if (sqWeek(q) === q.per) toast(`<b>${esc(q.t)}</b>: Woche geschafft`); } sqDraw(); },
   sqstep: b => { const q = sideOf(b.dataset.id), z = q.steps.find(y => y.id === b.dataset.s); z.on = z.on ? null : today(); if (z.on) toast(`Erledigt: <b>${esc(z.t)}</b>`); sqDraw(); },
-  sqdone: b => { const q = sideOf(b.dataset.id); if (q.done) q.done = null; else { q.done = today(); if (UI.sheet) closeSheet(); toast(`Side Quest geschafft: <b>${esc(q.t)}</b>`, 'lvl'); confetti(); } sqDraw(); },
+  sqdone: b => { const q = sideOf(b.dataset.id); if (q.done) q.done = null; else { q.done = today(); if (UI.sheet) closeSheet(); toast(`Side Quest geschafft: <b>${esc(q.t)}</b>`, 'lvl'); } sqDraw(); },
   sqdel: b => { const q = sideOf(b.dataset.id); if (!confirm(`„${q.t}“ mit allen Einträgen löschen?`)) return; S.side = sideAll().filter(z => z !== q); closeSheet(); sqDraw(); },
   sheettab: b => { UI.sheet.tab = b.dataset.t; if (b.dataset.t === 'scan') { UI.sheet.scan = 'cam'; UI.sheet.camErr = null; } renderSheet(); },
   scanstart: () => { Object.assign(UI.sheet, { tab: 'scan', scan: 'cam', camErr: null, prod: null }); renderSheet(); },
@@ -2586,6 +2281,10 @@ const ACT = {
   },
   delfood: b => { if (confirm('Dieses Lebensmittel löschen?')) { S.foods = S.foods.filter(f => f.id !== b.dataset.id); save(); render(); } },
   deltpl: b => { if (confirm('Diese Vorlage löschen?')) { S.mealTpls = S.mealTpls.filter(f => f.id !== b.dataset.id); S.standardDay = (S.standardDay || []).filter(z => z !== b.dataset.id); save(); render(); } },
+  show: b => { const l = showList(), i = b.dataset.id ? l.findIndex(p => p.id === b.dataset.id) : 0; openSheet({ kind: 'show', i: Math.max(0, i), play: !b.dataset.id && l.length > 1 }); showTick(); },
+  showstep: b => showStep(+b.dataset.n),
+  showplay: () => { const s = UI.sheet; s.play = !s.play; if (s.play && s.i >= PHOTOS.length - 1) s.i = 0; renderSheet(); showTick(); },
+  phpick: () => { UI.phPick = !UI.phPick; UI.cmp = []; loadPhotos(); },
   phsel: b => { const id = b.dataset.id; UI.cmp = UI.cmp.includes(id) ? UI.cmp.filter(z => z !== id) : [...UI.cmp, id].slice(-2); loadPhotos(); },
   phcmp: () => { const items = UI.cmp.map(id => PHOTOS.find(p => p.id === id)).filter(Boolean).sort((a, b) => a.date < b.date ? -1 : 1); openSheet({ kind: 'cmp', items }); },
   phdel: async () => {
@@ -2652,7 +2351,7 @@ const ACT = {
     a.download = 'fokus-vor-dem-start.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
   reset: () => {
-    if (!confirm('Wirklich alles löschen? Gewicht, Mahlzeiten, Training und XP sind danach weg – das lässt sich nicht rückgängig machen.')) return;
+    if (!confirm('Wirklich alles löschen? Gewicht, Mahlzeiten und Training sind danach weg – das lässt sich nicht rückgängig machen.')) return;
     if (!confirm('Letzte Rückfrage: Hast du ein Backup gespeichert? Dann jetzt endgültig löschen.')) return;
     SNAP.clear().catch(() => { }); localStorage.removeItem(KEY); localStorage.removeItem(EVIMG_KEY); localStorage.removeItem(RESCUE); localStorage.removeItem(BEFORE1); NOSAVE = false; EVIMG = {}; S = defaults(); SEL = today(); TAB = 'heute'; render();
   },
@@ -2677,7 +2376,7 @@ const CHG = {
   },
   exkg: t => commit(() => { const g = gSess(t), e = g.ex[+t.dataset.i], v = num(t.value); if (v != null) { e.kg = Math.max(0, v); syncTpl(SEL, e, g); } }, false),
   exf: t => { UI.exPick = UI.exPick || {}; (UI.exPick.vals ||= {})[t.dataset.k] = num(t.value); },
-  ridef: t => commit(() => { const x = W(SEL); x.ride = x.ride || { mode: 'zwift' }; x.ride[t.dataset.k] = num(t.value); }, false),
+  ridef: t => commit(() => { const x = W(SEL); x.ride = x.ride || { mode: 'outdoor' }; x.ride[t.dataset.k] = num(t.value); }, false),
   exsel: t => { UI.exSel = t.value; render(); },
   photo: t => addPhoto(t.files[0]),
   evimg: t => setEvImg(t.dataset.id, t.files[0]),
@@ -2712,7 +2411,7 @@ function setSetting(t) {
 }
 
 // Vergangene Tage sind zu. Ausnahme: gestern bis zur Sperrzeit, solange es nicht abgeschlossen ist.
-const DAY_ACT = new Set(['manmeal', 'xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'ytread', 'yweight', 'qtpl', 'qsupps', 'qtread', 'camera', 'expick', 'extra',
+const DAY_ACT = new Set(['manmeal', 'xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'wateradd', 'tog', 'ytog', 'sptype', 'sport', 'yweight', 'qtpl', 'qsupps', 'camera', 'expick', 'extra',
   'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exstep', 'exadd', 'exren', 'exdel', 'tread',
   'ridemode', 'ridedone', 'rideundo', 'addmeal', 'pickfood', 'picktpl', 'savenew', 'stdday', 'copyday', 'delmeal']);
 const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 'ridef', 'photo', 'yphoto']);
@@ -2760,19 +2459,6 @@ function toast(msg, cls = '') {
   setTimeout(() => el.classList.add('out'), 2600);
   setTimeout(() => el.remove(), 3100);
 }
-function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const cv = $('#confetti'), ctx = cv.getContext('2d'), dpr = devicePixelRatio || 1;
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.scale(dpr, dpr);
-  const cols = ['#8F9B78', '#8F9B78', '#C99B5B', '#C07A62', '#A493A8'];
-  const ps = Array.from({ length: 130 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 80, y: innerHeight * .3, vx: (Math.random() - .5) * 12, vy: -Math.random() * 12 - 4, s: Math.random() * 6 + 4, c: cols[Math.floor(Math.random() * cols.length)], r: Math.random() * 6, vr: (Math.random() - .5) * .4 }));
-  const t0 = performance.now();
-  (function frame(t) {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    for (const p of ps) { p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }
-    if (t - t0 < 2200) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
-  })(t0);
-}
 
 /* =========================================================
    Start
@@ -2783,7 +2469,7 @@ let DAY = today();
 function rollDay(back = false) {
   const t = today(); if (t === DAY || (!back && (UI.sheet || isTyping()))) return;
   if (SEL === DAY || SEL > t) { SEL = t; if (UI.sheet?.kind !== 'endday') UI.sheet = null; }
-  DAY = t; render(); checkSkulls(); planReminder(); snapNow().catch(() => { });
+  DAY = t; render(); planReminder(); snapNow().catch(() => { });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollDay(true); maybePeriod(); } });
 setInterval(() => { if (!document.hidden) rollDay(); }, 20000);
@@ -2803,7 +2489,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 /* ---------- Wasser-Leiste: Tippen/Ziehen ---------- */
 {
   let drag = null;
-  const valAt = (el, e) => { const r = el.getBoundingClientRect(), max = +el.dataset.max; return clamp(Math.round((e.clientX - r.left) / r.width * max / 250) * 250, 0, max); };
+  const valAt = (el, e) => { const r = el.getBoundingClientRect(), max = +el.dataset.max; return clamp(Math.round((e.clientX - r.left) / r.width * max / 50) * 50, 0, max); };
   const show = (el, v) => { const max = +el.dataset.max; el.querySelector('.wb-fill').style.width = v / max * 100 + '%'; el.querySelector('.wb-val b').textContent = nf(v / 1000, 2) + ' l'; el.classList.toggle('hit', v >= G(el.dataset.d).water); };
   document.addEventListener('pointerdown', e => {
     const el = e.target.closest('[data-wbar]'); if (!el) return;
@@ -3018,7 +2704,7 @@ function waterCard2(d, x, g) {
   const gl = PL().glass, goalN = Math.max(1, Math.round(g.water / gl)), cnt = x.water / gl, fill = clamp(x.water / g.water, 0, 1), hit = x.water >= g.water;
   return pc('water', '💧', 'Wasser', hit ? '<b class="pc-ok">✓</b>' : '', `
     <div class="wt2"><button class="glass2" data-act="goto" data-to="sheet:qwater" aria-label="Wasser genau eintragen" style="--f:${fill}"><i></i></button>
-      <div class="wt2-r"><div class="pnum">${nf(cnt, cnt % 1 ? 1 : 0)}<small>/${goalN}</small></div><small class="pc-sub">${nf(x.water / 1000, 1)} von ${nf(g.water / 1000, 1)} l</small>
+      <div class="wt2-r"><div class="pnum">${nf(cnt, cnt % 1 ? 1 : 0)}<small>/${goalN}</small></div><small class="pc-sub">${nf(x.water / 1000, 2)} von ${nf(g.water / 1000, 1)} l</small>
         <div class="dots">${Array.from({ length: goalN }, (_, i) => `<i class="${i < Math.floor(cnt + 1e-9) ? 'on' : ''}"></i>`).join('')}</div>
         <div class="pm"><button class="pmb" data-act="water" data-n="-${gl}" aria-label="Ein Glas weniger">−</button><button class="pmb acc" data-act="water" data-n="${gl}" aria-label="Ein Glas mehr">+</button></div></div></div>`);
 }
@@ -3048,7 +2734,7 @@ function habitsCard(d) {
   const list = PL().habits;
   const days = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6)), n = list.filter(z => habDone(z, d)).length;
   const rows = list.map(z => { const on = habDone(z, d); return `<div class="hb ${on ? 'on' : ''}">${z.q ? ckBtn(on, 'questtoggle', `data-i="${z.i}"`) : ckBtn(on, 'habtog', `data-id="${z.id}"`)}
-      <span class="hb-n">${esc(z.name)}${z.q ? ` <em>+${QUEST_XP} XP</em>` : ''}</span><span class="hb-dots">${days.map(k => `<i class="${habDone(z, k) ? 'on' : ''} ${k === d ? 'cur' : ''}"></i>`).join('')}</span><b class="hb-s">${habStreak(z, d)}T</b>
+      <span class="hb-n">${esc(z.name)}</span><span class="hb-dots">${days.map(k => `<i class="${habDone(z, k) ? 'on' : ''} ${k === d ? 'cur' : ''}"></i>`).join('')}</span><b class="hb-s">${habStreak(z, d)}T</b>
       ${z.q ? '' : `<button class="tk-x" data-act="habdel" data-id="${z.id}" aria-label="Gewohnheit löschen">✕</button>`}</div>`; }).join('');
   return pc('habits', '✅', 'Gewohnheiten', `${n}/${list.length} heute`, `${rows ? `<div class="hbl">${rows}</div>` : '<p class="pc-empty">Noch keine Gewohnheit angelegt.</p>'}
     <div class="pin-row"><input id="habin" class="pin" placeholder="Neue Gewohnheit, z. B. Handy um 22 Uhr weg" enterkeyhint="done"><button class="pin-b" data-act="habadd" aria-label="Hinzufügen">+</button></div>`, 'w2');
@@ -3064,9 +2750,17 @@ function checkinCard(d, x) {
   return pc('check', '⚡', 'Check-in', '', row('mood', 'Stimmung', ['Mies', 'Schwach', 'Okay', 'Gut', 'Super']) + row('energy', 'Energie', ['Leer', 'Niedrig', 'Stabil', 'Hoch', 'Voll']));
 }
 // Jahreskacheln: jede Kachel ein Tag, vergangene Tage füllen sich von selbst (laufendes Jahr)
+// Ein Feld pro Tag: grün = alle Ziele, gelb = mindestens die Hälfte, rot = weniger. Heute bekommt seine Farbe, sobald der Tag zu oder perfekt ist.
 function yearGrid() {
-  const t = today(), y = parse(t).getFullYear(), len = diffDays(`${y}-01-01`, `${y + 1}-01-01`), past = diffDays(`${y}-01-01`, t);
-  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card" role="img" aria-label="${past} von ${len} Tagen geschafft"><div class="yg">${Array.from({ length: len }, (_, i) => `<i class="${i < past ? 'on' : i === past ? 'now' : ''}"></i>`).join('')}</div></div>`;
+  const t = today(), y = parse(t).getFullYear(), a = `${y}-01-01`, len = diffDays(a, `${y + 1}-01-01`), past = diffDays(a, t), st = startDate() || t, n = { g: 0, y: 0, r: 0 };
+  const cells = Array.from({ length: len }, (_, i) => {
+    if (i > past) return '<i></i>';
+    const d = addDays(a, i); if (d < st) return '<i></i>';
+    const c = dayState(d); if (i === past && !R(d).closed && c !== 'g') return '<i class="now"></i>';
+    n[c]++; return `<i class="d-${c}${i === past ? ' now' : ''}"></i>`;
+  }).join('');
+  return secHead(`Dein Jahr ${y}`, `Tag ${past + 1} von ${len}`) + `<div class="card"><div class="yg" role="img" aria-label="${n.g} Tage mit allen Zielen, ${n.y} Tage mit mindestens der Hälfte, ${n.r} Tage mit weniger">${cells}</div>
+    <div class="yg-l"><span><i class="d-g"></i>alle Ziele <b>${n.g}</b></span><span><i class="d-y"></i>ab 50 % <b>${n.y}</b></span><span><i class="d-r"></i>unter 50 % <b>${n.r}</b></span></div></div>`;
 }
 // To-do-Reiter: Liste mit Priorität (1 hoch, 2 normal, 3 niedrig) und Deadline (S.planner.list).
 // Sortiert nach Priorität, dann nach Deadline; ohne Deadline zuletzt.
@@ -3130,7 +2824,7 @@ function weekCal(d) {
   // Woche in Zahlen
   const mins = bl.reduce((a, b) => a + b.dur, 0), dn = bl.filter(b => b.done).length;
   const past = days.filter(z => z <= t), sl = past.map(z => R(z).sleepH).filter(v => v != null), wa = past.map(z => R(z).water);
-  const tr = days.filter(z => planInfo(planOf(z)).type !== 'rest'), trd = tr.filter(z => trainStatus(z) === 'done').length;
+  const trd = weekInfo(ws).done;
   const lbl = UI.wkOff ? `${esc(fmtD(ws, { day: 'numeric', month: 'short' }))} – ${esc(fmtD(days[6], { day: 'numeric', month: 'short' }))}` : 'Diese Woche';
   return pc('week', '📆', 'Woche', `<span class="wc-nav"><button class="pmb" data-act="wkoff" data-n="-1" aria-label="Vorige Woche">‹</button>${lbl}<button class="pmb" data-act="wkoff" data-n="1" aria-label="Nächste Woche">›</button></span>`, `
     <div class="pin-row"><input id="wkin" class="pin" placeholder="Schreib es einfach hin: Zahnarzt Fr 15 Uhr" enterkeyhint="done"><button class="pin-b" data-act="wkadd" aria-label="Eintragen">+</button></div>
@@ -3139,7 +2833,7 @@ function weekCal(d) {
     <div class="wn"><div class="wn-h">Die Woche in Zahlen</div><div class="wn-g">
       <div><b class="pnum sm">${nf(mins / 60, mins % 60 ? 1 : 0)}</b><small>Stunden geplant</small></div>
       <div><b class="pnum sm">${bl.length ? Math.round(dn / bl.length * 100) : 0}<em>%</em></b><small>Blöcke erledigt</small></div>
-      <div><b class="pnum sm">${trd}<em>/${tr.length}</em></b><small>Trainings</small></div>
+      <div><b class="pnum sm">${trd}</b><small>Trainings</small></div>
       <div><b class="pnum sm">${sl.length ? nf(sl.reduce((a, b) => a + b, 0) / sl.length, 1) : '–'}<em>h</em></b><small>Ø Schlaf</small></div>
       <div><b class="pnum sm">${wa.length ? nf(wa.reduce((a, b) => a + b, 0) / wa.length / 1000, 1) : '–'}<em>l</em></b><small>Ø Wasser</small></div></div></div>`, 'wfull');
 }
@@ -3280,8 +2974,6 @@ document.addEventListener('pointermove', e => {
 ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { UI.areaDrag = null; }));
 
 render();
-// Neuer Totenkopf seit dem letzten Öffnen? Einmal deutlich melden
-checkSkulls();
 planReminder();
 openFromHash();
 maybePeriod();

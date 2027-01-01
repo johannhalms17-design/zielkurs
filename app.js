@@ -316,9 +316,9 @@ const deltaHTML = (now, then, unit = 'kg') => {
   if (Math.abs(dlt) < 0.05) return `<span class="muted">gleich</span>`;
   return `<span class="${dlt > 0 ? 'good' : 'bad'}">${dlt > 0 ? '▲ +' : '▼ '}${nf(dlt, 1)} ${unit}</span>`;
 };
-function monthAgoHTML(e, d) {
-  const m = monthAgo(e.name, d); if (!m) return '';
-  return `<div class="mago">📅 Vor einem Monat (${fmtD(m.d, { day: '2-digit', month: '2-digit' })}): <b>${m.sets}×${m.reps} · ${nf(m.kg, 1)} kg</b> → heute ${deltaHTML(e.kg, m.kg)}</div>`;
+function monthAgoHTML(e, d, last) {
+  const m = monthAgo(e.name, d); if (!m || (m.sets === last.sets && m.reps === last.reps && m.kg === last.kg)) return '';
+  return `<br>Vor einem Monat: ${m.sets} × ${m.reps} mit ${nf(m.kg, m.kg % 1 ? 1 : 0)} kg`;
 }
 function syncTpl(d, e, g = R(d).gym) {
   const t = S.templates[g?.tpl]; if (!t) return;
@@ -560,7 +560,7 @@ const sqDraw = () => { save(); render(); if (UI.sheet) renderSheet(); };
 // App-Version: V1 = gesicherter Stand (Git-Tag v1). V2 = Redesign.
 const APP_VERSION = 'V2';
 // Stand-Nummer: wird bei jedem Update hochgezählt (gleich wie der Cache in sw.js) – so siehst du, welche Version läuft
-const APP_BUILD = 138;
+const APP_BUILD = 139;
 // Farbdesigns, frei wählbar unter Mehr
 const THEMES = [
   { id: 'standard', name: 'Salbei', acc: '#56643F', acc2: '#56643F' },
@@ -851,8 +851,7 @@ function dayCard(d, dp, x, t, g, compact = false) {
   const chip = (target, key, done, icon, lbl, state, bonus) => `<button class="gchip ${done ? 'hit' : ''} ${bonus ? 'bonus' : ''}" data-act="goto" data-to="${target}"><span class="gc-ic">${icon}</span>${lbl}<em>${done ? '✓' : state}</em></button>`;
   const kg = isWeighDay(d) ? S.weights.find(w => w.date === d)?.kg : undefined, phd = (S.photoDays?.[d] || 0) > 0;
   const waterT = `<div class="gt gt-water ${hitOf('water') ? 'hit' : ''}" data-act="goto" data-to="sheet:qwater" role="button" tabindex="0">
-      <small class="gt-lbl">Wasser</small><span class="gt-ic">💧</span><b>${nf(x.water / 1000, 2)} l</b><small>/ ${nf(g.water / 1000, 1)} l</small>
-      <button class="gt-add" data-act="water" data-n="150">+ 150 ml</button><button class="gt-add" data-act="water" data-n="250">+ 250 ml</button>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
+      <button class="gt-glass" data-act="water" data-n="500" aria-label="Ein Glas dazu, 500 Milliliter">${window.phIcon?.('glass-plus') || '+'}</button><b>${nf(x.water / 1000, 2)} l</b><small>Wasser</small><i class="gt-bar"><i style="width:${Math.round(clamp(x.water / g.water, 0, 1) * 100)}%"></i></i>${hitOf('water') ? '<i class="gt-ok">✓</i>' : ''}</div>`;
   const kLow = t.kcal > 0 && t.kcal < kcalMin(d);
   const kcalT = tile('sheet:qfood', 'kcal', t.kcal / g.kcal, '🔥', nf(t.kcal), '', kLow ? `ab ${nf(kcalMin(d))}` : 'kcal').replace('class="gt gt-kcal', `class="gt gt-kcal ${t.kcal > g.kcal ? 'over' : ''}`);
   const stepsT = tile('sheet:steps', 'steps', s / g.steps, '👟', s ? nf(s / 1000, 1) + 'k' : '–', '', 'Schritte', s >= g.steps);
@@ -863,9 +862,9 @@ function dayCard(d, dp, x, t, g, compact = false) {
   const chips = [
     tog('supps', '💊', 'Supps'), plus ? tog('teeth', '🪥', 'Zähne') + tog('fiber', '🥤', 'Ballaststoffe') : '',
     chip('sheet:qtrain', 'train', trained, '💪', 'Training', st === 'rest' || dp.pause ? 'frei' : 'offen', st === 'rest' || dp.pause),
-    mainDone(x) || x.extra?.done || x.xgym ? chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Zusatzeinheit', '+', true) : '',
     isWeighDay(d) ? chip('sheet:weigh', 'weigh', kg != null, '⚖️', 'Wiegen', 'offen') : '',
-    isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : ''].join('');
+    isPhotoDay(d) ? chip(phd ? 'sheet:weigh' : 'cam', 'photo', phd, '📸', 'Foto', 'offen') : '',
+    mainDone(x) || x.extra?.done || x.xgym ? chip('sheet:qextra', 'extra', x.extra?.done, '➕', 'Zusatzeinheit', '+', true) : ''].join('');
   const score = `<div class="card dc-score ${dp.perfect ? 'perfect' : ''}">${head}</div>`;
   const pauseNote = dp.pause ? '<p class="gt-note">Pause-Tag: Schritte und Training zählen heute nicht mit.</p>' : '';
   return `${score}<div class="sec"><h2>Tagesziele</h2><span>${hit} / ${all}</span></div>${pauseNote}
@@ -1149,7 +1148,7 @@ function vEssen(d) {
   h += secHead('Wasser & Hydration') + `<div class="card hydro">
     <div class="hy-top"><span class="hy-ic">💧</span><div class="grow"><b>${nf(x.water / 1000, 2)} l</b><span> / ${nf(g.water / 1000, 1)} l</span></div><b class="hy-pct">${wp} %</b></div>
     <div class="hy-bar"><i style="width:${wp}%"></i></div>
-    <div class="hy-btns"><button class="hyb b1" data-act="water" data-n="150"><b>+ 150 ml</b><small>kleines Glas</small></button><button class="hyb b2" data-act="water" data-n="250"><b>+ 250 ml</b><small>Glas</small></button><button class="hyb b3" data-act="water" data-n="500"><b>+ 500 ml</b><small>Flasche</small></button><button class="hyb b4" data-act="goto" data-to="sheet:qwater"><b>＋</b><small>Eigene Menge</small></button></div></div>`;
+    <div class="hy-row"><button class="hy-glass" data-act="water" data-n="500" aria-label="Ein Glas dazu, 500 Milliliter">${window.phIcon?.('glass-plus') || '+'}</button><button class="btn ghost grow" data-act="goto" data-to="sheet:qwater">Andere Menge</button></div></div>`;
   return h;
 }
 // Lebensmittel, Gerichte & Standard-Tag verwalten (steht unter „Mehr“)
@@ -1174,24 +1173,28 @@ function copySource(d) {
 
 /* ----- TRAINING ----- */
 // Abhak-Liste einer Gym-Einheit (normal: tag '', Zusatzeinheit: tag 'x')
-function exList(d, g, tag) {
-  let h = '';
-  g.ex.forEach((e, i) => {
-      const hist = exHistory(e.name, d), last = hist.at(-1);
-      h += `<div class="ex ${e.done ? 'done' : ''}">
-        <button class="chk" data-act="exdone" data-i="${i}" data-g="${tag}" aria-label="Abhaken">${e.done ? '✓' : ''}</button>
-        <div class="grow"><div class="exn"><span>${esc(e.name)}</span><span><button class="mini" data-act="exren" data-i="${i}" data-g="${tag}" title="Umbenennen">✏️</button><button class="mini" data-act="exdel" data-i="${i}" data-g="${tag}" title="Entfernen">✕</button></span></div>
-          <div class="exf">
-            <div class="stp"><small>Sätze</small><div class="sv"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="sets" data-n="-1">−</button><b>${e.sets}</b><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="sets" data-n="1">+</button></div></div>
-            <div class="stp"><small>Wdh.</small><div class="sv"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="reps" data-n="-1">−</button><b>${e.reps}</b><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="reps" data-n="1">+</button></div></div>
-            <div class="stp"><small>kg</small><div class="sv"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="kg" data-n="-2.5">−</button><input type="number" inputmode="decimal" step="0.5" value="${e.kg}" data-chg="exkg" data-i="${i}" data-g="${tag}" aria-label="Gewicht"><button data-act="exstep" data-i="${i}" data-g="${tag}" data-f="kg" data-n="2.5">+</button></div></div>
-          </div>
-          <div class="last">${last ? `Letztes Mal (${fmtD(last.d, { day: '2-digit', month: '2-digit' })}): ${last.sets}×${last.reps} · ${nf(last.kg, 1)} kg` : 'Zum ersten Mal dabei – leg einen Startwert fest'}</div>
-          ${monthAgoHTML(e, d)}
-        </div></div>`;
-    });
-  return h;
+// Übungsliste: eine Zeile pro Übung. Aufgeklappt ist immer nur eine, von selbst die nächste offene.
+const exOpen = (d, g, tag) => UI.exo?.k === tag + d ? UI.exo.i : g.ex.some(e => e.done) || !gymDone({ gym: g }) ? g.ex.findIndex(e => !e.done) : -1;
+const exNum = v => String(v).replace('.', ',');
+function exHead(g) {
+  const n = g.ex.filter(e => e.done).length, ab = S.templates[g.tpl]?.ex.some(e => e.wk);
+  return `<div class="exh"><b>Gym ${esc(tplName(g.tpl) || g.tpl)}${ab ? `<i class="wkab">Woche ${g.wk}</i>` : ''}</b><span>${n} von ${g.ex.length}</span></div>
+    <div class="exp" role="img" aria-label="${n} von ${g.ex.length} Übungen abgehakt">${g.ex.map((e, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>`;
 }
+function exList(d, g, tag) {
+  const o = exOpen(d, g, tag), at = i => `data-i="${i}" data-g="${tag}"`;
+  return g.ex.map((e, i) => {
+    const last = i === o ? exHistory(e.name, d).at(-1) : null, f = (l, key, mode) => `<label>${l}<input type="text" inputmode="${mode}" autocomplete="off" enterkeyhint="done" value="${exNum(e[key])}" data-chg="exval" data-f="${key}" ${at(i)}></label>`;
+    return `<div class="xr ${e.done ? 'done' : ''} ${i === o ? 'open' : ''}"><div class="xr-h"><button class="xr-c" data-act="exdone" ${at(i)} aria-pressed="${!!e.done}" aria-label="${esc(e.name)} abhaken"><i>${e.done ? '✓' : ''}</i></button>
+        <button class="xr-t" data-act="exopen" ${at(i)} aria-expanded="${i === o}"><span><b>${esc(e.name)}</b>${i === o ? '' : `<small>${e.sets} × ${e.reps} mit ${nf(e.kg, e.kg % 1 ? 1 : 0)} kg</small>`}</span></button></div>
+      ${i === o ? `<div class="xr-b"><div class="xr-f">${f('Sätze', 'sets', 'numeric')}${f('Wdh.', 'reps', 'numeric')}${f('kg', 'kg', 'decimal')}</div>
+        ${last ? `<div class="xr-l">Letztes Mal: ${last.sets} × ${last.reps} mit ${nf(last.kg, last.kg % 1 ? 1 : 0)} kg${monthAgoHTML(e, d, last)}</div>` : ''}
+        <div class="xr-a"><button data-act="exren" ${at(i)}>Umbenennen</button><button data-act="exdel" ${at(i)}>Entfernen</button></div></div>` : ''}</div>`;
+  }).join('');
+}
+// Zahlenfelder im Training: antippen markiert den Wert, du tippst einfach die neue Zahl
+document.addEventListener('focusin', e => { if (e.target.dataset?.chg === 'exval') setTimeout(() => e.target.select(), 0); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.chg === 'exval') e.target.blur(); });
 
 // Aufklappbarer Bereich (Sport-Reiter); offen/zu merkt sich die App pro Bereich
 const SEC_DEF = { week: true, today: true, plan: false, tpls: false, tread: false };
@@ -1261,12 +1264,13 @@ function treadRow(x) {
 function trainSheet(d) {
   const x = R(d), plan = planOf(d), p = planInfo(plan), fin = '<button class="btn wide" data-act="sheetclose" style="margin-top:12px">Fertig</button>';
   const more = `<button class="btn ghost wide" data-act="sheet" data-k="qextra" style="margin-top:12px">${x.extra?.done || x.xgym ? 'Zusatzeinheit ansehen' : '+ Zusatzeinheit'}</button>`;
-  const gymList = g => { const ab = S.templates[g.tpl]?.ex.some(e => e.wk), n = g.ex.filter(e => e.done).length;
-    return g.ex.length ? `<div class="last" style="margin-top:0">${ab ? `<span class="wkab">Woche ${g.wk}</span> · ` : ''}${n} / ${g.ex.length} abgehakt. Sind alle abgehakt, zählt das Training.</div>${bar(n, g.ex.length)}${exList(d, g, '')}<button class="btn ghost wide" data-act="exadd" data-g="" style="margin-bottom:12px">+ Übung hinzufügen</button>`
-      : '<div class="empty">Dieser Plan hat noch keine Übungen. Die legst du im Sport-Reiter unter „Trainingstage“ an.</div>'; };
+  const gymList = g => g.ex.length ? `${exHead(g)}${exList(d, g, '')}<button class="btn ghost wide" data-act="exadd" data-g="" style="margin:10px 0 14px">+ Übung hinzufügen</button>`
+    : '<div class="empty">Dieser Plan hat noch keine Übungen. Die legst du im Sport-Reiter unter „Trainingstage“ an.</div>';
   if (x.ride?.done) { const r = x.ride, sum = exRideSum({ ...r, type: 'rad', sub: r.mode });
     return `<div class="note">✅ Rad ${r.mode === 'outdoor' ? 'draußen' : 'Zwift'} erledigt${sum ? `<br>${sum}` : ''}</div><button class="btn sm ghost" data-act="rideundo" style="margin-bottom:14px">Ändern</button>${treadRow(x)}${more}${fin}`; }
-  if (gymDone(x)) return `<div class="note">✅ Gym ${esc(tplName(x.gym.tpl))} erledigt</div>${treadRow(x)}${more}${fin}<h4 class="pr-h">Deine Übungen</h4>${gymList(x.gym)}`;
+  if (gymDone(x)) return `<div class="note">✅ Gym ${esc(tplName(x.gym.tpl))} erledigt</div>${treadRow(x)}${more}${fin}<div style="height:30px"></div>${gymList(x.gym)}`;
+  // Plan gewählt: nur noch die Übungen zeigen, die Auswahl liegt hinter „Anderes Training“
+  if (x.sport?.startsWith('gym:') && x.gym && UI.sp?.d !== d) return `${gymList(x.gym)}${treadRow(x)}${x.extra?.done || x.xgym ? more : ''}<button class="btn ghost wide" data-act="spopen" style="margin-top:12px">Anderes Training wählen</button>${fin}`;
   const type = UI.sp?.d === d ? UI.sp.t : x.sport ? planInfo(x.sport).type : null;
   let h = `<div class="sp-t">${[['rad', '🚴', 'Fahrrad'], ['gym', '🏋️', 'Gym']].map(([v, i, l]) => `<button class="${type === v ? 'on' : ''}" data-act="sptype" data-t="${v}" aria-pressed="${type === v}"><span>${i}</span><b>${l}</b></button>`).join('')}</div>`;
   if (!type) h += `<p class="muted sp-n">${p.type === 'rest' ? 'Heute ist Ruhetag. Wenn du Lust hast, trag trotzdem etwas ein.' : `Im Wochenplan steht ${p.type === 'gym' ? `Gym ${esc(p.label)}` : 'Rad'}. Du kannst machen, was du willst.`}</p>`.replace('Heute ist', d === today() ? 'Heute ist' : 'An dem Tag war');
@@ -1279,7 +1283,6 @@ function trainSheet(d) {
   }
   if (type === 'gym') {
     h += `<div class="sp-g">${Object.entries(S.templates).map(([k, t]) => { const v = 'gym:' + k, on = x.sport === v; return `<button class="${on ? 'on' : ''}" data-act="sport" data-v="${v}" aria-pressed="${on}"><b>${esc(t.name)}</b>${plan === v ? '<small>laut Plan</small>' : ''}</button>`; }).join('')}</div>`;
-    if (x.sport?.startsWith('gym:') && x.gym) h += gymList(x.gym);
   }
   return h + treadRow(x) + (x.extra?.done || x.xgym ? more : '') + (type === 'rad' ? '' : fin);
 }
@@ -1297,10 +1300,8 @@ function extraLabel(e) {
 const exRideSum = e => e?.type !== 'rad' ? '' : [e.min ? `${nf(e.min)} Min.` : '', e.km ? `${nf(e.km, 1)} km` : '', e.sub === 'outdoor' ? (e.speed ? `Ø ${nf(e.speed, 1)} km/h` : '') : (e.watt ? `Ø ${nf(e.watt)} W` : '')].filter(Boolean).join(' · ');
 function extraPicker(d) {
   const e = R(d).extra, xg = R(d).xgym;
-  if (xg) { const done = xg.ex.filter(z => z.done).length, ab = S.templates[xg.tpl]?.ex.some(z => z.wk);
-    return `<p class="muted" style="margin:0 0 8px;font-size:13px"><b>🏋️ Gym · ${esc(S.templates[xg.tpl]?.name || xg.tpl)}</b>${ab ? ` · <span class="wkab">Woche ${xg.wk}</span>` : ''} · ${done} / ${xg.ex.length} abgehakt${e?.done ? ' · <b class="good">erledigt</b>' : ''}</p>${bar(done, xg.ex.length)}`
-      + exList(d, xg, 'x')
-      + `<div class="btnrow" style="margin-bottom:4px"><button class="btn ghost" data-act="exadd" data-g="x">+ Übung hinzufügen</button><button class="btn sm ghost" data-act="xgymdel">Verwerfen</button></div>`; }
+  if (xg) return `${xg.ex.length ? exHead(xg) : ''}${exList(d, xg, 'x')}<button class="btn ghost wide" data-act="exadd" data-g="x" style="margin-top:10px">+ Übung hinzufügen</button>
+    <div class="btnrow"><button class="btn sm ghost" data-act="xgymdel">Verwerfen</button><button class="btn" data-act="sheetclose">Fertig</button></div>`;
   if (e?.done) return `<p class="muted" style="margin:0 0 12px;font-size:13px"><b>${extraLabel(e)}</b>${exRideSum(e) ? ` · ${exRideSum(e)}` : ''} ist eingetragen.</p>
     <button class="btn ghost wide" data-act="extra" data-v="">Doch nicht gemacht</button>`;
   const pk = UI.exPick || {}, subs = pk.type ? exSubs(pk.type) : [];
@@ -1707,8 +1708,7 @@ function renderSheet() {
       <div class="btnrow"><button class="btn wide" data-act="blksave">Speichern</button></div>${b ? '<div class="btnrow"><button class="btn danger wide" data-act="blkdel">Block löschen</button></div>' : ''}`;
   } else if (s.kind === 'qwater') {
     body = shHead(`Wasser · ${dlabel}`) + waterBar(dx.water, SEL)
-      + `<div class="quick" style="margin-top:16px">${[150, 250, 500].map(n => `<button data-act="water" data-n="${n}">+ ${n} ml</button>`).join('')}</div>
-      <div class="inrow" style="margin-top:12px"><input id="waterIn" type="number" inputmode="numeric" placeholder="Andere Menge in ml" aria-label="Andere Menge in ml"><button class="btn sm" data-act="wateradd" data-n="1">Dazu</button><button class="btn sm ghost" data-act="wateradd" data-n="-1">Weg</button></div>
+      + `<div class="hy-row"><button class="hy-glass" data-act="water" data-n="500" aria-label="Ein Glas dazu, 500 Milliliter">${window.phIcon?.('glass-plus') || '+'}</button><input id="waterIn" class="grow" type="number" inputmode="numeric" placeholder="ml" aria-label="Andere Menge in ml"><button class="btn sm" data-act="wateradd" data-n="1">Dazu</button><button class="btn sm ghost" data-act="wateradd" data-n="-1">Weg</button></div>
       <button class="btn wide" data-act="sheetclose" style="margin-top:14px">Fertig</button>`;
   } else if (s.kind === 'qfood') {
     const g = G(SEL), t = totals(dx), y = addDays(SEL, -1), yMeals = R(y).meals.length, std = (S.standardDay || []).length;
@@ -1992,9 +1992,10 @@ const ACT = {
   ytog: b => { const y = cdate(), f = b.dataset.k; commit(() => { W(y)[f] = true; }, true, y); yAfter(); },
   sptype: b => { const t = b.dataset.t, x = R(SEL); UI.sp = { d: SEL, t };
     commit(() => { if (t === 'rad') W(SEL).sport = 'rad'; else if (x.gym?.ex.some(e => e.done)) W(SEL).sport = 'gym:' + x.gym.tpl; else if (x.sport === 'rad') W(SEL).sport = null; }); },
+  spopen: () => { UI.sp = { d: SEL, t: planInfo(R(SEL).sport).type }; renderSheet(); },
   sport: b => { const v = b.dataset.v, x = R(SEL);
     if (x.gym && 'gym:' + x.gym.tpl !== v && x.gym.ex.some(e => e.done) && !confirm('Du hast in der anderen Einheit schon Übungen abgehakt. Trotzdem wechseln? Die Haken gehen dabei verloren.')) return;
-    commit(() => { const w = W(SEL); if (w.gym && 'gym:' + w.gym.tpl !== v) w.gym = null; w.sport = v; ensureGym(SEL); }); },
+    commit(() => { const w = W(SEL); if (w.gym && 'gym:' + w.gym.tpl !== v) w.gym = null; w.sport = v; UI.sp = UI.exo = null; ensureGym(SEL); }); },
   glass: b => commit(() => { const x = W(SEL), t = (+b.dataset.i + 1) * 250; x.water = Math.floor(x.water / 250) * 250 === t ? t - 250 : t; }),
   sleepq: b => commit(() => { const x = W(SEL), n = +b.dataset.n; x.sleepQ = x.sleepQ === n ? 0 : n; }),
   pause: () => commit(() => { const x = W(SEL); x.pause = !x.pause; }),
@@ -2137,20 +2138,16 @@ const ACT = {
   exdone: b => {
     const isX = b.dataset.g === 'x', g = isX ? R(SEL).xgym : R(SEL).gym, e = g.ex[+b.dataset.i], had = !!R(SEL).extra?.done;
     const hist = exHistory(e.name, SEL), best = hist.length ? Math.max(...hist.map(h => h.kg)) : null;
-    commit(() => { e.done = !e.done; if (isX) syncXGym(SEL); });
+    commit(() => { e.done = !e.done; UI.exo = e.done ? null : { k: b.dataset.g + SEL, i: +b.dataset.i }; if (isX) syncXGym(SEL); });
     if (isX && !had && R(SEL).extra?.done) toast('✓ 💪 Zusatzeinheit eingetragen', 'pts');
     if (e.done && best != null && e.kg > best && e.prShown !== e.kg) { e.prShown = e.kg; save(); toast(`🏆 Neuer Rekord: ${esc(e.name)} ${nf(e.kg, 1)} kg`, 'lvl'); }
   },
-  exstep: b => commit(() => {
-    const g = gSess(b), e = g.ex[+b.dataset.i], f = b.dataset.f, n = +b.dataset.n;
-    e[f] = f === 'kg' ? Math.max(0, r1(e[f] + n)) : Math.max(1, e[f] + n);
-    syncTpl(SEL, e, g);
-  }),
+  exopen: b => { const d = SEL, tag = b.dataset.g, g = gSess(b), i = +b.dataset.i; UI.exo = { k: tag + d, i: exOpen(d, g, tag) === i ? -1 : i }; renderSheet(); },
   exadd: b => {
     const name = (prompt('Name der Übung (wird auch für künftige Einheiten gespeichert):') || '').trim(); if (!name) return;
     commit(() => {
       const ex = { name, sets: 3, reps: 10, kg: 20 }, g = gSess(b);
-      g.ex.push({ ...ex, done: false }); if (b.dataset.g === 'x') syncXGym(SEL);
+      g.ex.push({ ...ex, done: false }); UI.exo = { k: b.dataset.g + SEL, i: g.ex.length - 1 }; if (b.dataset.g === 'x') syncXGym(SEL);
       const t = S.templates[g.tpl];
       if (t && !t.ex.some(z => z.name.toLowerCase() === name.toLowerCase())) t.ex.push(ex);
     });
@@ -2164,7 +2161,7 @@ const ACT = {
     const g = gSess(b), i = +b.dataset.i, e = g.ex[i];
     if (!confirm(`„${e.name}“ aus dieser Einheit entfernen?`)) return;
     const alsoTpl = confirm('Auch dauerhaft aus dem Trainingstag entfernen?');
-    commit(() => { g.ex.splice(i, 1); if (b.dataset.g === 'x') syncXGym(SEL); if (alsoTpl) { const t = S.templates[g.tpl]; if (t) t.ex = t.ex.filter(z => z.name !== e.name); } });
+    commit(() => { UI.exo = null; g.ex.splice(i, 1); if (b.dataset.g === 'x') syncXGym(SEL); if (alsoTpl) { const t = S.templates[g.tpl]; if (t) t.ex = t.ex.filter(z => z.name !== e.name); } });
   },
   tread: () => commit(() => { const x = W(SEL); x.tread = !x.tread; }),
   ridemode: b => commit(() => { const x = W(SEL); x.ride = { ...(x.ride || {}), mode: b.dataset.m }; }),
@@ -2374,7 +2371,7 @@ const CHG = {
     if (x.gym && x.gym.ex.some(e => e.done) && !confirm('Für diesen Tag sind schon Übungen abgehakt. Trotzdem wechseln? (Die Häkchen gehen verloren.)')) { render(); return; }
     commit(() => { const w = W(SEL); w.plan = t.value === S.weekPlan[dow(SEL)] ? null : t.value; w.gym = null; });
   },
-  exkg: t => commit(() => { const g = gSess(t), e = g.ex[+t.dataset.i], v = num(t.value); if (v != null) { e.kg = Math.max(0, v); syncTpl(SEL, e, g); } }, false),
+  exval: t => commit(() => { const g = gSess(t), e = g.ex[+t.dataset.i], f = t.dataset.f, v = num(t.value); if (v != null) { e[f] = f === 'kg' ? Math.max(0, Math.round(v * 100) / 100) : Math.max(1, Math.round(v)); syncTpl(SEL, e, g); } t.value = exNum(e[f]); }, false),
   exf: t => { UI.exPick = UI.exPick || {}; (UI.exPick.vals ||= {})[t.dataset.k] = num(t.value); },
   ridef: t => commit(() => { const x = W(SEL); x.ride = x.ride || { mode: 'outdoor' }; x.ride[t.dataset.k] = num(t.value); }, false),
   exsel: t => { UI.exSel = t.value; render(); },
@@ -2412,9 +2409,9 @@ function setSetting(t) {
 
 // Vergangene Tage sind zu. Ausnahme: gestern bis zur Sperrzeit, solange es nicht abgeschlossen ist.
 const DAY_ACT = new Set(['manmeal', 'xgymstart', 'xgymdel', 'water', 'glass', 'sleepq', 'pause', 'ywater', 'ymeal', 'ytrain', 'supps', 'ysupps', 'wateradd', 'tog', 'ytog', 'sptype', 'sport', 'yweight', 'qtpl', 'qsupps', 'camera', 'expick', 'extra',
-  'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exstep', 'exadd', 'exren', 'exdel', 'tread',
+  'savesteps', 'savesleep', 'sleepset', 'questtoggle', 'ytoggle', 'addweight', 'planreset', 'moveto', 'moveskip', 'exdone', 'exadd', 'exren', 'exdel', 'tread',
   'ridemode', 'ridedone', 'rideundo', 'addmeal', 'pickfood', 'picktpl', 'savenew', 'stdday', 'copyday', 'delmeal']);
-const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exkg', 'ridef', 'photo', 'yphoto']);
+const DAY_CHG = new Set(['steps', 'ysteps', 'ysleep', 'sleepH', 'plan', 'exval', 'ridef', 'photo', 'yphoto']);
 // Bis zur Sperrzeit lässt sich gestern komplett nachtragen – nur Planänderungen nicht mehr
 const NOLATE = new Set(['planreset', 'moveto', 'moveskip', 'plan']);
 function canEdit(d, name) { return d >= today() || (yPending(d) && !NOLATE.has(name)); }
